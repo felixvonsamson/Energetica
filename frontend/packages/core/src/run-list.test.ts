@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     bandRuns,
     compareRuns,
+    liveRunDates,
     runBadge,
     runBand,
     runStatus,
@@ -350,5 +351,73 @@ describe("runBadge", () => {
         ],
     ] as const)("%s", (_, r, status, text, colour) => {
         expect(badge(r)).toEqual({ status, text, colour });
+    });
+});
+
+describe("liveRunDates", () => {
+    const format = { locale: "en-GB", timeZone: "UTC" };
+    const dates = (r: ListedRun) => liveRunDates(r, NOW, format);
+    const openEnded = { freeze_at: null, ended_at: null };
+
+    it("is empty for a run that is not live", () => {
+        expect(dates(upcoming("u"))).toEqual([]);
+        expect(dates(soon("s"))).toEqual([]);
+        expect(dates(frozen("f"))).toEqual([]);
+        expect(dates(ended("e"))).toEqual([]);
+    });
+
+    it.each([
+        ["this instant", at(0), "Started 1 minute ago"],
+        ["minutes ago", at(-20 * MIN), "Started 20 minutes ago"],
+        ["under a minute ago", at(-10_000), "Started 1 minute ago"],
+        ["hours ago", at(-(5 * HOUR + 30 * MIN)), "Started 5 hours ago"],
+        ["days ago", at(-(3 * DAY + 20 * HOUR)), "Started 3 days ago"],
+        ["just under a week ago", at(-(7 * DAY - MIN)), "Started 6 days ago"],
+        ["a week ago", at(-7 * DAY), "Started 6 Nov"],
+        ["last year", "2025-12-20T09:00:00Z", "Started 20 Dec 2025"],
+    ])("says when it started: %s", (_, starts_at, text) => {
+        expect(dates(live("l", { starts_at, ...openEnded }))).toEqual([text]);
+    });
+
+    it.each([
+        ["more than three weeks away", at(21 * DAY + MIN), []],
+        ["three weeks away", at(21 * DAY), ["Freezes 4 Dec"]],
+        ["a week away", at(7 * DAY), ["Freezes 20 Nov"]],
+        ["under a week away", at(7 * DAY - MIN), ["Freezes in 6 days"]],
+        ["hours away", at(5 * HOUR + 30 * MIN), ["Freezes in 5 hours"]],
+        ["seconds away", at(10_000), ["Freezes in 1 minute"]],
+    ])("says when it freezes: %s", (_, freeze_at, text) => {
+        const r = live("l", { starts_at: at(-30 * DAY), freeze_at });
+        expect(dates(r).slice(1)).toEqual(text);
+    });
+
+    it("gives the year of a freeze date that is not this year", () => {
+        const now = new Date("2026-12-20T12:00:00Z");
+        const r = live("l", {
+            starts_at: "2026-11-01T00:00:00Z",
+            freeze_at: "2027-01-05T00:00:00Z",
+            ended_at: "2027-01-12T00:00:00Z",
+        });
+        expect(liveRunDates(r, now, format)).toEqual([
+            "Started 1 Nov",
+            "Freezes 5 Jan 2027",
+        ]);
+    });
+
+    it("keeps relative times in English whatever the locale", () => {
+        const r = live("l", {
+            starts_at: at(-3 * DAY),
+            freeze_at: at(5 * HOUR),
+        });
+        const french = { locale: "fr-FR", timeZone: "UTC" };
+        expect(liveRunDates(r, NOW, french)).toEqual([
+            "Started 3 days ago",
+            "Freezes in 5 hours",
+        ]);
+    });
+
+    it("says nothing about freezing for an open-ended run", () => {
+        const r = live("l", { starts_at: at(-30 * DAY), ...openEnded });
+        expect(dates(r)).toEqual(["Started 14 Oct"]);
     });
 });
