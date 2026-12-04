@@ -55,9 +55,10 @@ log_info()    { echo -e "${BLUE}ℹ $1${NC}"; }
 [ -n "$DOMAIN" ]      || { log_error "--domain is required (or set DEPLOY_DOMAIN)"; exit 1; }
 
 # Validate the slug here too: it is interpolated into remote paths and `systemctl`
-# commands, so a malformed value would target the wrong path or split the remote command.
-if ! [[ "$INSTANCE" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || [ "$INSTANCE" = "landing" ] || [ "$INSTANCE" = "lobby" ]; then
-    log_error "Invalid instance slug: '$INSTANCE' (lowercase kebab-case, not 'landing'/'lobby')"
+# commands, so a malformed value would target the wrong path or split the remote command. The
+# reserved names are the ones setup-instance.sh refuses to create.
+if ! [[ "$INSTANCE" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || [[ "$INSTANCE" =~ ^(landing|lobby|lobby-service|reaper)$ ]]; then
+    log_error "Invalid instance slug: '$INSTANCE' (lowercase kebab-case, not landing, lobby, lobby-service or reaper)"
     exit 1
 fi
 

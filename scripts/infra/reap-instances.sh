@@ -62,7 +62,7 @@ for config in "$CONFIG_ROOT"/*/instance.json; do
 
     # server.json is a sibling FILE under $CONFIG_ROOT, not a slug dir, so the glob never
     # reaches it — but the reserved names would be catastrophic to stop, so refuse explicitly.
-    if [ "$slug" = "landing" ] || [ "$slug" = "lobby" ]; then
+    if [[ "$slug" =~ ^(landing|lobby|lobby-service|reaper)$ ]]; then
         log_error "refusing to reap reserved slug '$slug'"
         FAILED=$((FAILED + 1))
         continue
