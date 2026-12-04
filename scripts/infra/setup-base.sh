@@ -209,7 +209,8 @@ if [ -n "$apache_plugin_certs" ]; then
     for conf in $apache_plugin_certs; do
         log_error "  $(basename "$conf" .conf)"
     done
-    log_error "  Switch each to webroot: certbot reconfigure --cert-name <name> --webroot -w <its DocumentRoot>"
+    log_error "  Switch each to webroot: certbot reconfigure --cert-name <name> --webroot -w <its DocumentRoot>,"
+    log_error "  then delete the 'installer = apache' line it leaves in /etc/letsencrypt/renewal/<name>.conf."
 fi
 
 # --- Lifecycle reaper (the ended_at sweep, T7) ----------------------------------
