@@ -24,6 +24,7 @@ frontend/.env
 !.claude/hooks/
 .claude/hooks/*
 !.claude/hooks/greptile-after-pr-create.sh
+!.claude/hooks/worktree-add.py
 
 # Deploy-time backend version stamp — written on the server by scripts/deploy-*.sh, and
 # never committed (would be stale the moment it lands). See scripts/lib/version-stamp.sh.

@@ -124,7 +124,7 @@ The game engine and the model store look like shared infrastructure, but they be
 scripts/
 ├── dev.sh                # One-terminal launcher for a full local stack (see local-development.md)
 ├── dev-app.sh, dev-lobby.sh, dev-login.sh   # Run one part of the local stack, or mint a dev session
-├── setup-worktree.sh     # Run once after `git worktree add`
+├── setup-worktree.sh     # Run once after `git worktree add` (see worktrees.md)
 ├── generate-types.sh     # `bun run generate-types`: OpenAPI schemas to TypeScript types, one file per app
 ├── generate_openapi_schema.py               # Writes each backend app's OpenAPI schema, for the above
 ├── generate_showcase_data.py                # `bun run generate-showcase-data`: the landing page's facility card data
