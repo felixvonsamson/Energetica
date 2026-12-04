@@ -10,6 +10,7 @@ Welcome to the Energetica documentation! This guide covers the full architecture
 
 - [**Installation**](getting-started/installation.md) - One-time setup (Python venv, `bun install`)
 - [**Local Development**](getting-started/local-development.md) - Running the app/lobby/landing surfaces, local vs. live backends, the full-stack launcher, a local Workshop Run
+- [**Worktrees**](getting-started/worktrees.md) - Working on several branches at once: where worktrees go, setting one up, removing it
 
 ### Architecture
 
