@@ -54,6 +54,12 @@ BACKEND=game bun run dev:freeplay  # app SPA    → http://localhost:5173
 The app config discovers the deployment's current instance subdomain from its public
 `instances.json`; the lobby config proxies to `lobby.{apex}`.
 
+**The live backend may run older code than your checkout.** Deployments can lag behind `main`, and
+a frontend calling a route the live backend doesn't have yet gets a 404. At startup, each dev
+server reads the backend's commit from its `/healthz` and logs one `[vite]` warning if the
+`backend/` code differs from your checkout. When they match, it says nothing.
+`./scripts/deployed-versions.sh` shows what every deployed service runs.
+
 **Auth differs by surface, because of where the session cookie lands.** The lobby dev server logs
 in for real: its login POST is proxied, and the response's `Set-Cookie` is rewritten to drop
 `Secure`/`Domain` (`rewriteSetCookieForLocalhost`), so the session cookie sticks to

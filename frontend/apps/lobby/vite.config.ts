@@ -6,6 +6,7 @@ import svgr from "vite-plugin-svgr";
 import path from "path";
 
 import {
+    backendVersionCheck,
     buildInfoPlugin,
     DEV_PORTS,
     ENV_DIR,
@@ -25,6 +26,7 @@ export default defineConfig(({ mode }) => {
     return {
         plugins: [
             buildInfoPlugin("lobby"),
+            backendVersionCheck(backendUrl),
             // Please make sure that '@tanstack/router-plugin' is passed before '@vitejs/plugin-react'
             tanstackRouter({
                 target: "react",
