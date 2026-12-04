@@ -71,6 +71,20 @@ a2enmod proxy proxy_http proxy_wstunnel ssl headers rewrite >/dev/null
 systemctl restart apache2
 log_success "Apache modules enabled"
 
+# Ubuntu's unit only restarts Apache after a crash (Restart=on-abort). On 2026-12-04 (#1530)
+# Apache ended up stopped with a clean exit, so systemd left every site on the box down for an
+# hour. Restart=always brings it back from any exit except a deliberate `systemctl stop`.
+# RestartSec keeps the retries under systemd's default limit of 5 starts in 10 seconds.
+log_step "Making systemd restart Apache whenever it exits..."
+install -d /etc/systemd/system/apache2.service.d
+cat > /etc/systemd/system/apache2.service.d/restart.conf <<'UNIT'
+[Service]
+Restart=always
+RestartSec=5
+UNIT
+systemctl daemon-reload
+log_success "apache2.service restarts on any exit (apache2.service.d/restart.conf)"
+
 # --- Shared group + service user ------------------------------------------------
 log_section "SHARED GROUP & SERVICE USER"
 
@@ -183,6 +197,21 @@ systemctl reload apache2
 HOOK
 chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-apache.sh
 log_success "Apache reload-on-renewal hook installed"
+
+# Every certificate must renew through webroot, so that Apache is only ever reloaded through
+# systemd (the hook above). certbot's apache plugin runs `apache2ctl graceful` itself, and when
+# that happens while systemd is restarting Apache it starts a second Apache outside systemd.
+# That is what took the server down on 2026-12-04 (#1530). Only warn: a certificate here may
+# belong to another site on the same server.
+apache_plugin_certs="$(grep -lE '^(authenticator|installer) = apache' /etc/letsencrypt/renewal/*.conf 2>/dev/null || true)"
+if [ -n "$apache_plugin_certs" ]; then
+    log_error "These certificates renew through certbot's apache plugin, which can take Apache down (#1530):"
+    for conf in $apache_plugin_certs; do
+        log_error "  $(basename "$conf" .conf)"
+    done
+    log_error "  Switch each to webroot: certbot reconfigure --cert-name <name> --webroot -w <its DocumentRoot>,"
+    log_error "  then delete the 'installer = apache' line it leaves in /etc/letsencrypt/renewal/<name>.conf."
+fi
 
 # --- Lifecycle reaper (the ended_at sweep, T7) ----------------------------------
 log_section "LIFECYCLE REAPER"

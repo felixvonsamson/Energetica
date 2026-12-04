@@ -110,7 +110,12 @@ running the setup scripts (certbot uses the webroot challenge). For a private/un
 instance, `sudo`-edit `/etc/energetica/{instance}/instance.json` before the first login.
 
 Certificates auto-renew via certbot's own timer + the deploy hook `setup-base.sh` installs
-(reloads Apache on renewal). To check an individual certificate's expiry directly:
+(reloads Apache on renewal). Every certificate on the server must use the webroot challenge, as
+the setup scripts do. Never obtain one with `certbot --apache`: that plugin reloads Apache
+itself rather than through systemd, and if this happens while systemd is restarting Apache
+(for example, after an automatic security update) Apache can end up stopped (#1530).
+`setup-base.sh` warns about any certificate that uses it, and also makes systemd restart Apache
+whenever it exits. To check an individual certificate's expiry directly:
 
 ```bash
 ssh energetica-game 'sudo openssl x509 -enddate -noout -in /etc/letsencrypt/live/autumn-2025.energetica-game.org/cert.pem'
