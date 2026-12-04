@@ -22,6 +22,7 @@ import { runEntry, type RunEntry } from "@energetica/core/instances";
 import {
     bandRuns,
     RUN_BAND_TITLES,
+    liveRunDates,
     runBadge,
     type ListedRun,
     type RunBand,
@@ -35,7 +36,7 @@ import { TypographyH2 } from "@energetica/ui/components/typography";
 import { cn } from "@energetica/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Compass, Eye, Presentation, Zap } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useJoinRun } from "@/hooks/use-lobby";
 import { useNow } from "@/hooks/use-now";
@@ -140,23 +141,43 @@ function BandPanel({
 }
 
 /**
- * The words after the badge, joined with " · ".
+ * The words after the badge, each set apart by a dot (`SubtitleDot`).
  *
  * - "Workshop" for a workshop. Freeplay gets nothing: "freeplay" is internal
  *   wording with no good player-facing term.
+ * - For a live run, when it started and, if soon, when it freezes, so that a
+ *   player choosing between live runs can tell them apart (#1531).
  * - The relation only in Past, where every row says "View recap", so it is what
  *   tells your runs from public recaps. Elsewhere the action button (Play,
- *   Manage, Join) already says it.
+ *   Manage, Join) already says it. A logged-in player takes it for granted that
+ *   they played their own runs, so the label marks the exception: "Not joined"
+ *   on a public recap, in the lobby's own word for taking part. Logged out,
+ *   every recap is public, so it says nothing.
  * - No join or grant date: workshops last half a day and players are usually
  *   invited, so "Joined October 2026" would misread.
  */
-function runSubtitle(run: ListedRun, band: RunBand): string[] {
+function runSubtitle(
+    run: ListedRun,
+    band: RunBand,
+    loggedIn: boolean,
+    now: Date,
+): string[] {
     const parts: string[] = [];
     if (run.mode === "workshop") parts.push("Workshop");
-    if (band === "past" && run.relation === "player") parts.push("You played");
+    parts.push(...liveRunDates(run, now));
+    if (band === "past" && loggedIn && run.relation === "visitor")
+        parts.push("Not joined");
     if (band === "past" && run.relation === "facilitator")
         parts.push("You facilitated");
     return parts;
+}
+
+/**
+ * The dot between the parts of a row's subtitle. Margin, not plain spaces,
+ * gives it room on both sides: a space alone left the parts crowded.
+ */
+function SubtitleDot() {
+    return <span className="mx-1.5">·</span>;
 }
 
 function RunRow({
@@ -173,7 +194,7 @@ function RunRow({
     const [confirmingJoin, setConfirmingJoin] = useState(false);
     const entry = runEntry(run, run.relation, now);
     const badge = runBadge(run, now);
-    const subtitle = runSubtitle(run, band);
+    const subtitle = runSubtitle(run, band, loggedIn, now);
     const ModeIcon = run.mode === "workshop" ? Presentation : Zap;
 
     return (
@@ -190,8 +211,12 @@ function RunRow({
                     {(badge || subtitle.length > 0) && (
                         <p className="text-sm text-muted-foreground">
                             {badge && <RunBadgeLabel badge={badge} />}
-                            {badge && subtitle.length > 0 && " · "}
-                            {subtitle.join(" · ")}
+                            {subtitle.map((part, i) => (
+                                <Fragment key={part}>
+                                    {(badge || i > 0) && <SubtitleDot />}
+                                    <span>{part}</span>
+                                </Fragment>
+                            ))}
                         </p>
                     )}
                 </div>

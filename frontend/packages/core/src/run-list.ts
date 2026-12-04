@@ -228,22 +228,93 @@ export function runBadge(
     };
 }
 
+/** How long after a run starts "Started" gives the time since, not a date. */
+export const STARTED_RELATIVE_MS = 7 * 24 * 60 * 60 * 1000;
+/** How close to its freeze a live run says when it freezes. */
+export const FREEZE_SHOWN_MS = 21 * 24 * 60 * 60 * 1000;
+/** How close to its freeze "Freezes" gives the time left, not a date. */
+export const FREEZE_RELATIVE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * When a live run started and, if soon, when it freezes, so that a player
+ * choosing between live runs can tell them apart. Empty for a run that is not
+ * live: its badge already gives its dates.
+ *
+ * - Started: "Started 3 hours ago" in its first week, then "Started 6 Nov", with
+ *   the year when it is not this year.
+ * - Freezes: nothing while the freeze is more than three weeks away, then
+ *   "Freezes 4 Dec", and "Freezes in 6 days" in the last week. Nothing for a
+ *   run that never freezes.
+ *
+ * Runs last about six weeks. A recent start or a close freeze reads better as a
+ * time from now; further off, a date does.
+ */
+export function liveRunDates(
+    run: Lifecycle,
+    now: Date = new Date(),
+    format: BadgeFormat = {},
+): string[] {
+    if (runStatus(run, now) !== "live") return [];
+    const dates: string[] = [];
+    const sinceStart = now.getTime() - timestamp(run.starts_at);
+    dates.push(
+        sinceStart < STARTED_RELATIVE_MS
+            ? `Started ${timeFromNow(-sinceStart, format)}`
+            : `Started ${dayMonth(run.starts_at, now, format)}`,
+    );
+    const untilFreeze = timestamp(run.freeze_at) - now.getTime();
+    if (run.freeze_at && untilFreeze <= FREEZE_SHOWN_MS) {
+        dates.push(
+            untilFreeze < FREEZE_RELATIVE_MS
+                ? `Freezes ${timeFromNow(untilFreeze, format)}`
+                : `Freezes ${dayMonth(run.freeze_at, now, format)}`,
+        );
+    }
+    return dates;
+}
+
+/**
+ * "3 days ago" or "in 5 hours", in the largest whole unit up to days, rounded
+ * towards now. Never less than 1 minute.
+ */
+function timeFromNow(offset: number, { locale }: BadgeFormat): string {
+    const size = Math.abs(offset);
+    const [unit, ms]: [Intl.RelativeTimeFormatUnit, number] =
+        size >= 24 * 60 * 60 * 1000
+            ? ["day", 24 * 60 * 60 * 1000]
+            : size >= 60 * 60 * 1000
+              ? ["hour", 60 * 60 * 1000]
+              : ["minute", 60 * 1000];
+    const count = Math.max(1, Math.floor(size / ms));
+    return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(
+        offset < 0 ? -count : count,
+        unit,
+    );
+}
+
+/** "18 Nov", with the year when it is not the year of `now`. */
+function dayMonth(
+    iso: string,
+    now: Date,
+    { locale, timeZone }: BadgeFormat,
+): string {
+    const date = new Date(iso);
+    const sameYear = yearOf(date, timeZone) === yearOf(now, timeZone);
+    return new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        month: "short",
+        year: sameYear ? undefined : "numeric",
+        timeZone,
+    }).format(date);
+}
+
 function badgeText(
     run: Lifecycle,
     status: RunBadge["status"],
     now: Date,
-    { locale, timeZone }: BadgeFormat,
+    format: BadgeFormat,
 ): string {
-    const dayMonth = (iso: string): string => {
-        const date = new Date(iso);
-        const sameYear = yearOf(date, timeZone) === yearOf(now, timeZone);
-        return new Intl.DateTimeFormat(locale, {
-            day: "numeric",
-            month: "short",
-            year: sameYear ? undefined : "numeric",
-            timeZone,
-        }).format(date);
-    };
+    const { locale, timeZone } = format;
     switch (status) {
         case "starting-soon": {
             const minutes = Math.ceil(
@@ -252,10 +323,10 @@ function badgeText(
             return `Starts in ${Math.max(1, minutes)} min`;
         }
         case "upcoming":
-            return `Starts ${dayMonth(run.starts_at)}`;
+            return `Starts ${dayMonth(run.starts_at, now, format)}`;
         case "frozen":
             return run.ended_at
-                ? `Frozen, viewable until ${dayMonth(run.ended_at)}`
+                ? `Frozen, viewable until ${dayMonth(run.ended_at, now, format)}`
                 : "Frozen";
         case "ended": {
             const month = new Intl.DateTimeFormat(locale, {
