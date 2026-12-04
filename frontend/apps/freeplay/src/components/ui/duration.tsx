@@ -69,12 +69,21 @@ export function DualDuration({
     );
 
     return (
-        <span className={cn("inline-flex items-center gap-1", className)}>
+        // Each part stays on one line. When the container is too narrow for
+        // both, the real time wraps below the in-game time as a whole.
+        <span
+            className={cn(
+                "inline-flex flex-wrap items-center justify-center gap-x-1",
+                className,
+            )}
+        >
             <TimeTooltip label="In-game time">
-                <span className="text-foreground cursor-help">{gameTime}</span>
+                <span className="text-foreground cursor-help whitespace-nowrap">
+                    {gameTime}
+                </span>
             </TimeTooltip>
             <TimeTooltip label="Real time">
-                <span className="text-muted-foreground cursor-help">
+                <span className="text-muted-foreground cursor-help whitespace-nowrap">
                     ({wallClock})
                 </span>
             </TimeTooltip>

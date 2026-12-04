@@ -403,6 +403,16 @@ interface PowerFacilityComparisonRowsProps {
 function PowerFacilityComparisonRows({
     facilities,
 }: PowerFacilityComparisonRowsProps) {
+    // A row that can be "N/A" is shown only if at least one compared facility
+    // has a value for it; a row of all "N/A" tells the player nothing.
+    const anyHas = (value: (facility: PowerFacility) => unknown) =>
+        facilities.some(
+            (facility) =>
+                value(facility) !== undefined && value(facility) !== null,
+        );
+    const consumes = (resource: "coal" | "gas" | "uranium") =>
+        facilities.some((facility) => facility.consumed_resources[resource]);
+
     return (
         <>
             {/* Price */}
@@ -436,22 +446,24 @@ function PowerFacilityComparisonRows({
             </tr>
 
             {/* Ramping Speed */}
-            <tr className="border-b border-border/30">
-                <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
-                    Ramping speed
-                </td>
-                {facilities.map((facility) => (
-                    <td
-                        key={facility.name}
-                        className="py-2 px-4 text-center font-mono bg-muted/30"
-                    >
-                        {facility.ramping_speed !== undefined &&
-                        facility.ramping_speed !== null
-                            ? `${formatPower(facility.ramping_speed)}/min`
-                            : "N/A"}
+            {anyHas((f) => f.ramping_speed) && (
+                <tr className="border-b border-border/30">
+                    <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
+                        Ramping speed
                     </td>
-                ))}
-            </tr>
+                    {facilities.map((facility) => (
+                        <td
+                            key={facility.name}
+                            className="py-2 px-4 text-center font-mono bg-muted/30"
+                        >
+                            {facility.ramping_speed !== undefined &&
+                            facility.ramping_speed !== null
+                                ? `${formatPower(facility.ramping_speed)}/min`
+                                : "N/A"}
+                        </td>
+                    ))}
+                </tr>
+            )}
 
             {/* Operation Cost */}
             <tr className="border-b border-border/30">
@@ -469,97 +481,107 @@ function PowerFacilityComparisonRows({
             </tr>
 
             {/* Capacity Factor */}
-            <tr className="border-b border-border/30">
-                <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
-                    Capacity factor
-                </td>
-                {facilities.map((facility) => (
-                    <td
-                        key={facility.name}
-                        className="py-2 px-4 text-center font-mono bg-muted/30"
-                    >
-                        {facility.capacity_factor || "N/A"}
+            {anyHas((f) => f.capacity_factor || null) && (
+                <tr className="border-b border-border/30">
+                    <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
+                        Capacity factor
                     </td>
-                ))}
-            </tr>
-
-            {/* Coal Consumption */}
-            <tr className="border-b border-border/30">
-                <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
-                    Coal consumption
-                </td>
-                {facilities.map((facility) => (
-                    <td
-                        key={facility.name}
-                        className="py-2 px-4 text-center font-mono bg-muted/30"
-                    >
-                        {facility.consumed_resources.coal
-                            ? `${formatMass(facility.consumed_resources.coal)}/MWh`
-                            : "N/A"}
-                    </td>
-                ))}
-            </tr>
-
-            {/* Gas Consumption */}
-            <tr className="border-b border-border/30">
-                <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
-                    Gas consumption
-                </td>
-                {facilities.map((facility) => (
-                    <td
-                        key={facility.name}
-                        className="py-2 px-4 text-center font-mono bg-muted/30"
-                    >
-                        {facility.consumed_resources.gas
-                            ? `${formatMass(facility.consumed_resources.gas)}/MWh`
-                            : "N/A"}
-                    </td>
-                ))}
-            </tr>
-
-            {/* Uranium Consumption */}
-            <tr className="border-b border-border/30">
-                <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
-                    Uranium consumption
-                </td>
-                {facilities.map((facility) => {
-                    const amount = facility.consumed_resources.uranium;
-                    let displayValue = "N/A";
-                    if (amount) {
-                        if (facility.name === "nuclear_reactor") {
-                            displayValue = `${Math.round(1000 * amount)} g/MWh`;
-                        } else {
-                            displayValue = `${(1000 * amount).toFixed(2)} g/MWh`;
-                        }
-                    }
-                    return (
+                    {facilities.map((facility) => (
                         <td
                             key={facility.name}
                             className="py-2 px-4 text-center font-mono bg-muted/30"
                         >
-                            {displayValue}
+                            {facility.capacity_factor || "N/A"}
                         </td>
-                    );
-                })}
-            </tr>
+                    ))}
+                </tr>
+            )}
+
+            {/* Coal Consumption */}
+            {consumes("coal") && (
+                <tr className="border-b border-border/30">
+                    <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
+                        Coal consumption
+                    </td>
+                    {facilities.map((facility) => (
+                        <td
+                            key={facility.name}
+                            className="py-2 px-4 text-center font-mono bg-muted/30"
+                        >
+                            {facility.consumed_resources.coal
+                                ? `${formatMass(facility.consumed_resources.coal)}/MWh`
+                                : "N/A"}
+                        </td>
+                    ))}
+                </tr>
+            )}
+
+            {/* Gas Consumption */}
+            {consumes("gas") && (
+                <tr className="border-b border-border/30">
+                    <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
+                        Gas consumption
+                    </td>
+                    {facilities.map((facility) => (
+                        <td
+                            key={facility.name}
+                            className="py-2 px-4 text-center font-mono bg-muted/30"
+                        >
+                            {facility.consumed_resources.gas
+                                ? `${formatMass(facility.consumed_resources.gas)}/MWh`
+                                : "N/A"}
+                        </td>
+                    ))}
+                </tr>
+            )}
+
+            {/* Uranium Consumption */}
+            {consumes("uranium") && (
+                <tr className="border-b border-border/30">
+                    <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
+                        Uranium consumption
+                    </td>
+                    {facilities.map((facility) => {
+                        const amount = facility.consumed_resources.uranium;
+                        let displayValue = "N/A";
+                        if (amount) {
+                            if (facility.name === "nuclear_reactor") {
+                                displayValue = `${Math.round(1000 * amount)} g/MWh`;
+                            } else {
+                                displayValue = `${(1000 * amount).toFixed(2)} g/MWh`;
+                            }
+                        }
+                        return (
+                            <td
+                                key={facility.name}
+                                className="py-2 px-4 text-center font-mono bg-muted/30"
+                            >
+                                {displayValue}
+                            </td>
+                        );
+                    })}
+                </tr>
+            )}
 
             {/* CO2 Emissions */}
-            <tr className="border-b border-border/30">
-                <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
-                    CO₂ emissions
-                </td>
-                {facilities.map((facility) => (
-                    <td
-                        key={facility.name}
-                        className="py-2 px-4 text-center font-mono bg-muted/30"
-                    >
-                        {facility.pollution !== undefined &&
-                        facility.pollution !== null
-                            ? `${formatMass(facility.pollution)}/MWh`
-                            : "N/A"}
+            {anyHas((f) => f.pollution) && (
+                <tr className="border-b border-border/30">
+                    <td className="py-2 px-4 font-semibold bg-muted/30 sticky left-0">
+                        CO₂ emissions
                     </td>
-                ))}
-            </tr>
+                    {facilities.map((facility) => (
+                        <td
+                            key={facility.name}
+                            className="py-2 px-4 text-center font-mono bg-muted/30"
+                        >
+                            {facility.pollution !== undefined &&
+                            facility.pollution !== null
+                                ? `${formatMass(facility.pollution)}/MWh`
+                                : "N/A"}
+                        </td>
+                    ))}
+                </tr>
+            )}
 
             {/* Construction Time */}
             <tr className="border-b border-border/30">
