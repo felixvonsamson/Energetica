@@ -8,6 +8,7 @@ import path from "path";
 import { contentMdx } from "@energetica/content/vite-plugin";
 
 import {
+    backendVersionCheck,
     buildInfoPlugin,
     DEV_PORTS,
     devRootRedirect,
@@ -100,6 +101,7 @@ export default defineConfig(async ({ mode, command }) => {
         plugins: [
             devRootRedirect,
             buildInfoPlugin("freeplay"),
+            backendVersionCheck(backendUrl),
             // Please make sure that '@tanstack/router-plugin' is passed before '@vitejs/plugin-react'
             tanstackRouter({
                 target: "react",

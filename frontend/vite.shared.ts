@@ -258,3 +258,105 @@ export function buildInfoPlugin(app: AppName): Plugin {
         },
     };
 }
+
+/**
+ * What a dev server knows about how its checkout compares with the live backend
+ * it proxies to. `backendCommitsApart` counts the commits under `backend/` that
+ * one side has and the other lacks, in either direction.
+ */
+export interface BackendSkew {
+    backendUrl: string;
+    deployedCommit: string;
+    headCommit: string;
+    /** `false` when the deployed commit is missing from the local history. */
+    deployedCommitKnown: boolean;
+    backendCommitsApart: number;
+}
+
+/**
+ * The one-line warning for a live backend whose code differs from the local
+ * checkout, or `null` when there is nothing to say. Only backend changes count:
+ * those are what can make the API the dev server proxies to differ from the one
+ * the local frontend calls (a renamed route answering 404, for example).
+ * Frontend-only differences don't matter here.
+ */
+export function describeBackendSkew(skew: BackendSkew): string | null {
+    const deployed = skew.deployedCommit.slice(0, 9);
+    const pointer =
+        "If API calls fail (404, 422), this is the likely cause. " +
+        "./scripts/deployed-versions.sh shows every deployed version.";
+    if (skew.deployedCommit === skew.headCommit) return null;
+    if (!skew.deployedCommitKnown) {
+        return (
+            `[vite] ${skew.backendUrl} runs backend commit ${deployed}, which is not in ` +
+            `your local history (run \`git fetch\`). ${pointer}`
+        );
+    }
+    if (skew.backendCommitsApart === 0) return null;
+    return (
+        `[vite] ${skew.backendUrl} runs backend commit ${deployed}, which differs from ` +
+        `your checkout by ${skew.backendCommitsApart} commit(s) under backend/. ${pointer}`
+    );
+}
+
+/**
+ * Dev-only: when the dev server proxies to a live deployment, compare the
+ * backend commit it reports on `/healthz` with the local checkout, and log one
+ * warning if their backend code differs (see describeBackendSkew). A local
+ * frontend calling routes the live backend doesn't have yet fails with bare
+ * 404s, which otherwise take a while to trace back to a version mismatch.
+ *
+ * The check runs in the background and never blocks or fails startup: if the
+ * backend is local, unreachable, or doesn't report a commit, it says nothing.
+ */
+export function backendVersionCheck(backendUrl: string): Plugin {
+    return {
+        name: "energetica-backend-version-check",
+        apply: "serve",
+        configureServer(server) {
+            if (!backendUrl.startsWith("https://")) return;
+            void (async () => {
+                let deployedCommit: unknown;
+                try {
+                    const res = await fetch(`${backendUrl}/healthz`, {
+                        signal: AbortSignal.timeout(5000),
+                    });
+                    const body = (await res.json()) as {
+                        version?: { backend?: { commit?: unknown } };
+                    };
+                    deployedCommit = body.version?.backend?.commit;
+                } catch {
+                    return;
+                }
+                // Validated before it reaches a shell command.
+                if (
+                    typeof deployedCommit !== "string" ||
+                    !/^[0-9a-f]{40}$/.test(deployedCommit)
+                )
+                    return;
+                const headCommit = git(["rev-parse", "HEAD"]);
+                if (!headCommit) return;
+                const deployedCommitKnown =
+                    git(["cat-file", "-e", `${deployedCommit}^{commit}`]) !==
+                    null;
+                const apart = deployedCommitKnown
+                    ? git([
+                          "rev-list",
+                          "--count",
+                          `${deployedCommit}...HEAD`,
+                          "--",
+                          ":/backend",
+                      ])
+                    : "0";
+                const message = describeBackendSkew({
+                    backendUrl,
+                    deployedCommit,
+                    headCommit,
+                    deployedCommitKnown,
+                    backendCommitsApart: Number(apart ?? 0),
+                });
+                if (message) server.config.logger.warn(message);
+            })();
+        },
+    };
+}

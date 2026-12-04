@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
     type AppName,
     buildInfoPlugin,
+    describeBackendSkew,
     explicitBackendUrl,
     instanceSlugFromBackend,
     resolveLobbyProxyTarget,
@@ -148,5 +149,48 @@ describe("buildInfoPlugin", () => {
             fs.readFileSync(path.join(root, "dist", "build-info.json"), "utf8"),
         );
         expect(stamp.app).toBe("workshop");
+    });
+});
+
+describe("describeBackendSkew", () => {
+    const head = "a".repeat(40);
+    const deployed = "b".repeat(40);
+    const base = {
+        backendUrl: INSTANCE,
+        deployedCommit: deployed,
+        headCommit: head,
+        deployedCommitKnown: true,
+        backendCommitsApart: 0,
+    };
+
+    it("says nothing when the live backend runs the local commit", () => {
+        expect(
+            describeBackendSkew({
+                ...base,
+                deployedCommit: head,
+                backendCommitsApart: 3,
+            }),
+        ).toBeNull();
+    });
+
+    it("says nothing when only frontend code differs", () => {
+        expect(describeBackendSkew(base)).toBeNull();
+    });
+
+    it("warns when backend code differs, with a pointer", () => {
+        const message = describeBackendSkew({
+            ...base,
+            backendCommitsApart: 2,
+        });
+        expect(message).toContain(INSTANCE);
+        expect(message).toContain("bbbbbbbbb");
+        expect(message).toContain("2 commit(s) under backend/");
+        expect(message).toContain("deployed-versions.sh");
+    });
+
+    it("suggests a fetch when the deployed commit is unknown locally", () => {
+        expect(
+            describeBackendSkew({ ...base, deployedCommitKnown: false }),
+        ).toContain("git fetch");
     });
 });
