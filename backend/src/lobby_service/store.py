@@ -349,10 +349,10 @@ _CLEARABLE_RUN_FIELDS = frozenset({"join_token", "freeze_at", "ended_at"})
 
 # The slug pattern ``setup-instance.sh`` applies: lowercase kebab-case, at most 63 characters,
 # because the slug is the run's subdomain and so must be a DNS label. "landing" and "lobby" name the
-# apex site and the lobby, which share the namespace of run subdomains and directories.
-# ``setup-instance.sh`` also reserves "lobby-service" and "reaper", which this set does not.
+# apex site and the lobby, which share the namespace of run subdomains and directories. "lobby-service"
+# and "reaper" name server-wide systemd units, which would collide with a run's ``energetica-<slug>.service``.
 _SLUG_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
-_RESERVED_SLUGS = frozenset({"landing", "lobby"})
+_RESERVED_SLUGS = frozenset({"landing", "lobby", "lobby-service", "reaper"})
 
 _RUN_COLUMNS = (
     "slug, name, mode, advertised, access_policy, join_token, join_open, starts_at, freeze_at, ended_at, created_at"

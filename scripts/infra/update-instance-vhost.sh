@@ -73,9 +73,11 @@ if ! [[ "$INSTANCE" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
     log_error "Instance slug must be lowercase kebab-case, max 63 chars (a DNS label): '$INSTANCE'"
     exit 1
 fi
-# The landing site and the lobby have their own vhosts and their own templates; rendering this
-# one over either would replace a working site with a proxy to an instance that does not exist.
-if [ "$INSTANCE" = "landing" ] || [ "$INSTANCE" = "lobby" ]; then
+# The same reserved names setup-instance.sh refuses to create. The landing site and the lobby have
+# their own vhosts and their own templates; rendering this one over either would replace a working
+# site with a proxy to an instance that does not exist. The lobby service and the reaper are
+# server-wide units with no vhost at all.
+if [[ "$INSTANCE" =~ ^(landing|lobby|lobby-service|reaper)$ ]]; then
     log_error "'$INSTANCE' is reserved — this script renders game-instance vhosts only"
     exit 1
 fi

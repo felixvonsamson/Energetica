@@ -28,9 +28,10 @@ done
 [ -n "$REMOTE_HOST" ] || { echo "✗ --server is required (or set DEPLOY_HOST)"; exit 1; }
 [ -n "$INSTANCE" ]    || { echo "✗ --instance is required"; exit 1; }
 
-# Validate the slug — it is interpolated into the remote path and a tar command.
-if ! [[ "$INSTANCE" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || [ "$INSTANCE" = "landing" ]; then
-    echo "✗ Invalid instance slug: '$INSTANCE' (lowercase kebab-case, not 'landing')"
+# Validate the slug — it is interpolated into the remote path and a tar command. The reserved
+# names are the ones setup-instance.sh refuses to create.
+if ! [[ "$INSTANCE" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || [[ "$INSTANCE" =~ ^(landing|lobby|lobby-service|reaper)$ ]]; then
+    echo "✗ Invalid instance slug: '$INSTANCE' (lowercase kebab-case, not landing, lobby, lobby-service or reaper)"
     exit 1
 fi
 
