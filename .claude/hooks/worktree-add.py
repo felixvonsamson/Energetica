@@ -23,15 +23,20 @@ import sys
 ADD_OPTIONS_WITH_VALUE = {"-b", "-B", "--reason"}
 # Git's own options (before the subcommand) that take a value.
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c"}
-SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")"}
+# Characters that end one command and start the next. A newline is one too: a Bash call can
+# hold several commands, one per line.
+SEPARATOR_CHARS = "();|&\n"
 
 
 def split_segments(command: str) -> list[list[str]]:
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    # A backslash-newline continues the same command on the next line.
+    command = command.replace("\\\n", " ")
+    lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
+    lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     segments, current = [], []
     for token in lexer:
-        if token in SEPARATORS:
+        if token and all(c in SEPARATOR_CHARS for c in token):
             segments.append(current)
             current = []
         else:
@@ -40,24 +45,32 @@ def split_segments(command: str) -> list[list[str]]:
     return [s for s in segments if s]
 
 
+def resolve(base: str | None, path: str) -> str | None:
+    """`path` relative to `base`, or None when either is unknown (a variable, a substitution)."""
+    if base is None or "$" in path or "`" in path:
+        return None
+    return os.path.join(base, os.path.expanduser(path))
+
+
 def worktree_add_paths(command: str, cwd: str) -> list[str]:
-    """Absolute path of every worktree the command adds, in order."""
+    """Absolute path of every worktree the command adds that the hook can resolve, in order."""
     try:
         segments = split_segments(command)
     except ValueError:
         return []
     paths = []
-    base = cwd
+    base: str | None = cwd
     for tokens in segments:
-        if tokens[0] == "cd" and len(tokens) == 2:
-            base = os.path.join(base, os.path.expanduser(tokens[1]))
+        if tokens[0] in ("cd", "pushd", "popd"):
+            # From here on the directory is unknown, unless it is a plain `cd <path>`.
+            base = resolve(base, tokens[1]) if tokens[0] == "cd" and len(tokens) == 2 else None
             continue
         if tokens[0] != "git":
             continue
         i, git_base = 1, base
         while i < len(tokens) and tokens[i].startswith("-"):
             if tokens[i] == "-C" and i + 1 < len(tokens):
-                git_base = os.path.join(git_base, os.path.expanduser(tokens[i + 1]))
+                git_base = resolve(git_base, tokens[i + 1])
             i += 2 if tokens[i] in GIT_OPTIONS_WITH_VALUE else 1
         if tokens[i : i + 2] != ["worktree", "add"]:
             continue
@@ -70,8 +83,9 @@ def worktree_add_paths(command: str, cwd: str) -> list[str]:
             if not token.startswith("-"):
                 break
             i += 2 if token in ADD_OPTIONS_WITH_VALUE else 1
-        if i < len(tokens) and "$" not in tokens[i]:
-            paths.append(os.path.realpath(os.path.join(git_base, os.path.expanduser(tokens[i]))))
+        path = resolve(git_base, tokens[i]) if i < len(tokens) else None
+        if path is not None:
+            paths.append(os.path.realpath(path))
     return paths
 
 
