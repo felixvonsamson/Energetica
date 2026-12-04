@@ -367,6 +367,7 @@ describe("liveRunDates", () => {
     });
 
     it.each([
+        ["this instant", at(0), "Started 1 minute ago"],
         ["minutes ago", at(-20 * MIN), "Started 20 minutes ago"],
         ["under a minute ago", at(-10_000), "Started 1 minute ago"],
         ["hours ago", at(-(5 * HOUR + 30 * MIN)), "Started 5 hours ago"],
@@ -400,6 +401,18 @@ describe("liveRunDates", () => {
         expect(liveRunDates(r, now, format)).toEqual([
             "Started 1 Nov",
             "Freezes 5 Jan 2027",
+        ]);
+    });
+
+    it("keeps relative times in English whatever the locale", () => {
+        const r = live("l", {
+            starts_at: at(-3 * DAY),
+            freeze_at: at(5 * HOUR),
+        });
+        const french = { locale: "fr-FR", timeZone: "UTC" };
+        expect(liveRunDates(r, NOW, french)).toEqual([
+            "Started 3 days ago",
+            "Freezes in 5 hours",
         ]);
     });
 

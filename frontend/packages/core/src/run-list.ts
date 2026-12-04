@@ -259,14 +259,14 @@ export function liveRunDates(
     const sinceStart = now.getTime() - timestamp(run.starts_at);
     dates.push(
         sinceStart < STARTED_RELATIVE_MS
-            ? `Started ${timeFromNow(-sinceStart, format)}`
+            ? `Started ${duration(sinceStart)} ago`
             : `Started ${dayMonth(run.starts_at, now, format)}`,
     );
     const untilFreeze = timestamp(run.freeze_at) - now.getTime();
     if (run.freeze_at && untilFreeze <= FREEZE_SHOWN_MS) {
         dates.push(
             untilFreeze < FREEZE_RELATIVE_MS
-                ? `Freezes ${timeFromNow(untilFreeze, format)}`
+                ? `Freezes in ${duration(untilFreeze)}`
                 : `Freezes ${dayMonth(run.freeze_at, now, format)}`,
         );
     }
@@ -274,22 +274,19 @@ export function liveRunDates(
 }
 
 /**
- * "3 days ago" or "in 5 hours", in the largest whole unit up to days, rounded
- * towards now. Never less than 1 minute.
+ * A duration in the largest whole unit up to days, rounded down and never less
+ * than 1 minute: "3 days", "5 hours", "1 minute". Always English, like the
+ * words around it: the browser's language would give "Freezes dans 6 jours".
  */
-function timeFromNow(offset: number, { locale }: BadgeFormat): string {
-    const size = Math.abs(offset);
-    const [unit, ms]: [Intl.RelativeTimeFormatUnit, number] =
-        size >= 24 * 60 * 60 * 1000
+function duration(ms: number): string {
+    const [unit, size] =
+        ms >= 24 * 60 * 60 * 1000
             ? ["day", 24 * 60 * 60 * 1000]
-            : size >= 60 * 60 * 1000
+            : ms >= 60 * 60 * 1000
               ? ["hour", 60 * 60 * 1000]
               : ["minute", 60 * 1000];
-    const count = Math.max(1, Math.floor(size / ms));
-    return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(
-        offset < 0 ? -count : count,
-        unit,
-    );
+    const count = Math.max(1, Math.floor(ms / size));
+    return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
 /** "18 Nov", with the year when it is not the year of `now`. */
