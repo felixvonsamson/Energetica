@@ -398,6 +398,8 @@ def test_a_taken_slug_conflicts(service: TestClient) -> None:
         ("Spring", {}, "slug"),
         ("-spring", {}, "slug"),
         ("landing", {}, "reserved"),
+        ("lobby-service", {}, "reserved"),
+        ("reaper", {}, "reserved"),
     ],
 )
 def test_an_invalid_run_is_refused_with_a_message(

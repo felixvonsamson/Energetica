@@ -3,10 +3,12 @@
 A game run's unit is `energetica-<slug>.service`, and the server scripts find runs by listing
 `energetica-*.service`. The server-wide units (the lobby backend, the lobby service and the reaper)
 match that pattern too, so each script names them to skip them, and setup and teardown refuse them
-as slugs. A unit added without updating every script is taken for a run: `deployed-versions.sh`
-probes a subdomain that does not exist, and a run created with that slug collides with the unit.
+as slugs. The lobby service refuses them as run slugs too. A unit added without updating every
+script is taken for a run: `deployed-versions.sh` probes a subdomain that does not exist, and a run
+created with that slug collides with the unit.
 
-These tests read the scripts as text. They do not run them: those need SSH, root and systemd.
+These tests read the scripts as text. They do not run them: those need SSH, root and systemd. The
+last test reads the lobby service's reserved slugs directly.
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+from lobby_service.store import _RESERVED_SLUGS
 
 _SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 _INFRA = _SCRIPTS / "infra"
@@ -54,3 +58,8 @@ def test_deployed_versions_skips_the_unit(name: str) -> None:
 @pytest.mark.parametrize("name", [*_server_wide_unit_names(), "landing"])
 def test_the_name_is_a_reserved_slug(script: str, name: str) -> None:
     assert f'"$INSTANCE" = "{name}"' in (_INFRA / script).read_text()
+
+
+@pytest.mark.parametrize("name", [*_server_wide_unit_names(), "landing"])
+def test_the_lobby_service_reserves_the_name(name: str) -> None:
+    assert name in _RESERVED_SLUGS
