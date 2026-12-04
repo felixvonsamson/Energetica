@@ -22,6 +22,9 @@ export default defineConfig(({ mode }) => {
     // else the local lobby backend on :8001. Shared with the app config so an
     // empty VITE_BACKEND_URL (shipped in .env.example) reads as unset here too.
     const backendUrl = resolveLobbyProxyTarget(env);
+    const isLocalBackend = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(
+        backendUrl,
+    );
 
     return {
         plugins: [
@@ -61,8 +64,8 @@ export default defineConfig(({ mode }) => {
         // The env files (.env.local, .env.game, ...) live in frontend/, shared by
         // every app.
         envDir: ENV_DIR,
-        // frontend/public, shared with the app bundle. In dev it serves
-        // /instances.json: the seed (scripts/lib/dev-env.sh) symlinks it to the
+        // frontend/public, shared with the app bundle. Against a local backend
+        // it serves /instances.json: the seed (scripts/lib/dev-env.sh) symlinks it to the
         // live landing aggregate, so it is never stale (issue #886). In
         // production Apache aliases /instances.json and /recaps/ from the shared
         // landing directory instead.
@@ -81,6 +84,16 @@ export default defineConfig(({ mode }) => {
                     changeOrigin: true,
                     configure: rewriteSetCookieForLocalhost,
                 },
+                // Against a live deployment, the run list comes from that
+                // deployment too. Locally it comes from publicDir (above).
+                ...(isLocalBackend
+                    ? {}
+                    : {
+                          "^/instances\\.json$": {
+                              target: backendUrl,
+                              changeOrigin: true,
+                          },
+                      }),
             },
         },
         build: {
