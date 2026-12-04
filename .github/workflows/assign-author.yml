@@ -1,12 +1,14 @@
 # Assign each new pull request to its author, so the PR list shows who owns it.
 #
-# This uses pull_request_target so that PRs from forks also get a token that can
-# write. That trigger is only safe because this job never checks out or runs code
-# from the PR; it makes a single GitHub API call.
+# This uses the plain pull_request trigger. For PRs opened from a branch in this
+# repo, that trigger gives a token that can write, which is all the single API
+# call below needs. PRs from forks only get a read-only token, so the job skips
+# them. GitHub blocks pull_request_target on public repos by default, so that
+# trigger is not an option here.
 name: Assign author
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 permissions:
@@ -15,9 +17,10 @@ permissions:
 jobs:
   assign:
     # Only people with access to the repo can be assigned, so skip PRs from outside
-    # contributors instead of failing on them. Also skip bots and PRs that already
-    # have an assignee.
+    # contributors instead of failing on them. Also skip PRs from forks (their token
+    # cannot write), bots, and PRs that already have an assignee.
     if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.assignees[0] == null &&
       github.event.pull_request.user.type != 'Bot' &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
