@@ -52,7 +52,8 @@ BACKEND=game bun run dev:freeplay  # app SPA    → http://localhost:5173
 ```
 
 The app config discovers the deployment's current instance subdomain from its public
-`instances.json`; the lobby config proxies to `lobby.{apex}`.
+`instances.json`; the lobby config proxies to `lobby.{apex}`, both its API and its run list
+(`/instances.json`).
 
 **The live backend may run older code than your checkout.** Deployments can lag behind `main`, and
 a frontend calling a route the live backend doesn't have yet gets a 404. At startup, each dev
