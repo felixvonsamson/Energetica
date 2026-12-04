@@ -7,8 +7,8 @@ as slugs. The lobby service refuses them as run slugs too. A unit added without 
 script is taken for a run: `deployed-versions.sh` probes a subdomain that does not exist, and a run
 created with that slug collides with the unit.
 
-These tests read the scripts as text. They do not run them: those need SSH, root and systemd. The
-last test reads the lobby service's reserved slugs directly.
+These tests read the scripts as text. They do not run them: those need SSH, root and systemd.
+`test_the_lobby_service_reserves_the_name` reads the lobby service's reserved slugs directly.
 """
 
 from __future__ import annotations
@@ -33,6 +33,11 @@ def _server_wide_unit_names() -> list[str]:
     )
 
 
+def _reserved_names() -> list[str]:
+    """Every name a slug must not take: the server-wide units, plus "landing" for the apex site."""
+    return [*_server_wide_unit_names(), "landing"]
+
+
 def test_the_server_wide_units_are_found() -> None:
     """Guards the glob above: if it found nothing, every test below would pass vacuously."""
     assert {"lobby", "lobby-service", "reaper"} <= set(_server_wide_unit_names())
@@ -55,11 +60,11 @@ def test_deployed_versions_skips_the_unit(name: str) -> None:
 
 
 @pytest.mark.parametrize("script", ["setup-instance.sh", "teardown-instance.sh"])
-@pytest.mark.parametrize("name", [*_server_wide_unit_names(), "landing"])
+@pytest.mark.parametrize("name", _reserved_names())
 def test_the_name_is_a_reserved_slug(script: str, name: str) -> None:
     assert f'"$INSTANCE" = "{name}"' in (_INFRA / script).read_text()
 
 
-@pytest.mark.parametrize("name", [*_server_wide_unit_names(), "landing"])
+@pytest.mark.parametrize("name", _reserved_names())
 def test_the_lobby_service_reserves_the_name(name: str) -> None:
     assert name in _RESERVED_SLUGS
