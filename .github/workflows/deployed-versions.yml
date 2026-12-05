@@ -42,6 +42,13 @@ jobs:
             '    StrictHostKeyChecking yes' \
             > ~/.ssh/config
 
+      # deployed-versions.sh carries on when an SSH call fails (it then just shows fewer rows),
+      # so the login is checked on its own first. A rejected key or a changed host key fails here.
+      - name: Check the login as deploy
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: ssh -o BatchMode=yes "deploy@$DEPLOY_HOST" true
+
       - name: Show deployed versions
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
