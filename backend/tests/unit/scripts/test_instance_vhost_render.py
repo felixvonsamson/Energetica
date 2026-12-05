@@ -209,7 +209,7 @@ def test_the_deploy_refuses_a_vhost_that_does_not_deny_the_data_tables() -> None
     assert deny in _VHOST_TEMPLATE.read_text(), "the vhost template does not deny the engine's data directory"
 
     deploy = (_INFRA.parent / "deploy-instance.sh").read_text()
-    checked = re.search(r'^DATA_DENY="(.*)"$', deploy, re.MULTILINE)
+    checked = re.search(r'^\s*DATA_DENY="(.*)"$', deploy, re.MULTILINE)
     assert checked is not None, "deploy-instance.sh no longer checks the vhost for the data deny"
     rendered = checked.group(1).replace('\\"', '"').replace("$REMOTE_PATH", "/var/www/energetica-@INSTANCE@")
     assert rendered == deny, "deploy-instance.sh checks for a different deny than the template renders"
