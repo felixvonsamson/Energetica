@@ -7,11 +7,19 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/version-stamp.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/backend-wheel.sh"
 # shellcheck source=lib/backend-sync.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/backend-sync.sh"
+# shellcheck source=lib/bundle-stamp.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/bundle-stamp.sh"
 
 # Energetica — deploy a single instance (Option A: no git on the server, rsync only).
 #
 #   ./scripts/deploy-instance.sh --server <ssh-host> --instance <instance> --domain <apex> \
-#        [--yes] [--skip-build]
+#        [--yes] [--skip-build] [--frontend-only | --backend-only]
+#
+# --frontend-only ships only the app bundle: no wheel, no install, no restart, and
+# DEPLOYED_VERSION.json is left alone, so /healthz keeps reporting the backend that is actually
+# running. Players keep playing through it. --backend-only ships everything except the bundle,
+# which stays as it is on the server. CD uses them to deploy only the part of an instance whose
+# build inputs changed.
 #
 # Builds the app for the Run mode in the instance's instance.json (frontend/apps/freeplay or
 # frontend/apps/workshop) and the backend wheel locally, rsyncs backend/main.py, the wheel and the bundle to
@@ -32,6 +40,8 @@ INSTANCE=""
 DOMAIN="${DEPLOY_DOMAIN:-}"
 AUTO_CONFIRM=false
 SKIP_BUILD=false
+FRONTEND_ONLY=false
+BACKEND_ONLY=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -40,9 +50,19 @@ while [[ $# -gt 0 ]]; do
         --domain) DOMAIN="$2"; shift 2 ;;
         --yes) AUTO_CONFIRM=true; shift ;;
         --skip-build) SKIP_BUILD=true; shift ;;
+        --frontend-only) FRONTEND_ONLY=true; shift ;;
+        --backend-only) BACKEND_ONLY=true; shift ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
+if [ "$FRONTEND_ONLY" = true ] && [ "$BACKEND_ONLY" = true ]; then
+    echo "--frontend-only and --backend-only cannot be combined. Pass neither to deploy both parts."
+    exit 1
+fi
+# Which parts this deploy ships.
+SHIP_BACKEND=true; SHIP_FRONTEND=true
+[ "$FRONTEND_ONLY" = true ] && SHIP_BACKEND=false
+[ "$BACKEND_ONLY" = true ] && SHIP_FRONTEND=false
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
 log_step()    { echo -e "${YELLOW}→ $1${NC}"; }
@@ -89,31 +109,36 @@ fi
 # Since #1363, deploys ship no src/ at all, and the sync deletes the copy earlier deploys left. So
 # this guards only an instance that still carries that copy, and it can go once every instance
 # has been deployed since.
-VHOST_FILE="/etc/apache2/sites-available/energetica-$INSTANCE.conf"
-DATA_DENY="<Directory \"$REMOTE_PATH/src/energetica/freeplay/data\">"
-if ! ssh "$SSH" "grep -qF '$DATA_DENY' '$VHOST_FILE'"; then
-    log_error "The vhost does not deny $REMOTE_PATH/src/energetica/freeplay/data (or $VHOST_FILE is unreadable)."
-    echo "It predates the data-table move in #1055. Re-render it before deploying:"
-    echo "  ./scripts/push-bootstrap.sh --server $REMOTE_HOST"
-    echo "  then on $REMOTE_HOST, as root (not as $REMOTE_USER — it has no sudo for this):"
-    echo "    sudo bash /tmp/update-instance-vhost.sh $INSTANCE --domain $DOMAIN"
-    exit 1
-fi
+#
+# This check and the next one guard what the new backend would do, so a --frontend-only deploy,
+# which leaves the running backend alone, skips them.
+if [ "$SHIP_BACKEND" = true ]; then
+    VHOST_FILE="/etc/apache2/sites-available/energetica-$INSTANCE.conf"
+    DATA_DENY="<Directory \"$REMOTE_PATH/src/energetica/freeplay/data\">"
+    if ! ssh "$SSH" "grep -qF '$DATA_DENY' '$VHOST_FILE'"; then
+        log_error "The vhost does not deny $REMOTE_PATH/src/energetica/freeplay/data (or $VHOST_FILE is unreadable)."
+        echo "It predates the data-table move in #1055. Re-render it before deploying:"
+        echo "  ./scripts/push-bootstrap.sh --server $REMOTE_HOST"
+        echo "  then on $REMOTE_HOST, as root (not as $REMOTE_USER — it has no sudo for this):"
+        echo "    sudo bash /tmp/update-instance-vhost.sh $INSTANCE --domain $DOMAIN"
+        exit 1
+    fi
 
-# The run reaches accounts and sessions only through the lobby service (#1283, ADR-0009), on the
-# socket instance.env names. instance.env is rendered once by setup-instance.sh and never touched by
-# deploys, so an instance set up before #1283 lacks the variable, and the new code would look for a
-# dev socket and answer every request that needs an account with a 503. The unit must also want the
-# service's socket. instance.env is group-readable by deploy, so this needs no sudo.
-ENV_FILE="/etc/energetica/$INSTANCE/instance.env"
-if ! ssh "$SSH" "grep -q '^ENERGETICA_LOBBY_SERVICE_SOCKET=' '$ENV_FILE'" \
-    || ! ssh "$SSH" "systemctl show --property=Wants energetica-$INSTANCE | grep -q energetica-lobby-service.socket"; then
-    log_error "$INSTANCE's instance.env or unit does not know about the lobby service yet."
-    echo "Bring both up to date before deploying:"
-    echo "  ./scripts/push-bootstrap.sh --server $REMOTE_HOST"
-    echo "  then on $REMOTE_HOST, as root (not as $REMOTE_USER — it has no sudo for this):"
-    echo "    sudo bash /tmp/update-instance-unit.sh $INSTANCE"
-    exit 1
+    # The run reaches accounts and sessions only through the lobby service (#1283, ADR-0009), on the
+    # socket instance.env names. instance.env is rendered once by setup-instance.sh and never touched
+    # by deploys, so an instance set up before #1283 lacks the variable, and the new code would look
+    # for a dev socket and answer every request that needs an account with a 503. The unit must also
+    # want the service's socket. instance.env is group-readable by deploy, so this needs no sudo.
+    ENV_FILE="/etc/energetica/$INSTANCE/instance.env"
+    if ! ssh "$SSH" "grep -q '^ENERGETICA_LOBBY_SERVICE_SOCKET=' '$ENV_FILE'" \
+        || ! ssh "$SSH" "systemctl show --property=Wants energetica-$INSTANCE | grep -q energetica-lobby-service.socket"; then
+        log_error "$INSTANCE's instance.env or unit does not know about the lobby service yet."
+        echo "Bring both up to date before deploying:"
+        echo "  ./scripts/push-bootstrap.sh --server $REMOTE_HOST"
+        echo "  then on $REMOTE_HOST, as root (not as $REMOTE_USER — it has no sudo for this):"
+        echo "    sudo bash /tmp/update-instance-unit.sh $INSTANCE"
+        exit 1
+    fi
 fi
 
 # The instance's instance.json must parse under the backend this deploy ships. The instance reads
@@ -133,6 +158,10 @@ fi
 # go ahead unchecked: an unchecked deploy is exactly the one that could lock players out. The
 # exit code tells the two failures apart: 1 means the file is invalid, 2 means the check could not
 # run.
+#
+# A --frontend-only deploy ships no backend, so checking the file against this checkout's backend
+# would test code that is not about to run, and could refuse for nothing. It only reads the Run
+# mode, with jq, from the same streamed copy.
 CONFIG_FILE="/etc/energetica/$INSTANCE/instance.json"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCAL_PYTHON="$REPO_ROOT/.venv/bin/python"
@@ -154,7 +183,7 @@ except ValidationError as exc:
     sys.exit(1)
 print(config.run.mode)
 '
-if [ -z "$LOCAL_PYTHON" ]; then
+if [ "$SHIP_BACKEND" = true ] && [ -z "$LOCAL_PYTHON" ]; then
     log_error "No Python found to check $CONFIG_FILE. Create the project venv — see docs/getting-started/installation.md."
     exit 1
 fi
@@ -163,7 +192,12 @@ if ! CONFIG_JSON="$(ssh "$SSH" "cat '$CONFIG_FILE'")"; then
     exit 1
 fi
 CHECK_STATUS=0
-RUN_MODE=$(printf '%s' "$CONFIG_JSON" | PYTHONPATH="$REPO_ROOT/backend/src" "$LOCAL_PYTHON" -c "$CHECK_CONFIG") || CHECK_STATUS=$?
+if [ "$SHIP_BACKEND" = true ]; then
+    RUN_MODE=$(printf '%s' "$CONFIG_JSON" | PYTHONPATH="$REPO_ROOT/backend/src" "$LOCAL_PYTHON" -c "$CHECK_CONFIG") || CHECK_STATUS=$?
+else
+    # An unreadable file or a missing mode leaves RUN_MODE empty, which the case below refuses.
+    RUN_MODE=$(printf '%s' "$CONFIG_JSON" | jq -r '.run.mode // empty' 2>/dev/null || true)
+fi
 unset CONFIG_JSON
 case "$CHECK_STATUS" in
     0) ;;
@@ -203,7 +237,9 @@ stamped_app() {
 }
 
 # --- 1. Build -------------------------------------------------------------------
-if [ "$SKIP_BUILD" = false ]; then
+if [ "$SHIP_FRONTEND" = false ]; then
+    log_info "Not building the app (--backend-only): the bundle on the server stays as it is"
+elif [ "$SKIP_BUILD" = false ]; then
     log_step "Building $APP_LABEL (Run mode: $RUN_MODE)..."
     # VITE_APEX_DOMAIN bakes the apex into the bundle so cross-origin links resolve:
     # the app's "Learn more" links point back to https://$DOMAIN (the Apache landing),
@@ -216,21 +252,36 @@ else
 fi
 # Check the local bundle's stamp before anything is synced, so a missing bundle (say, --skip-build
 # with nothing built) changes nothing on the server.
-LOCAL_APP=$( { stamped_app < "$APP_DIST/build-info.json"; } 2>/dev/null || true)
-if [ "$LOCAL_APP" != "$RUN_MODE" ]; then
-    log_error "$APP_DIST/build-info.json names app '${LOCAL_APP:-none}', but $INSTANCE's Run mode is '$RUN_MODE'."
-    echo "Build it (drop --skip-build, or run 'bun run build:$RUN_MODE' in frontend/), then deploy again."
-    exit 1
+if [ "$SHIP_FRONTEND" = true ]; then
+    LOCAL_APP=$( { stamped_app < "$APP_DIST/build-info.json"; } 2>/dev/null || true)
+    if [ "$LOCAL_APP" != "$RUN_MODE" ]; then
+        log_error "$APP_DIST/build-info.json names app '${LOCAL_APP:-none}', but $INSTANCE's Run mode is '$RUN_MODE'."
+        echo "Build it (drop --skip-build, or run 'bun run build:$RUN_MODE' in frontend/), then deploy again."
+        exit 1
+    fi
 fi
-build_backend_wheel   # see scripts/lib/backend-wheel.sh for why this is not behind --skip-build
+if [ "$SHIP_BACKEND" = true ]; then
+    build_backend_wheel   # see scripts/lib/backend-wheel.sh for why this is not behind --skip-build
+fi
 
 # --- 2. Confirm -----------------------------------------------------------------
+if [ "$SHIP_BACKEND" = false ]; then
+    STEPS="rsync app bundle → check the served app (no install, no restart)"
+elif [ "$SHIP_FRONTEND" = false ]; then
+    STEPS="rsync backend → install backend → restart → health check (API + served app + app shell)"
+else
+    STEPS="rsync backend → rsync app bundle → install backend → restart → health check (API + served app + app shell)"
+fi
 echo
 log_step "Deployment summary:"
 echo "  Instance:  $INSTANCE   (https://$FQDN)"
-echo "  App:       $RUN_MODE   ($APP_DIST/ → dist-app/)"
+if [ "$SHIP_FRONTEND" = true ]; then
+    echo "  App:       $RUN_MODE   ($APP_DIST/ → dist-app/)"
+else
+    echo "  App:       $RUN_MODE   (not shipped)"
+fi
 echo "  Remote:    $SSH:$REMOTE_PATH"
-echo "  Steps:     rsync backend → rsync app bundle → install backend → restart → health check (API + served app + app shell)"
+echo "  Steps:     $STEPS"
 echo
 if [ "$AUTO_CONFIRM" = false ]; then
     read -r -p "Continue? (y/n) " -n 1 -r; echo
@@ -241,13 +292,16 @@ fi
 # Ships backend/main.py to the top of the instance dir, where the unit runs it, and the wheel
 # built above, which step 5 installs. Nothing else: see scripts/lib/backend-sync.sh for the
 # allowlist and for what --delete leaves alone.
-sync_backend "$SSH:$REMOTE_PATH" dist-app main.py
+if [ "$SHIP_BACKEND" = true ]; then
+    sync_backend "$SSH:$REMOTE_PATH" dist-app main.py
 
-# --- 3b. rsync instance-scoped scripts (flattened: scripts/instance/* → scripts/*) --------
-log_step "Syncing instance scripts..."
-# -rlptz, not -az: -g would copy the local group onto the server dir (see scripts/lib/backend-sync.sh).
-rsync -rlptz --delete ./scripts/instance/ "$SSH:$REMOTE_PATH/scripts/" >/dev/null
-log_success "Instance scripts synced"
+    # --- 3b. rsync instance-scoped scripts (flattened: scripts/instance/* → scripts/*) --------
+    # They run against the installed backend, so they ship with it.
+    log_step "Syncing instance scripts..."
+    # -rlptz, not -az: -g would copy the local group onto the server dir (see scripts/lib/backend-sync.sh).
+    rsync -rlptz --delete ./scripts/instance/ "$SSH:$REMOTE_PATH/scripts/" >/dev/null
+    log_success "Instance scripts synced"
+fi
 
 # --- 4. rsync app bundle (hashed assets need pruning → --delete) ---------------
 # The bundle is built to frontend/apps/{freeplay,workshop}/dist/ but lands at the instance root as
@@ -257,38 +311,45 @@ log_success "Instance scripts synced"
 # unchanged. The persistent world's service worker is inside its bundle (the app's build:sw writes
 # it there), so it needs no rsync of its own.
 # APP_BUNDLE_SUBPATH in backend/src/energetica/freeplay/routers/health.py names this same path.
-log_step "Syncing app bundle..."
-# -rlptz, not -az: -g would copy the local group onto the server dir (see scripts/lib/backend-sync.sh).
-rsync -rlptz --delete "./$APP_DIST/" "$SSH:$REMOTE_PATH/dist-app/" >/dev/null
-log_success "App bundle synced"
-
-# --- 5. Install the backend into the server venv --------------------------------
-install_backend_wheel "$SSH" "$REMOTE_PATH"
-
-# --- 5b. Stamp the deployed backend version -------------------------------------
-# The server has no .git (the deploy ships no source tree), so the commit is captured here on the
-# deploy machine and written to the instance root as DEPLOYED_VERSION.json, read by
-# backend/src/energetica/kernel/version.py. Written before the restart because the backend also reads it,
-# once per process on first use, to name itself in the X-Energetica-Caller header it sends the
-# lobby service. If the stamp were written after the restart, a run would name the previous
-# deploy's commit until its next restart (#1356). The cost is that /healthz reports the new commit from here on even if
-# the restart below fails, but then the deploy fails loudly.
-stamp_deployed_version "$SSH" "$REMOTE_PATH"
-
-# --- 6. Restart (first deploy: starts) -----------------------------------------
-log_step "Restarting energetica-$INSTANCE..."
-if ! ssh "$SSH" "sudo systemctl restart energetica-$INSTANCE"; then
-    log_error "Restart command failed"
-    echo "Logs: ssh $SSH 'sudo journalctl -u energetica-$INSTANCE -n 50'"
-    exit 1
+if [ "$SHIP_FRONTEND" = true ]; then
+    log_step "Syncing app bundle..."
+    # -rlptz, not -az: -g would copy the local group onto the server dir (see scripts/lib/backend-sync.sh).
+    rsync -rlptz --delete "./$APP_DIST/" "$SSH:$REMOTE_PATH/dist-app/" >/dev/null
+    log_success "App bundle synced"
 fi
-# `is-active` is a read-only query — no sudo needed (and so not granted in the deploy sudoers).
-if ! ssh "$SSH" "systemctl is-active --quiet energetica-$INSTANCE"; then
-    log_error "Service failed to start"
-    echo "Logs: ssh $SSH 'sudo journalctl -u energetica-$INSTANCE -n 50'"
-    exit 1
+
+# Steps 5 to 6 touch only the backend. A --frontend-only deploy stops here and goes on to check
+# the served app: the running backend reads the bundle's stamp afresh on every /healthz, so it
+# reports the new bundle without a restart.
+if [ "$SHIP_BACKEND" = true ]; then
+    # --- 5. Install the backend into the server venv --------------------------------
+    install_backend_wheel "$SSH" "$REMOTE_PATH"
+
+    # --- 5b. Stamp the deployed backend version -------------------------------------
+    # The server has no .git (the deploy ships no source tree), so the commit is captured here on the
+    # deploy machine and written to the instance root as DEPLOYED_VERSION.json, read by
+    # backend/src/energetica/kernel/version.py. Written before the restart because the backend also reads it,
+    # once per process on first use, to name itself in the X-Energetica-Caller header it sends the
+    # lobby service. If the stamp were written after the restart, a run would name the previous
+    # deploy's commit until its next restart (#1356). The cost is that /healthz reports the new commit from here on even if
+    # the restart below fails, but then the deploy fails loudly.
+    stamp_deployed_version "$SSH" "$REMOTE_PATH"
+
+    # --- 6. Restart (first deploy: starts) -----------------------------------------
+    log_step "Restarting energetica-$INSTANCE..."
+    if ! ssh "$SSH" "sudo systemctl restart energetica-$INSTANCE"; then
+        log_error "Restart command failed"
+        echo "Logs: ssh $SSH 'sudo journalctl -u energetica-$INSTANCE -n 50'"
+        exit 1
+    fi
+    # `is-active` is a read-only query — no sudo needed (and so not granted in the deploy sudoers).
+    if ! ssh "$SSH" "systemctl is-active --quiet energetica-$INSTANCE"; then
+        log_error "Service failed to start"
+        echo "Logs: ssh $SSH 'sudo journalctl -u energetica-$INSTANCE -n 50'"
+        exit 1
+    fi
+    log_success "Service is running"
 fi
-log_success "Service is running"
 
 # --- 7. Health check ------------------------------------------------------------
 # Three conditions: /healthz is ok, the app loads, and the app Apache serves is the one for this
@@ -330,12 +391,25 @@ app_is_served() {
     return 0
 }
 
-log_step "Waiting for /healthz status=ok and the app to load on https://$FQDN..."
-HEALTH_DEADLINE=$(( $(date +%s) + 600 ))
+# A --frontend-only deploy restarted nothing, so /healthz says nothing about it, and a backend
+# problem it did not cause must not fail it. It checks the app alone, and needs far less time:
+# there is no replay to wait for.
+if [ "$SHIP_BACKEND" = true ]; then
+    HEALTH_TIMEOUT=600
+    log_step "Waiting for /healthz status=ok and the app to load on https://$FQDN..."
+else
+    HEALTH_TIMEOUT=60
+    log_step "Waiting for the app to load on https://$FQDN..."
+fi
+HEALTH_DEADLINE=$(( $(date +%s) + HEALTH_TIMEOUT ))
 HEALTH_OK=false
 HEALTH_STATUS=""
 while [ "$(date +%s)" -lt "$HEALTH_DEADLINE" ]; do
-    HZ=$(curl -fsS --max-time 5 "https://$FQDN/healthz" 2>/dev/null || true)
+    if [ "$SHIP_BACKEND" = true ]; then
+        HZ=$(curl -fsS --max-time 5 "https://$FQDN/healthz" 2>/dev/null || true)
+    else
+        HZ='{"status": "ok"}'
+    fi
     if [ -n "$HZ" ]; then
         HEALTH_STATUS=$(echo "$HZ" | jq -r '.status' 2>/dev/null || echo "")
         SCHED_ERRS=$(echo "$HZ" | jq -r '.engine.scheduler_exception_count // 0' 2>/dev/null || echo 0)
@@ -352,7 +426,11 @@ done
 if [ "$HEALTH_OK" != true ]; then
     if [ "$HEALTH_STATUS" = "ok" ]; then
         # The backend is fine and Apache is not serving the app — almost always the vhost.
-        log_error "/healthz is ok but the app does not load: $APP_DETAIL (gave up after 600s)."
+        if [ "$SHIP_BACKEND" = true ]; then
+            log_error "/healthz is ok but the app does not load: $APP_DETAIL (gave up after ${HEALTH_TIMEOUT}s)."
+        else
+            log_error "The app does not load: $APP_DETAIL (gave up after ${HEALTH_TIMEOUT}s)."
+        fi
         echo "Apache serves the app bundle off disk via the Alias directives in the instance vhost."
         echo "Check they match where the bundle now lives, and that Apache can read it:"
         echo "  ssh $SSH 'grep static /etc/apache2/sites-available/energetica-$INSTANCE.conf'"
@@ -365,7 +443,7 @@ if [ "$HEALTH_OK" != true ]; then
         echo "  then on $REMOTE_HOST, as root (not as $REMOTE_USER — it has no sudo for this):"
         echo "    sudo bash /tmp/update-instance-vhost.sh $INSTANCE --domain $DOMAIN"
     else
-        log_error "/healthz did not reach status=ok within 600s (last status: '${HEALTH_STATUS:-unreachable}')"
+        log_error "/healthz did not reach status=ok within ${HEALTH_TIMEOUT}s (last status: '${HEALTH_STATUS:-unreachable}')"
         echo "Logs: ssh $SSH 'sudo journalctl -u energetica-$INSTANCE -f'"
     fi
     exit 1
@@ -384,7 +462,23 @@ if [ "$SERVED_APP" != "$RUN_MODE" ]; then
     echo "  ssh $SSH 'grep static /etc/apache2/sites-available/energetica-$INSTANCE.conf'"
     exit 1
 fi
-log_success "/healthz status=ok, the app and its bundle load, and Apache serves the $RUN_MODE app"
+# The bundle Apache serves must be the one this deploy built, not merely an app of the right mode.
+# A --frontend-only deploy has no other evidence that it changed anything. A --backend-only deploy
+# built no bundle, so it has nothing to compare.
+if [ "$SHIP_FRONTEND" = true ]; then
+    if ! served_stamp_matches "$APP_DIST/build-info.json" "https://$FQDN/static/app/build-info.json"; then
+        log_error "Apache does not serve the bundle this deploy built: $STAMP_DETAIL."
+        echo "Compare what was synced with what Apache serves:"
+        echo "  ssh $SSH 'cat $REMOTE_PATH/dist-app/build-info.json'"
+        echo "  ssh $SSH 'grep static /etc/apache2/sites-available/energetica-$INSTANCE.conf'"
+        exit 1
+    fi
+fi
+if [ "$SHIP_BACKEND" = true ]; then
+    log_success "/healthz status=ok, the app and its bundle load, and Apache serves the $RUN_MODE app"
+else
+    log_success "The app and its bundle load, and Apache serves the $RUN_MODE bundle this deploy built"
+fi
 
 echo
 log_success "Deployed $INSTANCE → https://$FQDN"

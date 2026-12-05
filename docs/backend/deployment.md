@@ -223,13 +223,29 @@ the change up on the next request — no restart.
 
 ### Options
 
-`deploy-instance.sh`: `--yes` (skip confirm), `--skip-build`.
+`deploy-instance.sh`: `--yes` (skip confirm), `--skip-build`, `--frontend-only`, `--backend-only`.
 `deploy-landing.sh`: `--yes`, `--skip-build`.
-`deploy-lobby.sh`: `--yes`, `--skip-build`.
+`deploy-lobby.sh`: `--yes`, `--skip-build`, `--frontend-only`, `--backend-only`.
 
-`--skip-build` skips only the frontend bundle. There is no way to skip installing the backend:
-the backend lives under `backend/src/` and is imported as an installed package, so a deploy that did
-not install it would leave the service unable to start.
+`--skip-build` skips building the frontend bundle and ships the one already in the app's `dist/`.
+A deploy that ships the backend always builds and installs it: the backend lives under
+`backend/src/` and is imported as an installed package, so a deploy that did not install it would
+leave the service unable to start.
+
+`--frontend-only` ships only the bundle. It builds no wheel, installs nothing, restarts nothing and
+leaves `DEPLOYED_VERSION.json` alone, so `/healthz` keeps reporting the backend that is actually
+running. Players stay connected through it. It also skips the checks that guard the new backend,
+and for an instance it reads `run.mode` from `instance.json` without checking the file against this
+checkout's backend, since that backend is not the one about to run. `--backend-only` ships
+everything except the bundle, which stays as it is on the server. The two cannot be combined. CD
+uses them to deploy only the part of a component whose build inputs changed.
+
+Every deploy that ships a bundle checks that the `build-info.json` Apache serves is the one it
+built, with the same commit and build time. A frontend-only deploy then checks only that the app
+loads, not `/healthz`, so a backend problem it did not cause cannot fail it.
+
+A frontend-only deploy still deletes the old hashed assets, so a tab that loaded the previous bundle
+fails to load its lazily loaded chunks until it reloads.
 
 The SSH user is always `deploy`. `--server`/`--domain` also accept env vars (`DEPLOY_HOST`,
 `DEPLOY_DOMAIN`), so the scripts run unattended from CI.
