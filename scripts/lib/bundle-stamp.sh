@@ -10,7 +10,8 @@
 # bundle just synced, and not an older one or one from another path a vhost points at. The build
 # time makes the match specific to this build, not just to this commit.
 #
-# Requires jq and curl. Returns 0 on a match. On a mismatch it returns 1 and sets STAMP_DETAIL to
+# Requires jq and curl. Callers check for jq before they change anything on the server, since
+# without it this check would only fail after the deploy, and would blame the stamp. Returns 0 on a match. On a mismatch it returns 1 and sets STAMP_DETAIL to
 # the reason, for the caller's error message.
 
 STAMP_DETAIL=""

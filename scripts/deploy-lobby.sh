@@ -74,6 +74,11 @@ log_info()    { echo -e "${BLUE}ℹ $1${NC}"; }
 [ -n "$REMOTE_HOST" ] || { log_error "--server is required (or set DEPLOY_HOST)"; exit 1; }
 [ -n "$DOMAIN" ]      || { log_error "--domain is required (or set DEPLOY_DOMAIN)"; exit 1; }
 
+# jq is used locally to compare the served bundle's stamp with the one just built
+# (scripts/lib/bundle-stamp.sh). Without it that check would fail only after the deploy had
+# shipped, and blame the stamp. So fail here, before anything changes on the server.
+command -v jq >/dev/null || { log_error "jq is required on this machine (used to check the served bundle). Install it (e.g. 'brew install jq')."; exit 1; }
+
 FQDN="lobby.$DOMAIN"
 SSH="${REMOTE_USER}@${REMOTE_HOST}"
 
