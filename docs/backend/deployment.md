@@ -521,6 +521,36 @@ Host energetica-game
 
 Or override the host with the `DEPLOY_HOST` environment variable.
 
+## Deploying from GitHub Actions
+
+GitHub Actions reaches the server the same way a person does: it logs in over SSH as `deploy`
+and runs the same scripts. It has its own SSH key, so that key can be revoked without touching
+anyone else's access. Each piece lives in one place:
+
+| Piece           | Where it lives                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| CI private key  | Secret `DEPLOY_SSH_KEY` in the repo's `production` Environment. No copy is kept anywhere else.                           |
+| CI public key   | A line in `~deploy/.ssh/authorized_keys` on the server, with the comment `energetica-ci (GitHub Actions)`.               |
+| Server host key | Secret `DEPLOY_KNOWN_HOSTS` in `production`, in `known_hosts` format, so Actions refuses a server whose key has changed. |
+| Server address  | Variable `DEPLOY_HOST` in `production` (an IP or host name, not an alias from someone's `~/.ssh/config`).                |
+| Apex domain     | Variable `DEPLOY_DOMAIN` in `production` (`energetica-game.org`).                                                        |
+
+The `production` Environment allows only the `main` branch, so a workflow run from any other
+branch cannot read the key. The repo belongs to a personal account, so only its owner can
+create the Environment or change its secrets and variables.
+
+`.github/workflows/deployed-versions.yml` checks the setup. Run it by hand from the Actions tab
+(**Deployed versions**, then **Run workflow** on `main`). It prints the same table as
+`deployed-versions.sh` does locally.
+
+**Rotating the key.** Generate a new key pair, add the new public key to `authorized_keys`, then
+replace `DEPLOY_SSH_KEY` and run the check. Once it passes, delete the old line from
+`authorized_keys`. To cut CI off at once, delete its line from `authorized_keys`.
+
+**If the server's host key changes** (for example after a rebuild), Actions refuses to connect.
+Replace `DEPLOY_KNOWN_HOSTS` with the output of `ssh-keyscan -t ed25519 <host>`, after checking
+the new key against the server's console.
+
 ## Backup
 
 Download an instance's game state (the `instance/` dir):
