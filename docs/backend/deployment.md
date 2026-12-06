@@ -668,16 +668,17 @@ Until CD deploys on merge, deploy `main` by hand once the revert has merged.
 
 A change that alters saved data (a `lobby.db` schema migration, or a change to what a run saves) is
 deployed by hand from its branch before it merges. Its revert alters saved data too, so it goes the
-same way: deploy the revert branch by hand, undo the migration by hand, check the result, then
-merge. Decide how to undo the migration at the time:
+same way, but the old code must not start on migrated data. Stop the component, undo the migration
+by hand, then deploy the revert branch by hand, which starts the component again. Check the result,
+then merge. Decide how to undo the migration at the time:
 
 - **Lobby:** write reverse SQL by hand, or restore `lobby.db.pre-migration` (see [Backup](#backup)).
-  If the revert reaches the lobby before the migration is undone, the lobby service refuses to start
-  with `SchemaTooNewError`, because the schema is newer than the code knows. It writes nothing, so
-  this fails safe.
-- **Runs:** write a reverse migration by hand, or restore the backup taken before the migration and
-  let the run replay its action log under the old code when it starts.
-  [Dropping `Player.pwhash` from saved runs](#dropping-playerpwhash-from-saved-runs-1341) is an
+  If the old code starts before the migration is undone, the lobby service refuses to start with
+  `SchemaTooNewError`, because the schema is newer than the code knows. It writes nothing, so this
+  fails safe.
+- **Runs:** with the run stopped, write a reverse migration by hand, or restore the backup taken
+  before the migration. When the run starts on the old code, it replays its action log since that
+  save. [Dropping `Player.pwhash` from saved runs](#dropping-playerpwhash-from-saved-runs-1341) is an
   example of the backup approach.
 
 **Nothing stops CD from putting old code on a migrated run.** A run's save records no version yet,
@@ -693,7 +694,9 @@ Once "Restore the previous commit when a CD deploy fails its health check"
 ([#1544](https://github.com/felixvonsamson/Energetica/issues/1544)) ships, CD will do this itself.
 When a part does not come up, or a run's replay fails at boot, CD redeploys only that part at the
 commit it ran before, read from its version stamp. It then fails the job, which notifies whoever
-merged. This is safe because a run that fails at boot has written nothing. It is a stopgap: the next
-merge deploys the bad code again, fails and restores again, until a revert or a fix lands on `main`.
+merged. A run whose replay fails at boot may already have saved some of the replayed ticks, but CD
+only ships changes that keep the save format, so the previous code can load that save and replay the
+rest of the log. It is a stopgap: the next merge deploys the bad code again, fails and restores
+again, until a revert or a fix lands on `main`.
 
 A change that boots but plays wrong passes the health check. Someone has to notice it and revert it.
