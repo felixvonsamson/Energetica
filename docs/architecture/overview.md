@@ -155,7 +155,55 @@ The frontend is a set of Bun workspaces rooted at `frontend/`. Each app is a wor
 - `@energetica/instance`: the parts of the pages both Instance apps serve, the join page and the facilitator's join-link and roster pages: components, hooks, API calls, helpers and their query keys (`instanceQueryKeys`). It also has the messages of the identity layer's error codes. It is a kit of parts, not finished pages. Each app assembles its own pages from them in its own route files, and passes in anything app-specific: where a link or navigation goes, as a callback or a link to render, and how an API error reads, as a `formatError` prop. The parts never link to an app route and never ask which Run mode they are in. An app under `apps/` that renders them imports `@energetica/instance/styles/sources.css` in the same stylesheet as `@energetica/ui/global.css`, as for the map.
 - `@energetica/content`: the wiki pages and the changelog, written in MDX, with their figures and the components they import. Its `contentMdx()` Vite plugin compiles them; see [Wiki pages](../frontend/wiki-pages.md). An app under `apps/` that renders them imports `@energetica/content/styles/sources.css` in the same stylesheet as `@energetica/ui/global.css`, because Tailwind only scans the app's own directory for class names.
 
+This diagram shows which app uses which package. Every app and package also uses `ui` and `core`, so the diagram draws those two only once, at the bottom.
+
+```mermaid
+flowchart TB
+    subgraph apps [Apps: frontend/apps/]
+        direction LR
+        freeplay
+        workshop[Workshop]
+        lobby
+        landing[landing page]
+    end
+    subgraph domain [Shared packages: frontend/packages/]
+        direction LR
+        instance
+        charts
+        map
+        facility_cards[facility-cards]
+        content
+    end
+    subgraph base [Used by every app and package]
+        direction LR
+        ui --> core
+    end
+    freeplay --> instance & charts & map & content
+    workshop --> instance & charts & facility_cards
+    lobby --> map
+    landing --> facility_cards & content
+    instance & charts & map & facility_cards & content --> ui
+```
+
 A shared package that calls the API gets its types through the `@api` alias, always with `import type`. Each app points `@api` at its own `api-helpers.ts`, in its `tsconfig.json`, `vite.config.ts` and `vitest.config.ts`, so the package is type-checked inside each app against the routes that app serves. The package's own `tsconfig.json` points `@api` at the persistent world's types, which only serves its own typecheck, lint and editor.
+
+Today `@energetica/instance` is the only package that does this, so only freeplay and the Workshop set the alias:
+
+```mermaid
+flowchart LR
+    instance["@energetica/instance<br/>import type … from &quot;@api&quot;"]
+    subgraph fp [Compiled inside freeplay]
+        direction LR
+        fp_helpers["apps/freeplay/src/types/api-helpers.ts"] --> fp_types["freeplay's api.generated.ts"]
+    end
+    subgraph ws [Compiled inside the Workshop]
+        direction LR
+        ws_helpers["apps/workshop/src/types/api-helpers.ts"] --> ws_types["the Workshop's api.generated.ts"]
+    end
+    instance -- "@api" --> fp_helpers
+    instance -- "@api" --> ws_helpers
+    instance -. "only for its own typecheck,<br/>lint and editor" .-> fp_helpers
+```
 
 A Vite config that imports a workspace package, as one using `contentMdx()` does, runs with `vite --configLoader runner`. Otherwise Vite hands the package's TypeScript files to Node, which can only load them from Node 22.18 on. Other tools load the config that way, such as the Vitest VS Code extension, so a package's files must stay loadable by Node: they import each other through the package's `#<name>/` subpath imports, never through relative paths, which Node cannot resolve without a file extension.
 

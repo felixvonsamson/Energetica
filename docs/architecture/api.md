@@ -35,6 +35,29 @@ This script:
 1. Generates an OpenAPI spec from each FastAPI app (freeplay, Workshop and the lobby). The backend doesn't need to be running.
 2. Creates one TypeScript types file per app: `frontend/apps/freeplay/src/types/api.generated.ts`, the Workshop's `frontend/apps/workshop/src/types/api.generated.ts` and the lobby's `frontend/apps/lobby/src/types/api.generated.ts`. Prettier leaves these files as generated (see `.prettierignore`).
 
+Each app then builds from its own types file. The landing page has no backend of its own, so it has no generated API types. Its only generated file is the facility cards' demo data, which `bun run generate-showcase-data` builds from the Workshop backend's facility catalog and schemas, without going through its API.
+
+```mermaid
+flowchart TB
+    subgraph freeplay [freeplay]
+        direction LR
+        fp_app["FastAPI app"] --> fp_schema["openapi-schema.freeplay.json"] --> fp_types["api.generated.ts"] --> fp_helpers["api-helpers.ts"] --> fp_src["src/"] --> fp_dist["dist/"]
+    end
+    subgraph workshop [Workshop]
+        direction LR
+        ws_app["FastAPI app"] --> ws_schema["openapi-schema.workshop.json"] --> ws_types["api.generated.ts"] --> ws_helpers["api-helpers.ts"] --> ws_src["src/"] --> ws_dist["dist/"]
+    end
+    subgraph lobby [lobby]
+        direction LR
+        lo_app["FastAPI app"] --> lo_schema["openapi-schema.lobby.json"] --> lo_types["api.generated.ts"] --> lo_helpers["api-helpers.ts"] --> lo_src["src/"] --> lo_dist["dist/"]
+    end
+    subgraph landing [landing page: no backend of its own]
+        direction LR
+        la_backend["the Workshop's<br/>backend modules"] -. "generate-showcase-data" .-> la_data["facility-showcase.generated.ts"] --> la_src["src/"] --> la_dist["dist/"]
+    end
+    freeplay ~~~ workshop ~~~ lobby ~~~ landing
+```
+
 Each per-app file lists only the routes that app serves. Each app imports only its own file, through the `api-helpers.ts` beside it, so no app can type-check against a route its backend does not serve. Shared packages, such as `@energetica/instance`, import the types of whichever app compiles them through the `@api` alias (see [the overview](overview.md#frontend)).
 
 **Note:** Don't edit the generated files manually.
