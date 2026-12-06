@@ -189,6 +189,8 @@ file, vhost, certificate and save stay on the server, so the run is still listed
   a run that should be up is not.
 - `list-instances.sh` has a `STATUS` column: `up`, `ended`, or `DOWN` for a run that should be up
   and is not. A unit that is stopped but still enabled is `DOWN`, not ended.
+- `plan-deploys.sh` skips an ended run with the reason `ended` and does not probe it (see
+  [Planning a deploy](#planning-a-deploy)).
 
 A run stopped and disabled by hand, for example during a break, also reads as ended. To reopen a
 run on purpose, on the server as root:
@@ -666,6 +668,51 @@ A `*` next to a commit means it was built or deployed from a tree with uncommitt
 the commit alone does not fully describe what is running. Backend and frontend are stamped
 independently because they can be shipped from different states (a frontend-only redeploy is
 routine).
+
+## Planning a deploy
+
+`scripts/plan-deploys.sh` works out what deploying a commit would do, part by part. CD runs it on
+every merge to `main`, and it is safe to run by hand: it deploys nothing.
+
+```bash
+git fetch origin main
+./scripts/plan-deploys.sh --server energetica-game --domain energetica-game.org [--target <ref>] [--json]
+```
+
+A **part** is the backend or the frontend of a component. The lobby and each run have both. The
+landing has only a frontend. The planner reads the commit each part runs from the same stamps as
+`deployed-versions.sh`, then gives each part one outcome:
+
+| Outcome            | When                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| `skip ended`       | The reaper stopped and disabled the run (see [Ended runs](#ended-runs)).                |
+| `skip unreachable` | The part's stamp could not be fetched.                                                  |
+| `skip no-stamp`    | The part answered, but its stamp names no commit.                                       |
+| `skip dirty`       | The part was deployed from a tree with uncommitted changes, which CD leaves alone.      |
+| `skip not-forward` | The running commit is not an ancestor of the target: deployed from a branch, or pinned. |
+| `skip unchanged`   | None of the part's build inputs changed between the running commit and the target.      |
+| `deploy changed`   | Otherwise.                                                                              |
+
+`not-forward` is what lets a change to saved data be deployed by hand from its branch before it
+merges. If another PR merges first, the new `main` does not contain the branch commit, so CD skips
+the run instead of putting code that lacks the migration onto migrated state.
+
+The build inputs are listed once, in `scripts/lib/deploy-plan.sh`. The backend's are everything
+under `backend/` except `backend/tests/`, plus the server-side scripts the deploy copies with it:
+`scripts/lobby/` for the lobby and `scripts/instance/` for a run. An app's are everything under `frontend/` except the other
+apps' directories, which covers the shared packages, the lockfile and the build config. The lists err
+toward deploying: an extra path only costs a redundant deploy, while a missing one leaves a change
+undeployed.
+
+The planner then prints the deploy commands in order: the lobby first, then the runs, then the
+landing. When only one part of a component changed, its command has `--backend-only` or
+`--frontend-only`. The commands leave out `--server`, `--domain` and `--yes`. The deploy scripts
+build whatever is checked out, not the target, so run them from a clean checkout of the target.
+`--json` prints the same plan as JSON for the CD workflow.
+
+It needs the full git history, because a shallow clone cannot tell which commits are ancestors of
+the target. It stops if it cannot list the runs, over ssh or from systemd, so a plan never leaves
+out a run without saying so.
 
 ## Rollback
 

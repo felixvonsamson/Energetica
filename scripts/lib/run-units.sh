@@ -20,12 +20,14 @@
 # Both checks are read-only systemctl queries, so the deploy user runs them without sudo.
 
 # Shell run on the server. It defines two functions:
-#   run_slugs          — one slug per line, for every run unit on the server
+#   run_slugs          — one slug per line, for every run unit on the server. Fails if systemctl
+#                        cannot list the units, and succeeds with no output when there are no runs.
 #   run_state <slug>   — prints "live", "ended" or "missing" (no such unit)
 # Callers send it over ssh followed by their own commands.
 RUN_UNITS_REMOTE='
 run_slugs() {
-    systemctl list-unit-files --no-legend "energetica-*.service" 2>/dev/null \
+    run_units_=$(systemctl list-unit-files --no-legend "energetica-*.service" 2>/dev/null) || return 1
+    printf "%s\n" "$run_units_" \
         | awk "{print \$1}" \
         | sed -nE "s/^energetica-(.+)\.service$/\1/p" \
         | grep -vxE "lobby|lobby-service|reaper" || true
@@ -41,13 +43,14 @@ run_state() {
 }
 '
 
-# Print "<slug> <state>" for every run on the server, one per line. Fails if ssh fails, so a
-# server that cannot be reached is not mistaken for one with no runs.
+# Print "<slug> <state>" for every run on the server, one per line. Fails if ssh fails or systemctl
+# cannot list the units, so a server whose runs cannot be read is not mistaken for one with no runs.
 #   list_runs <user@host>
 list_runs() {
-    # shellcheck disable=SC2016  # $slug expands on the server
+    # shellcheck disable=SC2016  # $slug and $slugs expand on the server
     ssh "$1" "$RUN_UNITS_REMOTE"'
-for slug in $(run_slugs); do echo "$slug $(run_state "$slug")"; done'
+slugs=$(run_slugs) || exit 1
+for slug in $slugs; do echo "$slug $(run_state "$slug")"; done'
 }
 
 # Print the state of one run: "live", "ended" or "missing". Prints nothing if ssh fails, so a
