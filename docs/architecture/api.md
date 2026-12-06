@@ -35,7 +35,7 @@ This script:
 1. Generates an OpenAPI spec from each FastAPI app (freeplay, Workshop and the lobby). The backend doesn't need to be running.
 2. Creates one TypeScript types file per app: `frontend/apps/freeplay/src/types/api.generated.ts`, the Workshop's `frontend/apps/workshop/src/types/api.generated.ts` and the lobby's `frontend/apps/lobby/src/types/api.generated.ts`. Prettier leaves these files as generated (see `.prettierignore`).
 
-Each app then builds from its own types file. The landing page has no backend of its own, so it has no generated API types. Its only generated file is the facility cards' demo data, which `bun run generate-showcase-data` writes from the Workshop backend.
+Each app then builds from its own types file. The landing page has no backend of its own, so it has no generated API types. Its only generated file is the facility cards' demo data, which `bun run generate-showcase-data` builds from the Workshop backend's facility catalog and schemas, without going through its API.
 
 ```mermaid
 flowchart TB
@@ -53,7 +53,7 @@ flowchart TB
     end
     subgraph landing [landing page: no backend of its own]
         direction LR
-        la_backend["the Workshop's<br/>FastAPI app"] -. "generate-showcase-data" .-> la_data["facility-showcase.generated.ts"] --> la_src["src/"] --> la_dist["dist/"]
+        la_backend["the Workshop's<br/>backend modules"] -. "generate-showcase-data" .-> la_data["facility-showcase.generated.ts"] --> la_src["src/"] --> la_dist["dist/"]
     end
     freeplay ~~~ workshop ~~~ lobby ~~~ landing
 ```
