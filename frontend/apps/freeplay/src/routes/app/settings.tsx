@@ -1,3 +1,4 @@
+import { Button } from "@energetica/ui/components/button";
 import { Card, CardContent } from "@energetica/ui/components/card";
 import { InfoBanner } from "@energetica/ui/components/info-banner";
 import { Label } from "@energetica/ui/components/label";
@@ -72,7 +73,11 @@ function SettingsContent() {
     const [notificationsError, setNotificationsError] = useState<string | null>(
         null,
     );
-    const { data: pushPrefs } = usePushPreferences();
+    const {
+        data: pushPrefs,
+        isError: pushPrefsFailed,
+        refetch: refetchPushPrefs,
+    } = usePushPreferences();
     const updatePushPrefs = useUpdatePushPreferences();
 
     // Initialize toggle state from reality on mount
@@ -260,6 +265,19 @@ function SettingsContent() {
                             <InfoBanner variant="error">
                                 {notificationsError}
                             </InfoBanner>
+                        </CardContent>
+                    )}
+                    {pushPrefsFailed && !pushPrefs && (
+                        <CardContent className="flex items-center justify-between gap-3 border-t pt-4">
+                            <InfoBanner variant="error">
+                                Could not load your notification categories.
+                            </InfoBanner>
+                            <Button
+                                variant="outline"
+                                onClick={() => void refetchPushPrefs()}
+                            >
+                                Retry
+                            </Button>
                         </CardContent>
                     )}
                     {pushPrefs && (

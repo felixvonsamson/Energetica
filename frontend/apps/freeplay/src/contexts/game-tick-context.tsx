@@ -225,7 +225,16 @@ export function GameTickProvider({ children }: GameTickProviderProps) {
             `[GameTick] Invalidate event received for ${data.queries.length} queries:`,
             data.queries,
         );
-        invalidateQueries(data.queries);
+        // Skip a query while this client has a mutation pending whose key
+        // starts with the query's key: refetching now could overwrite its
+        // optimistic update with stale data. That mutation refetches the
+        // query itself once it settles.
+        invalidateQueries(
+            data.queries.filter(
+                (queryKey) =>
+                    queryClient.isMutating({ mutationKey: queryKey }) === 0,
+            ),
+        );
     });
 
     const value: GameTickContextValue = {

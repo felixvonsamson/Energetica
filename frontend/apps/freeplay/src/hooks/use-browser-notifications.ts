@@ -65,7 +65,12 @@ export function usePushPreferences() {
  */
 export function useUpdatePushPreferences() {
     const queryClient = useQueryClient();
-    const mutationKey = ["push-subscriptions", "preferences", "update"];
+    // Starts with the query key, so server-sent invalidations of the
+    // preferences wait while a change is pending (see game-tick-context).
+    const mutationKey = [
+        ...queryKeys.browserNotifications.preferences,
+        "update",
+    ];
     return useMutation({
         mutationKey,
         mutationFn: (changes: Partial<PushPreferences>) =>
