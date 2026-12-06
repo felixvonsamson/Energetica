@@ -694,9 +694,15 @@ Once "Restore the previous commit when a CD deploy fails its health check"
 ([#1544](https://github.com/felixvonsamson/Energetica/issues/1544)) ships, CD will do this itself.
 When a part does not come up, or a run's replay fails at boot, CD redeploys only that part at the
 commit it ran before, read from its version stamp. It then fails the job, which notifies whoever
-merged. A run whose replay fails at boot may already have saved some of the replayed ticks, but CD
-only ships changes that keep the save format, so the previous code can load that save and replay the
-rest of the log. It is a stopgap: the next merge deploys the bad code again, fails and restores
+merged. A run whose replay fails at boot may already have saved some of the replayed ticks. CD only
+ships changes that keep the save format, so the previous code can load that save and replay the rest
+of the log. One case breaks this: every 216 ticks, a tick saves partway through, before it has done
+its work. If replay fails later in that same tick, the save records the tick as done, and the
+previous code skips the rest of it ([#1318](https://github.com/felixvonsamson/Energetica/issues/1318)).
+Then restore the last good checkpoint and replay the log, as described in
+`docs/backend/incident-recovery.md`.
+
+The automatic restore is a stopgap: the next merge deploys the bad code again, fails and restores
 again, until a revert or a fix lands on `main`.
 
 A change that boots but plays wrong passes the health check. Someone has to notice it and revert it.
