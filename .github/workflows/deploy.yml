@@ -28,9 +28,8 @@ permissions:
   contents: read
 
 env:
-  # Merges only print the plan until this is "true". Turn it on once a few merges have produced
-  # sensible plans.
-  DEPLOY_ON_MERGE: "false"
+  # Set to "false" to pause deploys on merge: merges then only print the plan.
+  DEPLOY_ON_MERGE: "true"
 
 jobs:
   deploy:

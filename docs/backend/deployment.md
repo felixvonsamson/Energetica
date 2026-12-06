@@ -729,10 +729,11 @@ The job summary shows the plan, the result of each deploy and each restore. Only
 merge during a deploy waits for it to finish instead of cancelling it. If several merges pile up,
 GitHub keeps only the newest, which contains the others.
 
-**Deploys are off for now.** Until `DEPLOY_ON_MERGE` at the top of the workflow is set to `"true"`,
-a merge only prints the plan. Turn it on once a few merges have produced sensible plans. To run it
-by hand, open **Deploy** in the Actions tab and choose **Run workflow** on `main`. It is a dry run
-unless **Dry run** is unticked, which deploys for real even while `DEPLOY_ON_MERGE` is off.
+`DEPLOY_ON_MERGE` at the top of the workflow turns deploys on merge on and off. Set it to `"false"`
+to pause them, and a merge then only prints the plan. To run the workflow by hand, open **Deploy**
+in the Actions tab and choose **Run workflow** on `main`. It is a dry run unless **Dry run** is
+unticked, which deploys for real even while `DEPLOY_ON_MERGE` is off. A run by hand deploys the
+whole plan: there is no way to deploy only one component from the Actions tab.
 
 `run-deploys.sh` refuses to deploy unless the checkout is the plan's target and has no
 uncommitted changes. A deploy from a dirty tree stamps itself `dirty`, and the planner would then
@@ -762,7 +763,7 @@ branch by hand to the affected components right away, then merge. Until the reve
 CD skips those components, because the branch commit is not an ancestor of `main`. After the merge,
 `main` matches what is running, so CD's deploy changes nothing.
 
-While deploys on merge are off (see [Deploying on merge](#deploying-on-merge)), deploy `main` by
+If deploys on merge are paused (see [Deploying on merge](#deploying-on-merge)), deploy `main` by
 hand once the revert has merged.
 
 ### Reverting a change to saved data
