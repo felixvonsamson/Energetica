@@ -1,11 +1,11 @@
 /** React Query hooks for browser notifications. */
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { browserNotificationsApi } from "@/lib/api/push-subscriptions";
 import { resolveErrorMessage } from "@/lib/game-messages";
-import { queryClient, queryKeys } from "@/lib/query-client";
+import { queryKeys } from "@/lib/query-client";
 import type { ApiRequestBody, ApiSchema } from "@/types/api-helpers";
 
 type PushPreferences = ApiSchema<"PushPreferencesOut">;
@@ -64,7 +64,10 @@ export function usePushPreferences() {
  * tells every connected client to refetch, so other devices follow.
  */
 export function useUpdatePushPreferences() {
+    const queryClient = useQueryClient();
+    const mutationKey = ["push-subscriptions", "preferences", "update"];
     return useMutation({
+        mutationKey,
         mutationFn: (changes: Partial<PushPreferences>) =>
             browserNotificationsApi.patchPreferences(changes),
         onMutate: async (changes) => {
@@ -88,8 +91,17 @@ export function useUpdatePushPreferences() {
             }
             toast.error(resolveErrorMessage(error));
         },
-        // No onSuccess: writing each response into the cache would briefly
-        // undo a later toggle still in flight. The server's invalidation
-        // refetches once the changes land.
+        // Refetch once the last toggle in flight settles. Earlier responses
+        // are not written to the cache, as they would briefly undo a later
+        // toggle; refetching after an error also repairs a rollback that
+        // overlapped another toggle. The server's invalidation covers the
+        // player's other devices.
+        onSettled: () => {
+            if (queryClient.isMutating({ mutationKey }) === 1) {
+                void queryClient.invalidateQueries({
+                    queryKey: queryKeys.browserNotifications.preferences,
+                });
+            }
+        },
     });
 }

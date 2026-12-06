@@ -1,4 +1,5 @@
-"""Push category preferences are per-player and applied on the server (issue #739).
+"""
+Push category preferences are per-player and applied on the server (issue #739).
 
 The server decides whether a push is sent at all. The service worker shows every push it receives,
 because a push that arrives and shows nothing violates `userVisibleOnly` and browsers may penalise it.
@@ -36,7 +37,7 @@ from energetica.identity.account import Account
 
 
 @pytest.fixture
-def player(monkeypatch: pytest.MonkeyPatch) -> Player:
+def player() -> Player:
     create_app(rm_instance=True, skip_adding_handlers=True, env="dev")
     engine.serve_local = False
     player = confirm_location(Account(account_id=1, username="username"), HexTile.getitem(1))

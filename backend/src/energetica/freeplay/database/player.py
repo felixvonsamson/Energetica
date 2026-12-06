@@ -540,6 +540,13 @@ class Player(DBModel):
         """Whether a push of this category reaches the player: they have a subscription and have not turned it off."""
         return bool(self.push_subscriptions) and category not in self.disabled_push_categories
 
+    def set_push_category_enabled(self, category: PushCategory, enabled: bool) -> None:
+        """Turn pushes of one category on or off, on all the player's devices."""
+        if enabled:
+            self.disabled_push_categories.discard(category)
+        else:
+            self.disabled_push_categories.add(category)
+
     def _push(self, payload: NotificationPayload) -> None:
         """Send `payload` to all the player's subscriptions, unless they turned off its category."""
         if not self.receives_push(payload.push_category):

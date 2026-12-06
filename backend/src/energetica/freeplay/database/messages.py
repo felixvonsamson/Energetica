@@ -20,7 +20,9 @@ if TYPE_CHECKING:
 #
 #    1. Add the type string to NotificationType below.
 #    2. In energetica/freeplay/schemas/notifications.py:
-#       a. Add a *Payload class with `type: Literal["your_type"]` and its `push_category`.
+#       a. Add a *Payload class with `type: Literal["your_type"]` and its `push_category`
+#          (an InboxCategory). A new category goes in InboxCategory there, and needs a label in
+#          INBOX_CATEGORY_LABELS and PUSH_CATEGORY_LABELS in frontend/apps/freeplay/src/types/notifications.ts.
 #       b. Add it to PersistableNotificationPayload.
 #    3. Run `bun run generate-types`.
 #    4. In frontend/apps/freeplay/src/lib/notification-config.tsx:
@@ -33,7 +35,8 @@ if TYPE_CHECKING:
 #
 #    1. In energetica/freeplay/schemas/notifications.py:
 #       a. Add a *Payload class with `type: Literal["your_type"]` and its `push_category`.
-#          A new category goes in PushCategory there; the frontend then needs a label for it.
+#          A new category goes in PushCategory there, and needs a label in PUSH_CATEGORY_LABELS
+#          in frontend/apps/freeplay/src/types/notifications.ts.
 #       b. Add it to PushOnlyPayload.
 #    2. Run `bun run generate-types`.
 #    3. In frontend/apps/freeplay/src/lib/notification-config.tsx:

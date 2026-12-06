@@ -89,9 +89,7 @@ def patch_push_preferences(
     """Turn push categories on or off. Categories left out are unchanged. Returns the full preferences."""
     for category in PUSH_CATEGORIES:
         enabled: bool | None = getattr(body, category)
-        if enabled is True:
-            player.disabled_push_categories.discard(category)
-        elif enabled is False:
-            player.disabled_push_categories.add(category)
+        if enabled is not None:
+            player.set_push_category_enabled(category, enabled)
     _invalidate_push_state(player)
     return push_preferences_out(player.disabled_push_categories)
