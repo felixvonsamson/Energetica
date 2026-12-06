@@ -714,6 +714,28 @@ It needs the full git history, because a shallow clone cannot tell which commits
 the target. It stops if it cannot list the runs, over ssh or from systemd, so a plan never leaves
 out a run without saying so.
 
+## Deploying on merge
+
+`.github/workflows/deploy.yml` deploys `main` on every merge. It runs the planner against the
+merged commit, then `scripts/run-deploys.sh`, which runs the planned deploys in order with `--yes`:
+
+- If the lobby's deploy fails, nothing after it runs. The runs and the landing stay as they were.
+- If a run's deploy fails, the other runs and the landing still deploy.
+- Any failure fails the job, so GitHub notifies whoever merged.
+
+The job summary shows the plan and the result of each deploy. Only one deploy runs at a time. A
+merge during a deploy waits for it to finish instead of cancelling it. If several merges pile up,
+GitHub keeps only the newest, which contains the others.
+
+**Deploys are off for now.** Until `DEPLOY_ON_MERGE` at the top of the workflow is set to `"true"`,
+a merge only prints the plan. Turn it on once a few merges have produced sensible plans. To run it
+by hand, open **Deploy** in the Actions tab and choose **Run workflow** on `main`. It is a dry run
+unless **Dry run** is unticked, which deploys for real even while `DEPLOY_ON_MERGE` is off.
+
+`run-deploys.sh` refuses to deploy unless the checkout is the plan's target and has no
+uncommitted changes. A deploy from a dirty tree stamps itself `dirty`, and the planner would then
+skip that part on every later merge.
+
 ## Rollback
 
 A rollback puts back the code from before a bad change. It never rewinds state: game time played
@@ -738,7 +760,8 @@ branch by hand to the affected components right away, then merge. Until the reve
 CD skips those components, because the branch commit is not an ancestor of `main`. After the merge,
 `main` matches what is running, so CD's deploy changes nothing.
 
-Until CD deploys on merge, deploy `main` by hand once the revert has merged.
+While deploys on merge are off (see [Deploying on merge](#deploying-on-merge)), deploy `main` by
+hand once the revert has merged.
 
 ### Reverting a change to saved data
 

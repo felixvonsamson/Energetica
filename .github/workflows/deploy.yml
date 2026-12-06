@@ -1,0 +1,115 @@
+name: Deploy
+
+# Deploys main to the server on every merge: plans with scripts/plan-deploys.sh, then runs the
+# planned deploys with scripts/run-deploys.sh. See docs/backend/deployment.md § Deploying on merge.
+#
+# It logs in as `deploy` with the CI key held in the `production` Environment, which only main may
+# use (see § Deploying from GitHub Actions).
+
+on:
+  push:
+    branches: [main]
+  # Run by hand from the Actions tab, on main. It does a dry run unless "Dry run" is unticked.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (print the plan, deploy nothing)
+        type: boolean
+        default: true
+
+# One deploy at a time. A merge during a deploy waits for it rather than cancelling it partway.
+# GitHub keeps only the newest waiting run in a group, so merges that pile up during a deploy are
+# deployed together by the newest one, which contains them all.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Merges only print the plan until this is "true". Turn it on once a few merges have produced
+  # sensible plans.
+  DEPLOY_ON_MERGE: "false"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The planner compares each deployed commit with the target by git ancestry, so it needs
+          # the full history, not just the tip.
+          fetch-depth: 0
+
+      - name: Decide whether to deploy or only plan
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          DISPATCH_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            dry_run="$DISPATCH_DRY_RUN"
+          elif [ "$DEPLOY_ON_MERGE" = true ]; then
+            dry_run=false
+          else
+            dry_run=true
+          fi
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          echo "Dry run: $dry_run"
+
+      - name: Set up SSH as deploy
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The server's host key is pinned, so a changed key fails the login instead of
+          # being trusted on first use.
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' \
+            'Host *' \
+            '    IdentityFile ~/.ssh/deploy_key' \
+            '    IdentitiesOnly yes' \
+            '    StrictHostKeyChecking yes' \
+            > ~/.ssh/config
+
+      - name: Plan
+        id: plan
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+        run: |
+          ./scripts/plan-deploys.sh --target "$GITHUB_SHA" --json > "$RUNNER_TEMP/plan.json"
+          jq . "$RUNNER_TEMP/plan.json"
+          echo "deploys=$(jq '.deploys | length' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+      # The deploy scripts build the bundles with bun, and build the backend wheel and check a
+      # run's instance.json with the backend's own code, so both toolchains are needed. They are
+      # set up only when something will deploy.
+      - uses: oven-sh/setup-bun@v2
+        if: steps.mode.outputs.dry_run != 'true' && steps.plan.outputs.deploys != '0'
+      - uses: actions/setup-python@v5
+        if: steps.mode.outputs.dry_run != 'true' && steps.plan.outputs.deploys != '0'
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        if: steps.mode.outputs.dry_run != 'true' && steps.plan.outputs.deploys != '0'
+        run: |
+          (cd frontend && bun install --frozen-lockfile)
+          python -m pip install --upgrade pip
+          python -m pip install ./backend
+
+      - name: Deploy
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+          DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+        run: |
+          args=(--plan "$RUNNER_TEMP/plan.json" --summary "$GITHUB_STEP_SUMMARY")
+          [ "$DRY_RUN" = true ] && args+=(--dry-run)
+          ./scripts/run-deploys.sh "${args[@]}"
