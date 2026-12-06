@@ -9,6 +9,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/backend-wheel.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/backend-sync.sh"
 # shellcheck source=lib/bundle-stamp.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/bundle-stamp.sh"
+# shellcheck source=lib/run-units.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/run-units.sh"
 
 # Energetica — deploy a single instance (Option A: no git on the server, rsync only).
 #
@@ -98,6 +100,35 @@ if ! ssh -o ConnectTimeout=5 "$SSH" exit 2>/dev/null; then
     log_error "Cannot SSH to $SSH"
     exit 1
 fi
+
+# Refuse a run the reaper has ended (see scripts/lib/run-units.sh for the test). The restart at the
+# end of a deploy starts a stopped unit, so deploying to an ended run would bring it back online
+# until the reaper's next sweep stopped it again. There is no --force: the unit stays disabled, so
+# a forced deploy would be reaped again within minutes. Reopening a run is a deliberate act, and
+# both of its steps need root. This runs before anything is built or synced, so a refusal changes
+# nothing.
+RUN_STATE="$(run_state_on "$SSH" "$INSTANCE")"
+case "$RUN_STATE" in
+    live) ;;
+    ended)
+        log_error "$INSTANCE has ended: its unit is stopped and disabled, as the reaper leaves it. Not deploying."
+        echo "To reopen it on purpose, on $REMOTE_HOST as root:"
+        echo "  1. Move ended_at in /etc/energetica/$INSTANCE/instance.json into the future, or set it"
+        echo "     to null (write it as energetica, see docs/backend/deployment.md § Where an instance's"
+        echo "     configuration lives). Otherwise the next sweep reaps it again."
+        echo "  2. sudo systemctl enable energetica-$INSTANCE"
+        echo "Then deploy again: the deploy's restart starts it."
+        exit 1
+        ;;
+    missing)
+        log_error "$REMOTE_HOST has no energetica-$INSTANCE unit. Set the instance up first with scripts/infra/setup-instance.sh."
+        exit 1
+        ;;
+    *)
+        log_error "Could not read the state of energetica-$INSTANCE on $REMOTE_HOST."
+        exit 1
+        ;;
+esac
 
 # The instance vhost must deny the game's data tables at the path this deploy ships them to,
 # before they land there. They include the daily quiz answers (#1070), and #1055 moved them from

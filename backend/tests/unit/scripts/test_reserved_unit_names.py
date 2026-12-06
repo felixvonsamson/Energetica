@@ -2,12 +2,14 @@
 
 A game run's unit is `energetica-<slug>.service`, and the server scripts find runs by listing
 `energetica-*.service`. The server-wide units (the lobby backend, the lobby service and the reaper)
-match that pattern too, so each script names them to skip them, and setup and teardown refuse them
-as slugs. The lobby service refuses them as run slugs too. A unit added without updating every
-script is taken for a run: `deployed-versions.sh` probes a subdomain that does not exist, and a run
-created with that slug collides with the unit.
+match that pattern too, so `scripts/lib/run-units.sh`, which lists runs for the other scripts,
+names them to skip them, and setup and teardown refuse them as slugs. The lobby service refuses
+them as run slugs too. A unit added without updating every script is taken for a run:
+`deployed-versions.sh` probes a subdomain that does not exist, and a run created with that slug
+collides with the unit.
 
 These tests read the scripts as text. They do not run them: those need SSH, root and systemd.
+`test_run_units.py` runs the run listing itself against a fake `systemctl`.
 `test_the_lobby_service_reserves_the_name` reads the lobby service's reserved slugs directly.
 """
 
@@ -44,18 +46,11 @@ def test_the_server_wide_units_are_found() -> None:
 
 
 @pytest.mark.parametrize("name", _server_wide_unit_names())
-def test_list_instances_skips_the_unit(name: str) -> None:
-    text = (_SCRIPTS / "list-instances.sh").read_text()
-    match = re.search(r'case "\$slug" in ([^)]+)\) continue', text)
-    assert match, "list-instances.sh no longer skips units with a case statement"
-    assert name in match.group(1).split("|")
-
-
-@pytest.mark.parametrize("name", _server_wide_unit_names())
-def test_deployed_versions_skips_the_unit(name: str) -> None:
-    text = (_SCRIPTS / "deployed-versions.sh").read_text()
-    match = re.search(r'grep -vE "\^\(([^)]+)\)\$"', text)
-    assert match, "deployed-versions.sh no longer skips units with grep -vE"
+def test_the_run_listing_skips_the_unit(name: str) -> None:
+    """scripts/lib/run-units.sh lists runs for list-instances.sh, deployed-versions.sh and deploys."""
+    text = (_SCRIPTS / "lib" / "run-units.sh").read_text()
+    match = re.search(r'grep -vxE "([^"]+)"', text)
+    assert match, "run-units.sh no longer skips units with grep -vxE"
     assert name in match.group(1).split("|")
 
 

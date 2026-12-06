@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=lib/run-units.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/run-units.sh"
+
 # Energetica — show the deployed version of the landing, the lobby and every instance on a
 # server, and how each compares to a reference commit (default: origin/main).
 #
@@ -11,7 +14,9 @@ set -euo pipefail
 # BEHIND / up-to-date / dirty verdict against the reference. The landing has no backend, so
 # its build-info.json is fetched from the apex instead. The lobby service has no public URL,
 # so its healthz is read over its socket on the server (see probe_lobby_service). Instances are
-# enumerated from systemd, the same source of truth as list-instances.sh.
+# enumerated from systemd by scripts/lib/run-units.sh, as list-instances.sh does. A run the reaper
+# has ended is shown as ENDED without probing it, so UNREACHABLE means a run that should be up
+# is not.
 #
 # This is a read-only diagnostic — it deploys nothing. Requires git (locally) and jq.
 
@@ -46,13 +51,10 @@ REF_SHORT=${REF_FULL:0:9}
 echo "Reference: $REF = $REF_SHORT"
 echo
 
-# Enumerate instance slugs from systemd (same source of truth as list-instances.sh), then
-# probe the landing and the lobby too.
-# energetica-lobby, energetica-lobby-service and energetica-reaper share the prefix but are not
-# game instances, so they are dropped from SLUGS by name (the lobby and the lobby service get
-# their own rows below). list-instances.sh applies the same exclusion;
-# backend/tests/unit/scripts/test_reserved_unit_names.py keeps both in step with the units in scripts/infra.
-SLUGS=$(ssh "$SSH" 'systemctl list-unit-files --no-legend "energetica-*.service" 2>/dev/null | awk "{print \$1}" | grep "^energetica-.*\.service$" | sed -E "s/^energetica-(.*)\.service$/\1/" | grep -vE "^(lobby|lobby-service|reaper)$"' || true)
+# Enumerate the runs and their state ("<slug> live" or "<slug> ended") from systemd, the same list
+# list-instances.sh and deploy-instance.sh use. A failed ssh leaves it empty, and the landing and
+# lobby rows still print.
+RUNS=$(list_runs "$SSH" || true)
 
 # Classify a deployed backend commit against the reference by git ancestry, so a deploy that is
 # ahead of or diverged from the reference is not mislabelled "behind". Needs the commit object
@@ -160,12 +162,18 @@ probe_lobby_service() {
     probe_landing "https://$DOMAIN"
     probe "lobby" "https://lobby.$DOMAIN"
     probe_lobby_service
-    for slug in $SLUGS; do
-        probe "$slug" "https://$slug.$DOMAIN"
-    done
+    while read -r slug state; do
+        [ -n "$slug" ] || continue
+        if [ "$state" = "ended" ]; then
+            echo "$slug|https://$slug.$DOMAIN|-|-|ENDED"
+        else
+            probe "$slug" "https://$slug.$DOMAIN"
+        fi
+    done <<< "$RUNS"
 } | column -t -s '|'
 
 echo
 echo "$LOBBY_SERVICE_NOTE"
 echo "* = built/deployed from a tree with uncommitted changes (commit is not the whole truth)."
 echo "VS-REF: up-to-date | BEHIND | ahead | DIVERGED (vs $REF); differs? = commit not fetched locally."
+echo "ENDED = the reaper stopped and disabled the run, so it was not probed. UNREACHABLE = should be up, is not."
