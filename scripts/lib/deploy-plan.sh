@@ -28,8 +28,11 @@
 #
 # Backend: the whole backend project, which is one wheel for the lobby and for every run, except its
 # tests, which the wheel does not contain. There is no Python lockfile. Dependencies are pinned in
-# backend/pyproject.toml, which is covered.
+# backend/pyproject.toml, which is covered. A backend deploy also copies one directory of server-side
+# scripts next to the wheel: scripts/lobby/ for the lobby, scripts/instance/ for a run.
 BACKEND_PATHS=(backend ':(exclude)backend/tests')
+LOBBY_SCRIPTS_PATH=scripts/lobby
+RUN_SCRIPTS_PATH=scripts/instance
 
 # Frontend: an app is built from its own directory, the shared packages, and the workspace-wide
 # files at the top of frontend/ (bun.lock, package.json, vite.shared.ts, tsconfig, public/, .env
@@ -38,15 +41,21 @@ BACKEND_PATHS=(backend ':(exclude)backend/tests')
 FRONTEND_APPS=(freeplay workshop lobby landing)
 
 # Print the pathspecs for a part, one per line.
-#   part_paths backend
+#   part_paths backend <kind>     <kind> is "lobby" or "run": which scripts directory ships with it
 #   part_paths frontend <app>     <app> is one of FRONTEND_APPS, or empty when the stamp names no app
 # With no app (a bundle built before the stamp named its app), a run's bundle could be either run
-# app, so both count, and only the lobby and landing apps are left out.
+# app, so both count, and only the lobby and landing apps are left out. With no kind, both scripts
+# directories count.
 part_paths() {
     local part="$1" app="${2:-}" other
     case "$part" in
         backend)
             printf '%s\n' "${BACKEND_PATHS[@]}"
+            case "$app" in
+                lobby) echo "$LOBBY_SCRIPTS_PATH" ;;
+                run) echo "$RUN_SCRIPTS_PATH" ;;
+                *) echo "$LOBBY_SCRIPTS_PATH"; echo "$RUN_SCRIPTS_PATH" ;;
+            esac
             ;;
         frontend)
             echo frontend
@@ -67,7 +76,7 @@ part_paths() {
 }
 
 # Decide one part, given the commit it runs (as stamped), whether the stamp is dirty, the full
-# target commit, and the part and app as for part_paths. Prints "<action> <reason>", for example
+# target commit, and the part and its kind or app as for part_paths. Prints "<action> <reason>", for example
 # "skip not-forward" or "deploy changed". Runs git in the current directory, which must be a full
 # (not shallow) clone that contains the target.
 #   decide_part <running-commit> <dirty: true|false> <target-commit> <part> [app]

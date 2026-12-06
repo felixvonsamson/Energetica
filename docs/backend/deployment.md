@@ -698,19 +698,21 @@ merges. If another PR merges first, the new `main` does not contain the branch c
 the run instead of putting code that lacks the migration onto migrated state.
 
 The build inputs are listed once, in `scripts/lib/deploy-plan.sh`. The backend's are everything
-under `backend/` except `backend/tests/`. An app's are everything under `frontend/` except the other
+under `backend/` except `backend/tests/`, plus the server-side scripts the deploy copies with it:
+`scripts/lobby/` for the lobby and `scripts/instance/` for a run. An app's are everything under `frontend/` except the other
 apps' directories, which covers the shared packages, the lockfile and the build config. The lists err
 toward deploying: an extra path only costs a redundant deploy, while a missing one leaves a change
 undeployed.
 
 The planner then prints the deploy commands in order: the lobby first, then the runs, then the
 landing. When only one part of a component changed, its command has `--backend-only` or
-`--frontend-only`. The commands leave out `--server`, `--domain` and `--yes`. `--json` prints the
-same plan as JSON for the CD workflow.
+`--frontend-only`. The commands leave out `--server`, `--domain` and `--yes`. The deploy scripts
+build whatever is checked out, not the target, so run them from a clean checkout of the target.
+`--json` prints the same plan as JSON for the CD workflow.
 
 It needs the full git history, because a shallow clone cannot tell which commits are ancestors of
-the target. It stops if it cannot list the runs over ssh, so a plan never leaves out a run without
-saying so.
+the target. It stops if it cannot list the runs, over ssh or from systemd, so a plan never leaves
+out a run without saying so.
 
 ## Rollback
 

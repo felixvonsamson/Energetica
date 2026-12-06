@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/lib/deploy-plan.sh"
 #
 #   ./scripts/plan-deploys.sh --server <ssh-host> --domain <apex> [--target <git-ref>] [--json]
 #
-# This is the planner that CD runs on every merge to main (see "Continuous deployment" in
+# This is the planner that CD runs on every merge to main (see "Planning a deploy" in
 # docs/backend/deployment.md). It reads the commit each part is running from the same stamps
 # deployed-versions.sh reads: /healthz for the lobby and for every run listed by
 # scripts/lib/run-units.sh, and build-info.json for the landing. Then it decides each part with
@@ -21,7 +21,8 @@ source "$SCRIPT_DIR/lib/deploy-plan.sh"
 # It prints the decision for every part, then the deploy commands in the order to run them: the
 # lobby first, then the runs, then the landing. A component whose two parts both deploy gets one
 # command. One with a single changed part gets --backend-only or --frontend-only. The commands leave
-# out --server, --domain and --yes, which the caller adds.
+# out --server, --domain and --yes, which the caller adds. The deploy scripts build whatever is
+# checked out, not the target, so run the commands from a clean checkout of the target.
 #
 # --json prints the same plan as JSON on stdout, for the CD workflow:
 #   { "target": {"ref", "commit"},
@@ -95,7 +96,13 @@ plan_part() {
         # local dev, where the backend reads git instead of a stamp.
         [ "$(jq -r '.dirty // false' <<< "$stamp" 2>/dev/null || echo false)" = true ] && dirty=true
     fi
-    decision=$(decide_part "$running" "$dirty" "$TARGET" "$part" "$app")
+    # A backend's inputs depend on its kind (which scripts directory ships with it), a frontend's on
+    # its app.
+    if [ "$part" = backend ]; then
+        decision=$(decide_part "$running" "$dirty" "$TARGET" backend "$kind")
+    else
+        decision=$(decide_part "$running" "$dirty" "$TARGET" frontend "$app")
+    fi
     add_part "$component" "$kind" "$part" "$app" "$running" "${decision% *}" "${decision#* }"
 }
 
@@ -194,6 +201,7 @@ if [ "$(jq '.deploys | length' <<< "$PLAN")" -eq 0 ]; then
     echo "Nothing to deploy."
 else
     echo "Deploys, in order (add --server, --domain and --yes):"
+    echo "  (the deploy scripts build what is checked out: run them from a clean checkout of ${TARGET:0:9})"
     jq -r '.deploys[] | "  " + (.command | join(" "))' <<< "$PLAN"
 fi
 echo

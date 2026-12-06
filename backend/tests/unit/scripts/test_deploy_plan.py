@@ -136,6 +136,26 @@ def test_backend_project_file_redeploys_the_backend(history: History) -> None:
 
 
 @pytest.mark.parametrize(
+    ("changed", "kind", "expected"),
+    [
+        # A backend deploy copies its own scripts directory, and only that one.
+        ("scripts/lobby/run.py", "lobby", "deploy changed"),
+        ("scripts/lobby/run.py", "run", "skip unchanged"),
+        ("scripts/instance/shift_start_date.py", "run", "deploy changed"),
+        ("scripts/instance/shift_start_date.py", "lobby", "skip unchanged"),
+        # The deploy scripts themselves run on the deploy machine and ship nothing.
+        ("scripts/deploy-instance.sh", "run", "skip unchanged"),
+        # With no kind, both directories count.
+        ("scripts/instance/shift_start_date.py", "", "deploy changed"),
+    ],
+)
+def test_backend_scripts_directories(history: History, changed: str, kind: str, expected: str) -> None:
+    running = _git(history.root, "rev-parse", "HEAD")
+    target = history.commit(changed)
+    assert _decide(history, running, target, "backend", kind) == expected
+
+
+@pytest.mark.parametrize(
     ("changed", "app", "expected"),
     [
         # An app's own directory changes only that app.
@@ -364,3 +384,23 @@ def test_stops_when_the_runs_cannot_be_listed(history: History, server: Server) 
 
     assert result.returncode != 0
     assert "Could not list the runs" in result.stderr
+
+
+def test_stops_when_systemd_cannot_list_the_units(history: History, server: Server) -> None:
+    # ssh connects, but systemctl fails: that must not read as a server with no runs.
+    (server.root / "bin" / "systemctl").write_text("#!/bin/bash\nexit 1\n")
+
+    result = _plan(history, server)
+
+    assert result.returncode != 0
+    assert "Could not list the runs" in result.stderr
+
+
+def test_a_server_with_no_runs_still_plans(history: History, server: Server) -> None:
+    old = _git(history.root, "rev-parse", "HEAD")
+    history.commit("scripts/lobby/run.py")
+    server.healthz("lobby.example.org", old, old, app="lobby")
+
+    plan = _plan_json(history, server)
+
+    assert [d["command"] for d in plan["deploys"]] == [["scripts/deploy-lobby.sh", "--backend-only"]]
