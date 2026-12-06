@@ -12,16 +12,12 @@ export type NotificationPayloadOf<T extends NotificationType> = Extract<
 >;
 
 // ---------------------------------------------------------------------------
-// Inbox categories — used for filtering the in-game notification inbox.
-// These only include types that create persistent Notification records.
+// Categories are defined on the backend (schemas/notifications.py), which also
+// decides each notification type's category. Only their labels live here.
 // ---------------------------------------------------------------------------
 
-export type InboxCategory =
-    | "projects"
-    | "market"
-    | "events"
-    | "achievements"
-    | "tutorials";
+/** Category the in-game inbox filters by. */
+export type InboxCategory = Notification["category"];
 
 export const INBOX_CATEGORY_LABELS: Record<InboxCategory, string> = {
     projects: "Projects",
@@ -31,12 +27,11 @@ export const INBOX_CATEGORY_LABELS: Record<InboxCategory, string> = {
     tutorials: "Tutorials",
 };
 
-// ---------------------------------------------------------------------------
-// Push categories — used for browser push notification opt-in/opt-out.
-// Superset of inbox categories, plus push-only categories like chat.
-// ---------------------------------------------------------------------------
-
-export type PushCategory = InboxCategory | "chat" | "quiz";
+/**
+ * Category a player can turn push notifications on or off for: the inbox
+ * categories plus push-only ones like chat.
+ */
+export type PushCategory = keyof ApiSchema<"PushPreferencesOut">;
 
 export const PUSH_CATEGORY_LABELS: Record<PushCategory, string> = {
     chat: "Chat messages",
@@ -47,3 +42,8 @@ export const PUSH_CATEGORY_LABELS: Record<PushCategory, string> = {
     achievements: "Achievements",
     tutorials: "Tutorials",
 };
+
+/** Push categories in the order the settings page lists them. */
+export const PUSH_CATEGORIES = Object.keys(
+    PUSH_CATEGORY_LABELS,
+) as PushCategory[];

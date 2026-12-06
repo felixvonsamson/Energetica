@@ -9,11 +9,9 @@ import { getAssetLongName } from "@/lib/assets/asset-names";
 import { CLIMATE_EVENT_CONFIG } from "@/lib/climate-event-config";
 import type { AppRoute } from "@/types/notification-routes";
 import type {
-    InboxCategory,
     NotificationPayload,
     NotificationPayloadOf,
     NotificationType,
-    PushCategory,
 } from "@/types/notifications";
 
 type AppPath = AppRoute | `${AppRoute}?${string}`;
@@ -24,7 +22,6 @@ type AppPath = AppRoute | `${AppRoute}?${string}`;
 // ---------------------------------------------------------------------------
 
 type InboxNotificationDef<T extends NotificationType> = {
-    category: InboxCategory;
     path: (payload: NotificationPayloadOf<T>) => AppPath;
     title: string;
     pushBody: (payload: NotificationPayloadOf<T>) => string;
@@ -33,7 +30,6 @@ type InboxNotificationDef<T extends NotificationType> = {
 
 const INBOX_NOTIFICATION_CONFIG = {
     construction_finished: {
-        category: "projects",
         path: () => "/app/facilities/manage",
         title: "Construction finished",
         pushBody: (p) =>
@@ -42,7 +38,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `${getAssetLongName(p.project_type)}${p.level != null ? ` (level ${p.level})` : ""} is now operational.`,
     },
     technology_researched: {
-        category: "projects",
         path: () => "/app/facilities/technology",
         title: "Research complete",
         pushBody: (p) =>
@@ -51,7 +46,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `${getAssetLongName(p.technology_type)} level ${p.new_level} unlocked.`,
     },
     facility_decommissioned: {
-        category: "projects",
         path: () => "/app/facilities/manage",
         title: "Facility decommissioned",
         pushBody: (p) =>
@@ -60,7 +54,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `${getAssetLongName(p.facility_type)} has been decommissioned.`,
     },
     facility_destroyed: {
-        category: "events",
         path: () => "/app/facilities/manage",
         title: "Facility destroyed",
         pushBody: (p) =>
@@ -73,7 +66,6 @@ const INBOX_NOTIFICATION_CONFIG = {
                 : `${getAssetLongName(p.facility_type)} was destroyed by a ${CLIMATE_EVENT_CONFIG[p.event_key].name.toLowerCase()}.`,
     },
     emergency_facility_created: {
-        category: "projects",
         path: () => "/app/facilities/manage",
         title: "Emergency facility",
         pushBody: (p) =>
@@ -82,7 +74,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `Your last power facility has been decommissioned. An emergency ${getAssetLongName(p.facility_type)} has been deployed to restart your operations.`,
     },
     climate_event: {
-        category: "events",
         // TODO: redirect to a future "news" page; no logical destination for now
         path: () => "/app/dashboard",
         title: "Climate event",
@@ -92,7 +83,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `A ${CLIMATE_EVENT_CONFIG[p.event_key].name} occurred on your tile that might have affected your facilities. The cleanup after this event will last ${p.duration_days} days and cost ${formatMoney(p.cost_per_hour * 24)} per in-game day`,
     },
     resource_sold: {
-        category: "market",
         path: () => "/app/community/resource-market",
         title: "Resource sold",
         pushBody: (p) =>
@@ -101,7 +91,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `${p.buyer_username} purchased ${formatMass(p.quantity_kg)} of your ${p.resource} for a total of ${formatMoney(p.total_price)}.`,
     },
     shipment_arrived: {
-        category: "market",
         path: () => "/app/overviews/resources",
         title: "Shipment arrived",
         pushBody: (p) =>
@@ -114,7 +103,6 @@ const INBOX_NOTIFICATION_CONFIG = {
                 : `Your ${formatMass(p.quantity_kg)} shipment of ${p.resource} has arrived.`,
     },
     network_expelled: {
-        category: "market",
         path: () => "/app/community/electricity-markets",
         title: "Expelled from network",
         pushBody: (p) =>
@@ -123,7 +111,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `You have been expelled from ${p.network_name} due to insufficient funds. Recover a positive balance to rejoin.`,
     },
     network_overdraft_warning: {
-        category: "market",
         path: () => "/app/community/electricity-markets",
         title: "Overdraft warning",
         pushBody: (p) =>
@@ -132,7 +119,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `Your balance has reached ${Math.round(p.overdraft_pct * 100)}% of your maximum overdraft. Recover funds to avoid being expelled from ${p.network_name}.`,
     },
     achievement_milestone: {
-        category: "achievements",
         // TODO: redirect to a dedicated achievements page when it exists
         path: () => "/app/dashboard",
         title: "Achievement unlocked",
@@ -155,7 +141,6 @@ const INBOX_NOTIFICATION_CONFIG = {
         },
     },
     achievement_unlock: {
-        category: "achievements",
         // TODO: redirect to a dedicated achievements page when it exists
         path: () => "/app/dashboard",
         title: "Achievement unlocked",
@@ -165,7 +150,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             `${ACHIEVEMENT_UNLOCK_CONFIG[p.achievement_key].body} (+${p.xp} XP)`,
     },
     tutorial_push_notifications: {
-        category: "tutorials",
         path: () => "/app/settings",
         title: "Tip: Enable push notifications",
         pushBody: () =>
@@ -174,7 +158,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             "Enable browser notifications in Settings to get updates on construction, market activity, and more, even when the game is closed.",
     },
     tutorial_daily_quiz: {
-        category: "tutorials",
         path: () => "/app/dashboard/quiz",
         title: "Tip: Take the daily quiz",
         pushBody: () =>
@@ -183,7 +166,6 @@ const INBOX_NOTIFICATION_CONFIG = {
             "Answer a new question every day to earn XP and test your knowledge about energy systems and climate change.",
     },
     tutorial_quiz_push_notifications: {
-        category: "tutorials",
         path: () => "/app/dashboard/quiz",
         title: "Tip: Enable quiz notifications",
         pushBody: () =>
@@ -233,7 +215,6 @@ type PushOnlyPayload =
 export type AnyPushPayload = NotificationPayload | PushOnlyPayload;
 
 type PushNotificationDef<P> = {
-    pushCategory: PushCategory;
     path: (payload: P) => string;
     title: string;
     pushBody: (payload: P) => string;
@@ -241,7 +222,6 @@ type PushNotificationDef<P> = {
 
 const PUSH_ONLY_CONFIG = {
     chat_message: {
-        pushCategory: "chat",
         path: (p: ChatMessagePushPayload) =>
             `/app/community/messages?selectedChatId=${p.chat_id}`,
         title: "New message",
@@ -249,14 +229,12 @@ const PUSH_ONLY_CONFIG = {
             `${p.sender_username}: ${p.message}`,
     },
     push_notification_test: {
-        pushCategory: "events",
         path: () => "/app/dashboard",
         title: "Push notification test",
         pushBody: () =>
             "If you see this, browser push notifications are working.",
     },
     quiz_reminder: {
-        pushCategory: "quiz",
         path: () => "/app/dashboard/quiz",
         title: "Daily Quiz",
         pushBody: () => "A new daily quiz question is available!",
@@ -272,7 +250,6 @@ const PUSH_CONFIG_FROM_INBOX: Record<
     Object.entries(INBOX_NOTIFICATION_CONFIG).map(([type, def]) => [
         type,
         {
-            pushCategory: def.category,
             path: def.path,
             title: def.title,
             pushBody: def.pushBody,
@@ -291,7 +268,6 @@ const FULL_PUSH_CONFIG: Record<string, PushNotificationDef<never>> = {
 
 // Widen the payload-specific function signatures so callers can pass any NotificationPayload.
 type AnyInboxDef = {
-    category: InboxCategory;
     path: (payload: NotificationPayload) => AppPath;
     title: string;
     pushBody: (payload: NotificationPayload) => string;
@@ -300,11 +276,6 @@ type AnyInboxDef = {
 const getInboxDef = (type: NotificationType) =>
     INBOX_NOTIFICATION_CONFIG[type] as unknown as AnyInboxDef;
 
-/** Get the inbox category for a notification type (inbox items only). */
-export function getNotificationCategory(type: NotificationType): InboxCategory {
-    return INBOX_NOTIFICATION_CONFIG[type].category;
-}
-
 /** Get the title and body for rendering an inbox notification. */
 export function getNotificationContent(payload: NotificationPayload): {
     title: string;
@@ -312,11 +283,6 @@ export function getNotificationContent(payload: NotificationPayload): {
 } {
     const def = getInboxDef(payload.type);
     return { title: def.title, body: def.inGameBody(payload) };
-}
-
-/** Get the push category for any push payload (inbox or push-only). */
-export function getPushCategory(type: string): PushCategory {
-    return (FULL_PUSH_CONFIG[type]?.pushCategory ?? "events") as PushCategory;
 }
 
 /** Get push notification title and body for any push payload. */
@@ -337,11 +303,3 @@ export function getPushPath(payload: AnyPushPayload): string {
     const path = def.path as (payload: AnyPushPayload) => string;
     return path(payload);
 }
-
-/** Map from inbox notification type to its inbox category. */
-export const INBOX_TYPE_TO_CATEGORY = Object.fromEntries(
-    Object.entries(INBOX_NOTIFICATION_CONFIG).map(([type, def]) => [
-        type,
-        def.category,
-    ]),
-) as Record<NotificationType, InboxCategory>;

@@ -28,10 +28,7 @@ import {
     useMarkNotificationRead,
     useFlagNotification,
 } from "@/hooks/use-notifications";
-import {
-    getNotificationCategory,
-    getNotificationContent,
-} from "@/lib/notification-config";
+import { getNotificationContent } from "@/lib/notification-config";
 import {
     INBOX_CATEGORY_LABELS,
     type InboxCategory,
@@ -70,9 +67,7 @@ export function NotificationPopup({ isOpen, onClose }: NotificationPopupProps) {
     const categoriesWithNotifications = useMemo(
         () =>
             CATEGORIES.filter((cat) =>
-                notifications.some(
-                    (n) => getNotificationCategory(n.payload.type) === cat,
-                ),
+                notifications.some((n) => n.category === cat),
             ),
         [notifications],
     );
@@ -88,10 +83,7 @@ export function NotificationPopup({ isOpen, onClose }: NotificationPopupProps) {
 
     const filteredNotifications = useMemo(() => {
         if (effectiveCategory === "all") return notifications;
-        return notifications.filter(
-            (n) =>
-                getNotificationCategory(n.payload.type) === effectiveCategory,
-        );
+        return notifications.filter((n) => n.category === effectiveCategory);
     }, [notifications, effectiveCategory]);
 
     const unreadCount = useMemo(

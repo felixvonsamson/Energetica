@@ -10,9 +10,12 @@ import { Bell, Check, HelpCircle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ReadOnlyTooltip } from "@/components/lifecycle/read-only-tooltip";
+import {
+    usePushPreferences,
+    useUpdatePushPreferences,
+} from "@/hooks/use-browser-notifications";
 import { useDailyQuiz, useSubmitQuizAnswer } from "@/hooks/use-daily-quiz";
 import { useIsReadOnly } from "@/hooks/use-phase";
-import { getPushPref, setPushPref } from "@/lib/push-notification-prefs";
 
 export function DailyQuizButton() {
     const { data } = useDailyQuiz();
@@ -40,7 +43,8 @@ export function DailyQuizButton() {
 }
 
 function QuizPushToggle() {
-    const [pushEnabled, setPushEnabled] = useState<boolean | null>(null);
+    const { data: pushPrefs } = usePushPreferences();
+    const updatePushPrefs = useUpdatePushPreferences();
     const [globalPushActive, setGlobalPushActive] = useState<boolean | null>(
         null,
     );
@@ -56,9 +60,6 @@ function QuizPushToggle() {
             .then((reg) => reg.pushManager.getSubscription())
             .then((sub) => {
                 setGlobalPushActive(!!sub);
-                if (sub) {
-                    getPushPref("quiz").then(setPushEnabled);
-                }
             });
     }, []);
 
@@ -81,7 +82,7 @@ function QuizPushToggle() {
         );
     }
 
-    if (pushEnabled === null) return null; // still loading pref
+    if (!pushPrefs) return null; // still loading prefs
 
     return (
         <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
@@ -94,11 +95,10 @@ function QuizPushToggle() {
             </Label>
             <Switch
                 id="quiz-push-toggle"
-                checked={pushEnabled}
-                onCheckedChange={(checked) => {
-                    setPushEnabled(checked);
-                    void setPushPref("quiz", checked);
-                }}
+                checked={pushPrefs.quiz}
+                onCheckedChange={(checked) =>
+                    updatePushPrefs.mutate({ quiz: checked })
+                }
             />
         </div>
     );

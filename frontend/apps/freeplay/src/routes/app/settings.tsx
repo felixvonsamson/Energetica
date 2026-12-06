@@ -13,13 +13,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { GameLayout } from "@/components/layout/game-layout";
-import { browserNotificationsApi } from "@/lib/api/push-subscriptions";
 import {
-    getAllPushPrefs,
-    setPushPref,
-    PUSH_CATEGORIES,
-} from "@/lib/push-notification-prefs";
-import { PUSH_CATEGORY_LABELS, type PushCategory } from "@/types/notifications";
+    usePushPreferences,
+    useUpdatePushPreferences,
+} from "@/hooks/use-browser-notifications";
+import { browserNotificationsApi } from "@/lib/api/push-subscriptions";
+import { PUSH_CATEGORIES, PUSH_CATEGORY_LABELS } from "@/types/notifications";
 
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
     const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -73,10 +72,8 @@ function SettingsContent() {
     const [notificationsError, setNotificationsError] = useState<string | null>(
         null,
     );
-    const [pushPrefs, setPushPrefs] = useState<Record<
-        PushCategory,
-        boolean
-    > | null>(null);
+    const { data: pushPrefs } = usePushPreferences();
+    const updatePushPrefs = useUpdatePushPreferences();
 
     // Initialize toggle state from reality on mount
     useEffect(() => {
@@ -87,7 +84,9 @@ function SettingsContent() {
             .then((sub) => {
                 setNotificationsEnabled(!!sub);
             });
-        getAllPushPrefs().then(setPushPrefs);
+        // Push preferences used to be stored per device in this database. They
+        // now live on the server (#739). Safe to remove once old clients are gone.
+        indexedDB.deleteDatabase("energetica");
     }, []);
 
     // Handle browser notifications toggle
@@ -218,16 +217,6 @@ function SettingsContent() {
         }
     };
 
-    const handleCategoryToggle = async (
-        category: PushCategory,
-        enabled: boolean,
-    ) => {
-        await setPushPref(category, enabled);
-        setPushPrefs((prev) =>
-            prev ? { ...prev, [category]: enabled } : prev,
-        );
-    };
-
     return (
         <div className="p-4 md:p-8">
             {/* Settings cards */}
@@ -273,8 +262,13 @@ function SettingsContent() {
                             </InfoBanner>
                         </CardContent>
                     )}
-                    {notificationsEnabled && pushPrefs && (
+                    {pushPrefs && (
                         <CardContent className="flex flex-col gap-3 border-t pt-4">
+                            <TypographyMuted>
+                                These apply to all your devices.
+                                {!notificationsEnabled &&
+                                    " Notifications are not turned on for this device."}
+                            </TypographyMuted>
                             {PUSH_CATEGORIES.map((category) => (
                                 <div
                                     key={category}
@@ -287,10 +281,9 @@ function SettingsContent() {
                                         id={`push-pref-${category}`}
                                         checked={pushPrefs[category]}
                                         onCheckedChange={(checked) =>
-                                            handleCategoryToggle(
-                                                category,
-                                                checked,
-                                            )
+                                            updatePushPrefs.mutate({
+                                                [category]: checked,
+                                            })
                                         }
                                     />
                                 </div>

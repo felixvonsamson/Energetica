@@ -260,6 +260,7 @@ export const queryKeys = {
     },
     browserNotifications: {
         vapidKey: ["push-subscriptions", "vapid-key"] as const,
+        preferences: ["push-subscriptions", "preferences"] as const,
     },
     // `facilitator` and `join` belong to `@energetica/instance`, which owns their queries: see
     // `instanceQueryKeys` there.

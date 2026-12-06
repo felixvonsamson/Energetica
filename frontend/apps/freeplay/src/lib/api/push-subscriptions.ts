@@ -27,6 +27,20 @@ export const browserNotificationsApi = {
             ApiResponse<"/api/v1/push-subscriptions:unsubscribe", "post">
         >("/push-subscriptions:unsubscribe", data),
 
+    /** Get which push categories are enabled, for all the player's devices. */
+    getPreferences: () =>
+        apiClient.get<
+            ApiResponse<"/api/v1/push-subscriptions/preferences", "get">
+        >("/push-subscriptions/preferences"),
+
+    /** Turn push categories on or off. Returns the full preferences. */
+    patchPreferences: (
+        data: ApiRequestBody<"/api/v1/push-subscriptions/preferences", "patch">,
+    ) =>
+        apiClient.patch<
+            ApiResponse<"/api/v1/push-subscriptions/preferences", "patch">
+        >("/push-subscriptions/preferences", data),
+
     /**
      * Send a test push notification. If endpoint provided, targets only that
      * subscription.
