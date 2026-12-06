@@ -133,13 +133,13 @@ function Investments({ round }: { round: number }) {
     const currentRound =
         checkpoint && "round" in checkpoint ? checkpoint.round : null;
     return round === currentRound ? (
-        <LiveInvestments round={round} />
+        <LiveInvestments />
     ) : (
         <PastInvestments round={round} />
     );
 }
 
-function LiveInvestments({ round }: { round: number }) {
+function LiveInvestments() {
     const facilities = useWorkshopFacilities();
     const fleet = useWorkshopFleet();
     const selection = useWorkshopSelection();
@@ -147,7 +147,7 @@ function LiveInvestments({ round }: { round: number }) {
     return (
         <div className="space-y-12">
             <section className="space-y-6">
-                <TypographyH2>Round {round} catalog</TypographyH2>
+                <TypographyH2>Catalog</TypographyH2>
                 <Catalog
                     facilities={facilities.data}
                     fleet={fleet.data}
@@ -171,7 +171,7 @@ function PastInvestments({ round }: { round: number }) {
     return (
         <div className="space-y-12">
             <section className="space-y-4">
-                <TypographyH2>Bought in Round {round}</TypographyH2>
+                <TypographyH2>Bought this Round</TypographyH2>
                 {sheet.data.investments.length === 0 ? (
                     <TypographyMuted>Nothing was bought.</TypographyMuted>
                 ) : (
@@ -206,7 +206,7 @@ function PastInvestments({ round }: { round: number }) {
                 )}
             </section>
             <section className="space-y-6">
-                <TypographyH2>Your fleet in Round {round}</TypographyH2>
+                <TypographyH2>Your fleet then</TypographyH2>
                 <Fleet facilities={facilities.data} fleet={fleetThen} />
             </section>
         </div>

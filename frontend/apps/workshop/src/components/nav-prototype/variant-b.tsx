@@ -82,8 +82,8 @@ function Stepper({ nav }: { nav: Nav }) {
             >
                 <ChevronLeft className="size-4" />
             </StepButton>
-            <div className="flex w-64 flex-col gap-1">
-                <div className="flex items-center justify-center gap-1.5 text-sm font-semibold">
+            <div className="flex w-[28rem] flex-col gap-1.5">
+                <div className="flex items-center justify-center gap-1.5 text-base font-semibold">
                     {Icon && <Icon className="size-4" />}
                     {nav.cursor &&
                         `Round ${nav.cursor.round} · ${SEASON_LABELS[nav.cursor.season]}`}
@@ -97,7 +97,7 @@ function Stepper({ nav }: { nav: Nav }) {
                             key={round.round}
                             className="flex flex-1 flex-col gap-0.5"
                         >
-                            <div className="flex gap-0.5">
+                            <div className="flex h-4 items-center gap-0.5">
                                 {nav.stops
                                     .filter((s) => s.round === round.round)
                                     .map((stop) => {
@@ -113,16 +113,16 @@ function Stepper({ nav }: { nav: Nav }) {
                                                 }
                                                 title={`Round ${stop.round}, ${SEASON_LABELS[stop.season]}`}
                                                 className={cn(
-                                                    "h-2 flex-1 rounded-sm",
+                                                    "h-3 flex-1 rounded-sm transition-transform",
                                                     stop.landable
-                                                        ? "bg-muted-foreground/40"
-                                                        : "bg-border",
+                                                        ? "bg-brand/45"
+                                                        : "bg-muted",
                                                     stop.now &&
                                                         "bg-border-highlight ring-1 ring-fg-base",
                                                     stop.blackout &&
                                                         "bg-destructive",
                                                     isCursor &&
-                                                        "h-3 bg-brand ring-0",
+                                                        "scale-y-150 bg-brand ring-0",
                                                 )}
                                             />
                                         );
@@ -133,14 +133,14 @@ function Stepper({ nav }: { nav: Nav }) {
                                 data-no-drag
                                 onClick={() => nav.clickRound(round.round)}
                                 className={cn(
-                                    "text-[10px] leading-none text-muted-foreground hover:underline",
+                                    "text-xs leading-none text-muted-foreground hover:underline",
                                     nav.cursor?.round === round.round &&
                                         "font-semibold text-brand",
                                     nav.now.round === round.round &&
                                         "underline decoration-dotted",
                                 )}
                             >
-                                R{round.round}
+                                Round {round.round}
                             </button>
                         </div>
                     ))}
