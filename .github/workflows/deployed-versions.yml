@@ -1,0 +1,59 @@
+name: Deployed versions
+
+# Prints what each component on the server is running compared with main, by running
+# scripts/deployed-versions.sh from Actions. Run it by hand from the Actions tab.
+#
+# It also checks that Actions can reach the server: it logs in as `deploy` with the CI key held
+# in the `production` Environment, which only main may use. Dispatching it from any other branch
+# should fail before the job starts. See docs/backend/deployment.md § Deploying from GitHub Actions.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deployed-versions:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The script compares each deployed commit with main by git ancestry, so it needs the
+          # history and origin/main, not just the tip.
+          fetch-depth: 0
+
+      - name: Set up SSH as deploy
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The server's host key is pinned, so a changed key fails the login instead of
+          # being trusted on first use.
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' \
+            'Host *' \
+            '    IdentityFile ~/.ssh/deploy_key' \
+            '    IdentitiesOnly yes' \
+            '    StrictHostKeyChecking yes' \
+            > ~/.ssh/config
+
+      # deployed-versions.sh carries on when an SSH call fails (it then just shows fewer rows),
+      # so the login is checked on its own first. A rejected key or a changed host key fails here.
+      - name: Check the login as deploy
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: ssh -o BatchMode=yes "deploy@$DEPLOY_HOST" true
+
+      - name: Show deployed versions
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+        run: |
+          ./scripts/deployed-versions.sh --ref origin/main > versions.txt
+          cat versions.txt
+          { echo '```'; cat versions.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
