@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=lib/deploy-outcome.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/deploy-outcome.sh"
+
 # Energetica — deploy the apex landing site (pure static, no service restart).
 #
 #   ./scripts/deploy-landing.sh --server <ssh-host> --domain <apex> [--yes] [--skip-build]
@@ -62,6 +65,10 @@ if [ "$AUTO_CONFIRM" = false ]; then
     read -r -p "Continue? (y/n) " -n 1 -r; echo
     [[ $REPLY =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
 fi
+
+# From here on the deploy writes to the server, so if it fails, CD restores the previous commit
+# (see scripts/lib/deploy-outcome.sh).
+mark_server_changing
 
 log_step "Syncing landing files..."
 # --delete prunes stale assets, but the excludes are honoured for deletion too, so the

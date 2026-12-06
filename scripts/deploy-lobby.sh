@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=lib/deploy-outcome.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/deploy-outcome.sh"
 # shellcheck source=lib/version-stamp.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/version-stamp.sh"
 # shellcheck source=lib/backend-wheel.sh
@@ -177,6 +179,10 @@ if [ "$AUTO_CONFIRM" = false ]; then
     read -r -p "Continue? (y/n) " -n 1 -r; echo
     [[ $REPLY =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
 fi
+
+# From here on the deploy writes to the server, so if it fails, CD restores the previous commit
+# (see scripts/lib/deploy-outcome.sh).
+mark_server_changing
 
 if [ "$SHIP_BACKEND" = true ]; then
     # --- 4. rsync backend code ----------------------------------------------------------
