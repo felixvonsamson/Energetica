@@ -105,30 +105,33 @@ fi
 # end of a deploy starts a stopped unit, so deploying to an ended run would bring it back online
 # until the reaper's next sweep stopped it again. There is no --force: the unit stays disabled, so
 # a forced deploy would be reaped again within minutes. Reopening a run is a deliberate act, and
-# both of its steps need root. This runs before anything is built or synced, so a refusal changes
-# nothing.
-RUN_STATE="$(run_state_on "$SSH" "$INSTANCE")"
-case "$RUN_STATE" in
-    live) ;;
-    ended)
-        log_error "$INSTANCE has ended: its unit is stopped and disabled, as the reaper leaves it. Not deploying."
-        echo "To reopen it on purpose, on $REMOTE_HOST as root:"
-        echo "  1. Move ended_at in /etc/energetica/$INSTANCE/instance.json into the future, or set it"
-        echo "     to null (write it as energetica, see docs/backend/deployment.md § Where an instance's"
-        echo "     configuration lives). Otherwise the next sweep reaps it again."
-        echo "  2. sudo systemctl enable energetica-$INSTANCE"
-        echo "Then deploy again: the deploy's restart starts it."
-        exit 1
-        ;;
-    missing)
-        log_error "$REMOTE_HOST has no energetica-$INSTANCE unit. Set the instance up first with scripts/infra/setup-instance.sh."
-        exit 1
-        ;;
-    *)
-        log_error "Could not read the state of energetica-$INSTANCE on $REMOTE_HOST."
-        exit 1
-        ;;
-esac
+# both of its steps need root. It runs here, before anything is built or synced, so a refusal
+# changes nothing, and again after the build and the confirmation prompt (see step 3).
+refuse_unless_live() {
+    RUN_STATE="$(run_state_on "$SSH" "$INSTANCE")"
+    case "$RUN_STATE" in
+        live) ;;
+        ended)
+            log_error "$INSTANCE has ended: its unit is stopped and disabled, as the reaper leaves it. Not deploying."
+            echo "To reopen it on purpose, on $REMOTE_HOST as root:"
+            echo "  1. Move ended_at in /etc/energetica/$INSTANCE/instance.json into the future, or set it"
+            echo "     to null (write it as energetica, see docs/backend/deployment.md § Where an instance's"
+            echo "     configuration lives). Otherwise the next sweep reaps it again."
+            echo "  2. sudo systemctl enable energetica-$INSTANCE"
+            echo "Then deploy again: the deploy's restart starts it."
+            exit 1
+            ;;
+        missing)
+            log_error "$REMOTE_HOST has no energetica-$INSTANCE unit. Set the instance up first with scripts/infra/setup-instance.sh."
+            exit 1
+            ;;
+        *)
+            log_error "Could not read the state of energetica-$INSTANCE on $REMOTE_HOST."
+            exit 1
+            ;;
+    esac
+}
+refuse_unless_live
 
 # The instance vhost must deny the game's data tables at the path this deploy ships them to,
 # before they land there. They include the daily quiz answers (#1070), and #1055 moved them from
@@ -318,6 +321,12 @@ if [ "$AUTO_CONFIRM" = false ]; then
     read -r -p "Continue? (y/n) " -n 1 -r; echo
     [[ $REPLY =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
 fi
+
+# Check again: the build and the prompt above can take minutes, and the reaper may have ended the run
+# since the first check. Nothing has been synced yet, so a refusal still changes nothing. If the
+# reaper ends the run in the minute between here and the restart, the restart leaves the unit
+# running but disabled, and the reaper's next sweep stops it again.
+refuse_unless_live
 
 # --- 3. rsync backend code ------------------------------------------------------
 # Ships backend/main.py to the top of the instance dir, where the unit runs it, and the wheel
