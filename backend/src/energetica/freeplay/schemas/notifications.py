@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Literal, Union
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Union
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -29,116 +29,163 @@ if TYPE_CHECKING:
 #  - The type string must match the corresponding entry in NotificationType
 #    (energetica/database/messages.py). Pydantic validates this at runtime;
 #    the type checker does not cross-check across the two files.
+#  - Every class declares `push_category` (see NotificationPayloadBase).
 # ---------------------------------------------------------------------------
 
+# Categories the in-game inbox filters by. Every persistable payload belongs to one.
+InboxCategory = Literal["projects", "market", "events", "achievements", "tutorials"]
 
-class ConstructionFinishedPayload(BaseModel):
+# Categories a player can turn push notifications on or off for: the inbox categories plus
+# push-only ones. Preferences are per player and applied on the server, before a push is sent.
+PushCategory = Literal[InboxCategory, "chat", "quiz"]
+
+
+class NotificationPayloadBase(BaseModel):
+    """
+    Base for every notification payload.
+
+    Each subclass must set `push_category`: the category whose preference decides whether the
+    payload is pushed. `None` marks a system push that is always delivered and that players cannot
+    turn off. Leaving it out raises at class definition, so a new payload cannot be added without
+    deciding its category.
+
+    Inbox payloads declare it as `ClassVar[InboxCategory]` and push-only ones as
+    `ClassVar[PushCategory | None]`. The base declares no type for it, because the type checker
+    treats class variables as invariant and would reject the narrower inbox type.
+    """
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        """Reject subclasses that do not declare a push category."""
+        super().__pydantic_init_subclass__(**kwargs)
+        if not hasattr(cls, "push_category"):
+            raise TypeError(f"{cls.__name__} must declare `push_category` (a PushCategory, or None)")
+
+
+class ConstructionFinishedPayload(NotificationPayloadBase):
     type: Literal["construction_finished"] = "construction_finished"
+    push_category: ClassVar[InboxCategory] = "projects"
     project_type: ProjectType
     level: int | None = None  # None for non-levelable facilities
 
 
-class TechnologyResearchedPayload(BaseModel):
+class TechnologyResearchedPayload(NotificationPayloadBase):
     type: Literal["technology_researched"] = "technology_researched"
+    push_category: ClassVar[InboxCategory] = "projects"
     technology_type: TechnologyType
     new_level: int
 
 
-class FacilityDecommissionedPayload(BaseModel):
+class FacilityDecommissionedPayload(NotificationPayloadBase):
     type: Literal["facility_decommissioned"] = "facility_decommissioned"
+    push_category: ClassVar[InboxCategory] = "projects"
     facility_type: FacilityType
     dismantle_cost: float
 
 
-class FacilityDestroyedPayload(BaseModel):
+class FacilityDestroyedPayload(NotificationPayloadBase):
     type: Literal["facility_destroyed"] = "facility_destroyed"
+    push_category: ClassVar[InboxCategory] = "events"
     facility_type: FacilityType
     event_key: ClimateEventType
     cleanup_cost: float
 
 
-class EmergencyFacilityCreatedPayload(BaseModel):
+class EmergencyFacilityCreatedPayload(NotificationPayloadBase):
     type: Literal["emergency_facility_created"] = "emergency_facility_created"
+    push_category: ClassVar[InboxCategory] = "projects"
     facility_type: FacilityType
 
 
-class ClimateEventPayload(BaseModel):
+class ClimateEventPayload(NotificationPayloadBase):
     type: Literal["climate_event"] = "climate_event"
+    push_category: ClassVar[InboxCategory] = "events"
     event_key: ClimateEventType
     duration_days: int
     cost_per_hour: float
 
 
-class ResourceSoldPayload(BaseModel):
+class ResourceSoldPayload(NotificationPayloadBase):
     type: Literal["resource_sold"] = "resource_sold"
+    push_category: ClassVar[InboxCategory] = "market"
     buyer_username: str
     resource: Fuel
     quantity_kg: float
     total_price: float
 
 
-class ShipmentArrivedPayload(BaseModel):
+class ShipmentArrivedPayload(NotificationPayloadBase):
     type: Literal["shipment_arrived"] = "shipment_arrived"
+    push_category: ClassVar[InboxCategory] = "market"
     resource: str
     quantity_kg: float
     stored_kg: float
     warehouse_full: bool
 
 
-class NetworkExpelledPayload(BaseModel):
+class NetworkExpelledPayload(NotificationPayloadBase):
     type: Literal["network_expelled"] = "network_expelled"
+    push_category: ClassVar[InboxCategory] = "market"
     network_name: str
 
 
-class NetworkOverdraftWarningPayload(BaseModel):
+class NetworkOverdraftWarningPayload(NotificationPayloadBase):
     type: Literal["network_overdraft_warning"] = "network_overdraft_warning"
+    push_category: ClassVar[InboxCategory] = "market"
     network_name: str
     overdraft_pct: float  # current money as a percentage of max overdraft (e.g. 0.6 = 60%)
 
 
-class AchievementUnlockPayload(BaseModel):
+class AchievementUnlockPayload(NotificationPayloadBase):
     """One-shot achievement unlocked by constructing a specific facility."""
 
     type: Literal["achievement_unlock"] = "achievement_unlock"
+    push_category: ClassVar[InboxCategory] = "achievements"
     achievement_key: Literal["laboratory", "warehouse", "storage_facilities"]
     xp: int
 
 
-class TutorialPushNotificationsPayload(BaseModel):
+class TutorialPushNotificationsPayload(NotificationPayloadBase):
     """Tutorial notification encouraging the player to enable browser push notifications."""
 
     type: Literal["tutorial_push_notifications"] = "tutorial_push_notifications"
+    push_category: ClassVar[InboxCategory] = "tutorials"
 
 
-class TutorialDailyQuizPayload(BaseModel):
+class TutorialDailyQuizPayload(NotificationPayloadBase):
     """Tutorial notification informing the player that a daily quiz exists."""
 
     type: Literal["tutorial_daily_quiz"] = "tutorial_daily_quiz"
+    push_category: ClassVar[InboxCategory] = "tutorials"
 
 
-class TutorialQuizPushNotificationsPayload(BaseModel):
+class TutorialQuizPushNotificationsPayload(NotificationPayloadBase):
     """Tutorial notification encouraging the player to enable push notifications for the quiz."""
 
     type: Literal["tutorial_quiz_push_notifications"] = "tutorial_quiz_push_notifications"
+    push_category: ClassVar[InboxCategory] = "tutorials"
 
 
-class ChatMessagePayload(BaseModel):
+class ChatMessagePayload(NotificationPayloadBase):
     type: Literal["chat_message"] = "chat_message"
+    push_category: ClassVar[PushCategory | None] = "chat"
     sender_username: str
     message: str
     chat_id: int
 
 
-class PushNotificationTestPayload(BaseModel):
+class PushNotificationTestPayload(NotificationPayloadBase):
     """Dummy notification used exclusively for end-to-end push notification testing."""
 
     type: Literal["push_notification_test"] = "push_notification_test"
+    push_category: ClassVar[PushCategory | None] = None
 
 
-class QuizReminderPayload(BaseModel):
+class QuizReminderPayload(NotificationPayloadBase):
     """Push-only reminder that a new daily quiz is available."""
 
     type: Literal["quiz_reminder"] = "quiz_reminder"
+    push_category: ClassVar[PushCategory | None] = "quiz"
 
 
 # ---------------------------------------------------------------------------
@@ -147,8 +194,9 @@ class QuizReminderPayload(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class AchievementMilestonePowerConsumptionPayload(BaseModel):
+class AchievementMilestonePowerConsumptionPayload(NotificationPayloadBase):
     type: Literal["achievement_milestone"] = "achievement_milestone"
+    push_category: ClassVar[InboxCategory] = "achievements"
     achievement_key: Literal["power_consumption"]
     comparison_key: Literal[
         "village-in-europe",
@@ -161,8 +209,9 @@ class AchievementMilestonePowerConsumptionPayload(BaseModel):
     xp: int
 
 
-class AchievementMilestoneEnergyStoragePayload(BaseModel):
+class AchievementMilestoneEnergyStoragePayload(NotificationPayloadBase):
     type: Literal["achievement_milestone"] = "achievement_milestone"
+    push_category: ClassVar[InboxCategory] = "achievements"
     achievement_key: Literal["energy_storage"]
     comparison_key: Literal[
         "zurich-for-a-day",
@@ -173,10 +222,11 @@ class AchievementMilestoneEnergyStoragePayload(BaseModel):
     xp: int
 
 
-class AchievementMilestoneBasePayload(BaseModel):
+class AchievementMilestoneBasePayload(NotificationPayloadBase):
     """Milestone achievement without a real-world comparison."""
 
     type: Literal["achievement_milestone"] = "achievement_milestone"
+    push_category: ClassVar[InboxCategory] = "achievements"
     achievement_key: Literal[
         "mineral_extraction",
         "network_import",
@@ -252,6 +302,7 @@ class NotificationOut(BaseModel):
     read: bool
     flagged: bool
     archived: bool
+    category: InboxCategory
     payload: PersistableNotificationPayload
 
     @classmethod
@@ -274,6 +325,7 @@ class NotificationOut(BaseModel):
             read=n.read,
             flagged=n.flagged,
             archived=n.archived,
+            category=payload.push_category,
             payload=payload,
         )
 

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 #
 #    1. Add the type string to NotificationType below.
 #    2. In energetica/freeplay/schemas/notifications.py:
-#       a. Add a *Payload class with `type: Literal["your_type"]`.
+#       a. Add a *Payload class with `type: Literal["your_type"]` and its `push_category`.
 #       b. Add it to PersistableNotificationPayload.
 #    3. Run `bun run generate-types`.
 #    4. In frontend/apps/freeplay/src/lib/notification-config.tsx:
@@ -32,14 +32,13 @@ if TYPE_CHECKING:
 #    Use player.push_only(YourPayload(...)).
 #
 #    1. In energetica/freeplay/schemas/notifications.py:
-#       a. Add a *Payload class with `type: Literal["your_type"]`.
+#       a. Add a *Payload class with `type: Literal["your_type"]` and its `push_category`.
+#          A new category goes in PushCategory there; the frontend then needs a label for it.
 #       b. Add it to PushOnlyPayload.
 #    2. Run `bun run generate-types`.
 #    3. In frontend/apps/freeplay/src/lib/notification-config.tsx:
 #       Add an entry to PUSH_ONLY_CONFIG (NOT INBOX_NOTIFICATION_CONFIG).
-#    4. In frontend/apps/freeplay/src/types/notifications.ts:
-#       If needed, add a new PushCategory for user opt-out.
-#    5. Call player.push_only(YourPayload(...)) at the relevant backend site.
+#    4. Call player.push_only(YourPayload(...)) at the relevant backend site.
 # ---------------------------------------------------------------------------
 
 NotificationType = Literal[

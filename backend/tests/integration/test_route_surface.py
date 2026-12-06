@@ -66,6 +66,8 @@ FREEPLAY_API_ROUTES = IDENTITY_ROUTES | {
     "GET /api/v1/achievements",
     "GET /api/v1/auth/me",
     "GET /api/v1/push-subscriptions/vapid-public-key",
+    "GET /api/v1/push-subscriptions/preferences",
+    "PATCH /api/v1/push-subscriptions/preferences",
     "POST /api/v1/push-subscriptions:subscribe",
     "POST /api/v1/push-subscriptions:unsubscribe",
     "POST /api/v1/push-subscriptions:test",
