@@ -21,9 +21,11 @@ import { Route as EnteredShellScoreboardRouteImport } from './routes/_entered/_s
 import { Route as EnteredShellIntroRouteImport } from './routes/_entered/_shell/intro'
 import { Route as EnteredShellFacilitiesRouteImport } from './routes/_entered/_shell/facilities'
 import { Route as EnteredShellConsoleRouteImport } from './routes/_entered/_shell/console'
+import { Route as EnteredShellNavPrototypeIndexRouteImport } from './routes/_entered/_shell/nav-prototype/index'
 import { Route as EnteredShellRecapRoundRouteImport } from './routes/_entered/_shell/recap/$round'
 import { Route as EnteredShellRoundRoundIndexRouteImport } from './routes/_entered/_shell/round/$round/index'
 import { Route as EnteredShellRoundRoundSeasonRouteImport } from './routes/_entered/_shell/round/$round/$season'
+import { Route as EnteredShellNavPrototypeRoundSeasonTabRouteImport } from './routes/_entered/_shell/nav-prototype/$round/$season/$tab'
 
 const EnteredRoute = EnteredRouteImport.update({
   id: '/_entered',
@@ -83,6 +85,12 @@ const EnteredShellConsoleRoute = EnteredShellConsoleRouteImport.update({
   path: '/console',
   getParentRoute: () => EnteredShellRoute,
 } as any)
+const EnteredShellNavPrototypeIndexRoute =
+  EnteredShellNavPrototypeIndexRouteImport.update({
+    id: '/nav-prototype/',
+    path: '/nav-prototype/',
+    getParentRoute: () => EnteredShellRoute,
+  } as any)
 const EnteredShellRecapRoundRoute = EnteredShellRecapRoundRouteImport.update({
   id: '/recap/$round',
   path: '/recap/$round',
@@ -100,6 +108,12 @@ const EnteredShellRoundRoundSeasonRoute =
     path: '/round/$round/$season',
     getParentRoute: () => EnteredShellRoute,
   } as any)
+const EnteredShellNavPrototypeRoundSeasonTabRoute =
+  EnteredShellNavPrototypeRoundSeasonTabRouteImport.update({
+    id: '/nav-prototype/$round/$season/$tab',
+    path: '/nav-prototype/$round/$season/$tab',
+    getParentRoute: () => EnteredShellRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/control-room': typeof EnteredControlRoomRoute
@@ -113,8 +127,10 @@ export interface FileRoutesByFullPath {
   '/scoreboard': typeof EnteredShellScoreboardRoute
   '/': typeof EnteredShellIndexRoute
   '/recap/$round': typeof EnteredShellRecapRoundRoute
+  '/nav-prototype': typeof EnteredShellNavPrototypeIndexRoute
   '/round/$round/$season': typeof EnteredShellRoundRoundSeasonRoute
   '/round/$round': typeof EnteredShellRoundRoundIndexRoute
+  '/nav-prototype/$round/$season/$tab': typeof EnteredShellNavPrototypeRoundSeasonTabRoute
 }
 export interface FileRoutesByTo {
   '/control-room': typeof EnteredControlRoomRoute
@@ -128,8 +144,10 @@ export interface FileRoutesByTo {
   '/scoreboard': typeof EnteredShellScoreboardRoute
   '/': typeof EnteredShellIndexRoute
   '/recap/$round': typeof EnteredShellRecapRoundRoute
+  '/nav-prototype': typeof EnteredShellNavPrototypeIndexRoute
   '/round/$round/$season': typeof EnteredShellRoundRoundSeasonRoute
   '/round/$round': typeof EnteredShellRoundRoundIndexRoute
+  '/nav-prototype/$round/$season/$tab': typeof EnteredShellNavPrototypeRoundSeasonTabRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -146,8 +164,10 @@ export interface FileRoutesById {
   '/_entered/_shell/scoreboard': typeof EnteredShellScoreboardRoute
   '/_entered/_shell/': typeof EnteredShellIndexRoute
   '/_entered/_shell/recap/$round': typeof EnteredShellRecapRoundRoute
+  '/_entered/_shell/nav-prototype/': typeof EnteredShellNavPrototypeIndexRoute
   '/_entered/_shell/round/$round/$season': typeof EnteredShellRoundRoundSeasonRoute
   '/_entered/_shell/round/$round/': typeof EnteredShellRoundRoundIndexRoute
+  '/_entered/_shell/nav-prototype/$round/$season/$tab': typeof EnteredShellNavPrototypeRoundSeasonTabRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -163,8 +183,10 @@ export interface FileRouteTypes {
     | '/scoreboard'
     | '/'
     | '/recap/$round'
+    | '/nav-prototype'
     | '/round/$round/$season'
     | '/round/$round'
+    | '/nav-prototype/$round/$season/$tab'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/control-room'
@@ -178,8 +200,10 @@ export interface FileRouteTypes {
     | '/scoreboard'
     | '/'
     | '/recap/$round'
+    | '/nav-prototype'
     | '/round/$round/$season'
     | '/round/$round'
+    | '/nav-prototype/$round/$season/$tab'
   id:
     | '__root__'
     | '/_entered'
@@ -195,8 +219,10 @@ export interface FileRouteTypes {
     | '/_entered/_shell/scoreboard'
     | '/_entered/_shell/'
     | '/_entered/_shell/recap/$round'
+    | '/_entered/_shell/nav-prototype/'
     | '/_entered/_shell/round/$round/$season'
     | '/_entered/_shell/round/$round/'
+    | '/_entered/_shell/nav-prototype/$round/$season/$tab'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -293,6 +319,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EnteredShellConsoleRouteImport
       parentRoute: typeof EnteredShellRoute
     }
+    '/_entered/_shell/nav-prototype/': {
+      id: '/_entered/_shell/nav-prototype/'
+      path: '/nav-prototype'
+      fullPath: '/nav-prototype'
+      preLoaderRoute: typeof EnteredShellNavPrototypeIndexRouteImport
+      parentRoute: typeof EnteredShellRoute
+    }
     '/_entered/_shell/recap/$round': {
       id: '/_entered/_shell/recap/$round'
       path: '/recap/$round'
@@ -314,6 +347,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EnteredShellRoundRoundSeasonRouteImport
       parentRoute: typeof EnteredShellRoute
     }
+    '/_entered/_shell/nav-prototype/$round/$season/$tab': {
+      id: '/_entered/_shell/nav-prototype/$round/$season/$tab'
+      path: '/nav-prototype/$round/$season/$tab'
+      fullPath: '/nav-prototype/$round/$season/$tab'
+      preLoaderRoute: typeof EnteredShellNavPrototypeRoundSeasonTabRouteImport
+      parentRoute: typeof EnteredShellRoute
+    }
   }
 }
 
@@ -324,8 +364,10 @@ interface EnteredShellRouteChildren {
   EnteredShellScoreboardRoute: typeof EnteredShellScoreboardRoute
   EnteredShellIndexRoute: typeof EnteredShellIndexRoute
   EnteredShellRecapRoundRoute: typeof EnteredShellRecapRoundRoute
+  EnteredShellNavPrototypeIndexRoute: typeof EnteredShellNavPrototypeIndexRoute
   EnteredShellRoundRoundSeasonRoute: typeof EnteredShellRoundRoundSeasonRoute
   EnteredShellRoundRoundIndexRoute: typeof EnteredShellRoundRoundIndexRoute
+  EnteredShellNavPrototypeRoundSeasonTabRoute: typeof EnteredShellNavPrototypeRoundSeasonTabRoute
 }
 
 const EnteredShellRouteChildren: EnteredShellRouteChildren = {
@@ -335,8 +377,11 @@ const EnteredShellRouteChildren: EnteredShellRouteChildren = {
   EnteredShellScoreboardRoute: EnteredShellScoreboardRoute,
   EnteredShellIndexRoute: EnteredShellIndexRoute,
   EnteredShellRecapRoundRoute: EnteredShellRecapRoundRoute,
+  EnteredShellNavPrototypeIndexRoute: EnteredShellNavPrototypeIndexRoute,
   EnteredShellRoundRoundSeasonRoute: EnteredShellRoundRoundSeasonRoute,
   EnteredShellRoundRoundIndexRoute: EnteredShellRoundRoundIndexRoute,
+  EnteredShellNavPrototypeRoundSeasonTabRoute:
+    EnteredShellNavPrototypeRoundSeasonTabRoute,
 }
 
 const EnteredShellRouteWithChildren = EnteredShellRoute._addFileChildren(

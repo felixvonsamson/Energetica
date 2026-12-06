@@ -50,6 +50,9 @@ function WorkshopLayout() {
     const { data: entry } = useWorkshopEntry();
     const matches = useMatches();
     const wide = matches[matches.length - 1]?.staticData.wide ?? false;
+    const onNavPrototype = matches.some((match) =>
+        match.routeId.includes("nav-prototype"),
+    );
     const [pricePanelOpen, setPricePanelOpen] = useLocalStorage(
         "workshop-price-panel-open",
         false,
@@ -69,7 +72,8 @@ function WorkshopLayout() {
                 pricePanelOpen={showPricePanel}
                 onTogglePricePanel={() => setPricePanelOpen(!pricePanelOpen)}
             />
-            {session && (
+            {/* PROTOTYPE (#1458): the navigation prototype draws its own. */}
+            {session && !onNavPrototype && (
                 <WorkshopTimeline
                     checkpoint={session.checkpoint}
                     roundCount={session.round_count}

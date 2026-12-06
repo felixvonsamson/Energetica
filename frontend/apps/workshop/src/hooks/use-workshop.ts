@@ -864,6 +864,9 @@ export function useWorkshopPeriod(round: number, season: Season) {
         queryKey: queryKeys.workshop.period(round, season),
         queryFn: () => workshopApi.getPeriod(round, season),
         retry: false,
+        // PROTOTYPE (#1458): keeps the last period on screen while the next
+        // loads, so the page does not collapse and lose its scroll.
+        placeholderData: keepPreviousData,
     });
 }
 

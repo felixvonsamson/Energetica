@@ -74,12 +74,15 @@ const FOCUS =
 export function BalanceSheetView({
     sheet,
     activeRound,
+    openOn,
 }: {
     sheet: BalanceSheet;
     activeRound: number | null;
+    /** PROTOTYPE (#1458): the period the sheet opens on, if not the default. */
+    openOn?: Period;
 }) {
-    const [period, setPeriod] = useState<Period>(() =>
-        initialPeriod(sheet, activeRound),
+    const [period, setPeriod] = useState<Period>(
+        () => openOn ?? initialPeriod(sheet, activeRound),
     );
     // Simple by default. The player's last choice is kept in this browser, so
     // it carries over from one Round's sheet to the next and across visits.

@@ -233,9 +233,12 @@ function useLabels(): Labels {
 export function PeriodReview({
     round,
     season,
+    only,
 }: {
     round: number;
     season: Season;
+    /** PROTOTYPE (#1458): show one tab alone, without the tab list. */
+    only?: "review" | "prices";
 }) {
     const period = useWorkshopPeriod(round, season);
     // Held here rather than in the review tab, which unmounts while the prices
@@ -254,21 +257,21 @@ export function PeriodReview({
     const [tab, setTab] = useState<"review" | "prices" | null>(null);
 
     // Until then, it is not known which tab to open.
-    if (period.isPending) return <Spinner />;
+    if (period.isPending && only !== "prices") return <Spinner />;
 
     return (
         <Tabs
-            value={tab ?? (period.isError ? "prices" : "review")}
+            value={only ?? tab ?? (period.isError ? "prices" : "review")}
             onValueChange={(value) => setTab(value as "review" | "prices")}
         >
-            <TabsList>
+            <TabsList className={only ? "hidden" : undefined}>
                 <TabsTrigger value="review" disabled={period.isError}>
                     Review
                 </TabsTrigger>
                 <TabsTrigger value="prices">Prices</TabsTrigger>
             </TabsList>
             <TabsContent value="review">
-                {period.isError ? (
+                {period.isError || !period.data ? (
                     <TypographyMuted>
                         {notSettled
                             ? "This Trading period has not been simulated yet."

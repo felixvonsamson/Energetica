@@ -139,7 +139,8 @@ function Loading() {
     );
 }
 
-function Catalog({
+// PROTOTYPE (#1458): exported for the navigation prototype.
+export function Catalog({
     facilities,
     fleet,
     selection,
@@ -262,7 +263,8 @@ function CatalogItem({
     );
 }
 
-function Fleet({
+// PROTOTYPE (#1458): exported for the navigation prototype.
+export function Fleet({
     facilities,
     fleet,
 }: {
