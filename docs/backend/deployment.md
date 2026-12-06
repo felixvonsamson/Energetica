@@ -640,4 +640,69 @@ routine).
 
 ## Rollback
 
-(Not yet implemented. Re-deploy a previous local checkout with `deploy-instance.sh`.)
+A rollback puts back the code from before a bad change. It never rewinds state: game time played
+under the bad code stays played, like any other game event, and nothing is snapshotted before a
+deploy. This is safe because a deploy that CD ships never changes saved data (see
+[Reverting a change to saved data](#reverting-a-change-to-saved-data)), so the old code reads the
+same data. If a run's state is really damaged, its save and its action log can rebuild it by
+replaying the log under the right code (see `docs/backend/incident-recovery.md`).
+
+### Rolling back a change
+
+Revert the change on `main` with `git revert`, and let CD deploy the revert like any other merge.
+The server keeps no old builds: the previous build is the code from before the bad commit, rebuilt
+from the lockfiles.
+
+Putting a component back on the old commit by hand does not last. CD deploys to a component only
+when the commit it runs is an ancestor of the new `main`. An old commit from `main` always is, so
+the next merge would deploy the bad code again. Only a revert on `main` stops that.
+
+In an emergency, use the same steps as for a change to saved data. Open the revert PR, deploy its
+branch by hand to the affected components right away, then merge. Until the revert reaches `main`,
+CD skips those components, because the branch commit is not an ancestor of `main`. After the merge,
+`main` matches what is running, so CD's deploy changes nothing.
+
+Until CD deploys on merge, deploy `main` by hand once the revert has merged.
+
+### Reverting a change to saved data
+
+A change that alters saved data (a `lobby.db` schema migration, or a change to what a run saves) is
+deployed by hand from its branch before it merges. Its revert alters saved data too, so it goes the
+same way, but the old code must not start on migrated data. Stop the component, undo the migration
+by hand, then deploy the revert branch by hand, which starts the component again. Check the result,
+then merge. Decide how to undo the migration at the time:
+
+- **Lobby:** write reverse SQL by hand, or restore `lobby.db.pre-migration` (see [Backup](#backup)).
+  If the old code starts before the migration is undone, the lobby service refuses to start with
+  `SchemaTooNewError`, because the schema is newer than the code knows. It writes nothing, so this
+  fails safe.
+- **Runs:** with the run stopped, write a reverse migration by hand, or restore the backup taken
+  before the migration. When the run starts on the old code, it replays its action log since that
+  save. [Dropping `Player.pwhash` from saved runs](#dropping-playerpwhash-from-saved-runs-1341) is an
+  example of the backup approach.
+
+**Nothing stops CD from putting old code on a migrated run.** A run's save records no version yet,
+so old code may load a migrated pickle and misread it without raising any error. Never merge the
+revert of a change to a run's saved data before deploying it and undoing the migration by hand.
+
+### When a deploy fails its health check
+
+Each deploy script checks the component's health after it ships. Today a failed check fails the
+script and leaves the component on the code that failed. Roll it back as described above.
+
+Once "Restore the previous commit when a CD deploy fails its health check"
+([#1544](https://github.com/felixvonsamson/Energetica/issues/1544)) ships, CD will do this itself.
+When a part does not come up, or a run's replay fails at boot, CD redeploys only that part at the
+commit it ran before, read from its version stamp. It then fails the job, which notifies whoever
+merged. A run whose replay fails at boot may already have saved some of the replayed ticks. CD only
+ships changes that keep the save format, so the previous code can load that save and replay the rest
+of the log. One case breaks this: every 216 ticks, a tick saves partway through, before it has done
+its work. If replay fails later in that same tick, the save records the tick as done, and the
+previous code skips the rest of it ([#1318](https://github.com/felixvonsamson/Energetica/issues/1318)).
+Then restore the last good checkpoint and replay the log, as described in
+`docs/backend/incident-recovery.md`.
+
+The automatic restore is a stopgap: the next merge deploys the bad code again, fails and restores
+again, until a revert or a fix lands on `main`.
+
+A change that boots but plays wrong passes the health check. Someone has to notice it and revert it.
