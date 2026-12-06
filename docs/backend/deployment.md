@@ -146,6 +146,7 @@ From your local machine:
   Downtime is ~10-30 seconds while the restart happens — Apache and every other instance keep
   serving throughout. Game state isn't touched: it lives in the instance's own `instance/`
   directory, which the rsync step leaves alone.
+  It refuses a run that has ended (see [Ended runs](#ended-runs)).
 - `deploy-landing.sh` builds the landing bundle (also baking `VITE_APEX_DOMAIN` so the
   "Play now" / "Log In" CTAs target `lobby.{apex}`) and rsyncs `frontend/apps/landing/dist/`. It preserves
   the instance-owned `instances.json` and `instances/` dir. No service restart — the landing
@@ -171,6 +172,34 @@ subfolder on the server: `deploy-instance.sh` ships `scripts/instance/` (current
 `grant-facilitator.py`, `run.py`, `setup-workshop-teams.py`, `whitelist-run.py` — all clients of the
 lobby service, so they live with the lobby, not with any single instance). `scripts/dev/`,
 `scripts/lib/`, and `scripts/*.ts` never touch the server.
+
+### Ended runs
+
+Once a run's `ended_at` has passed, the reaper stops its unit and disables it (see
+[Reap and teardown](../architecture/static-serving-and-deployment.md#reap-and-teardown)). The unit
+file, vhost, certificate and save stay on the server, so the run is still listed, but it is
+**ended**. A run is ended when its unit is inactive and not enabled, the same test the reaper uses.
+`scripts/lib/run-units.sh` holds that test, and every script below gets its answer from there:
+
+- `deploy-instance.sh` refuses an ended run before it builds or syncs anything. A deploy ends with
+  a restart, which would start the stopped unit and bring the run back online until the next sweep.
+  There is no `--force`, since the unit would still be disabled and would be reaped again within
+  minutes.
+- `deployed-versions.sh` shows an ended run as `ENDED` and does not probe it. `UNREACHABLE` means
+  a run that should be up is not.
+- `list-instances.sh` has a `STATUS` column: `up`, `ended`, or `DOWN` for a run that should be up
+  and is not. A unit that is stopped but still enabled is `DOWN`, not ended.
+
+A run stopped and disabled by hand, for example during a break, also reads as ended. To reopen a
+run on purpose, on the server as root:
+
+1. Move `ended_at` in `/etc/energetica/{slug}/instance.json` into the future, or set it to `null`.
+   Write it as `energetica` (see
+   [Where an instance's configuration lives](#where-an-instances-configuration-lives)). Otherwise
+   the next sweep stops it again.
+2. Run `sudo systemctl enable energetica-{slug}`.
+
+Then deploy as usual. The deploy's restart starts the run.
 
 ### Setting up a Workshop Run's teams
 
