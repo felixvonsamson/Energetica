@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=lib/deploy-outcome.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/deploy-outcome.sh"
 # shellcheck source=lib/version-stamp.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/version-stamp.sh"
 # shellcheck source=lib/backend-wheel.sh
@@ -327,6 +329,10 @@ fi
 # reaper ends the run in the minute between here and the restart, the restart leaves the unit
 # running but disabled, and the reaper's next sweep stops it again.
 refuse_unless_live
+
+# From here on the deploy writes to the server, so if it fails, CD restores the previous commit
+# (see scripts/lib/deploy-outcome.sh).
+mark_server_changing
 
 # --- 3. rsync backend code ------------------------------------------------------
 # Ships backend/main.py to the top of the instance dir, where the unit runs it, and the wheel

@@ -721,9 +721,11 @@ merged commit, then `scripts/run-deploys.sh`, which runs the planned deploys in 
 
 - If the lobby's deploy fails, nothing after it runs. The runs and the landing stay as they were.
 - If a run's deploy fails, the other runs and the landing still deploy.
+- If a deploy fails after it changed the server, the parts it shipped are put back on the commits
+  they ran before (see [When a deploy fails its health check](#when-a-deploy-fails-its-health-check)).
 - Any failure fails the job, so GitHub notifies whoever merged.
 
-The job summary shows the plan and the result of each deploy. Only one deploy runs at a time. A
+The job summary shows the plan, the result of each deploy and each restore. Only one deploy runs at a time. A
 merge during a deploy waits for it to finish instead of cancelling it. If several merges pile up,
 GitHub keeps only the newest, which contains the others.
 
@@ -786,14 +788,29 @@ revert of a change to a run's saved data before deploying it and undoing the mig
 
 ### When a deploy fails its health check
 
-Each deploy script checks the component's health after it ships. Today a failed check fails the
-script and leaves the component on the code that failed. Roll it back as described above.
+Each deploy script checks the component's health after it ships. A deploy run by hand that fails
+its check leaves the component on the code that failed. Roll it back as described above.
 
-Once "Restore the previous commit when a CD deploy fails its health check"
-([#1544](https://github.com/felixvonsamson/Energetica/issues/1544)) ships, CD will do this itself.
-When a part does not come up, or a run's replay fails at boot, CD redeploys only that part at the
-commit it ran before, read from its version stamp. It then fails the job, which notifies whoever
-merged. A run whose replay fails at boot may already have saved some of the replayed ticks. CD only
+CD restores the component itself. When a deploy fails after it started changing the server (a part
+does not come up, the app is not served, or a run's replay fails at boot), `run-deploys.sh` puts
+each part that deploy shipped back on the commit it ran before, which the planner read from the
+part's version stamp. It checks that commit out in a temporary worktree and runs that commit's own
+deploy script for that part, with `--backend-only` or `--frontend-only` when only one part goes
+back. Only the failed component is restored. The others keep the new code, except that a failed
+lobby still stops the runs after it. The job then fails, and its summary lists each restore and the
+commit it went back to. If a restore fails too, the summary says the component is down, and it needs
+fixing by hand.
+
+A deploy that fails before it changes the server (a build failure, a run the reaper has ended, or a
+vhost or unit that needs root) is not restored, since there is nothing to undo. Each deploy script
+calls `mark_server_changing` just before its first write to the server, and `run-deploys.sh` passes
+it a file to create there (see `scripts/lib/deploy-outcome.sh`).
+
+A restore of one part needs a deploy script with the part flags, which arrived in
+[#1546](https://github.com/felixvonsamson/Energetica/pull/1546). A part running an older commit
+cannot be restored on its own, and the summary says so.
+
+A run whose replay fails at boot may already have saved some of the replayed ticks. CD only
 ships changes that keep the save format, so the previous code can load that save and replay the rest
 of the log. One case breaks this: every 216 ticks, a tick saves partway through, before it has done
 its work. If replay fails later in that same tick, the save records the tick as done, and the
