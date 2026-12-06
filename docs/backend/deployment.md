@@ -796,7 +796,8 @@ does not come up, the app is not served, or a run's replay fails at boot), `run-
 each part that deploy shipped back on the commit it ran before, which the planner read from the
 part's version stamp. It checks that commit out in a temporary worktree and runs that commit's own
 deploy script for that part, with `--backend-only` or `--frontend-only` when only one part goes
-back. Only the failed component is restored. The others keep the new code, except that a failed
+back. When the two parts go back to different commits, the frontend goes first, because a backend
+deploy checks that the app loads. Only the failed component is restored. The others keep the new code, except that a failed
 lobby still stops the runs after it. The job then fails, and its summary lists each restore and the
 commit it went back to. If a restore fails too, the summary says the component is down, and it needs
 fixing by hand.

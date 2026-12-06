@@ -157,8 +157,9 @@ restore_checkout() {
 
 # The restores for <component>, one per line, tab-separated: part, commit, command (JSON). Each part
 # the deploy shipped goes back to the commit the plan read from its stamp. Both parts go back in one
-# command when they were on the same commit. Otherwise each gets its own command with its part flag.
-# The landing has one part and its script takes no part flag.
+# command when they were on the same commit. Otherwise each gets its own command with its part flag,
+# the frontend first: a backend deploy checks that the app loads, so it would fail on a bundle the
+# failed deploy left broken. The landing has one part and its script takes no part flag.
 restore_commands() {
     jq -r --arg component "$1" '
         [.parts[] | select(.component == $component and .action == "deploy")] as $parts
@@ -170,7 +171,8 @@ restore_commands() {
                 ($base + (if ($parts | length) == 1 and $parts[0].kind != "landing"
                           then ["--" + $parts[0].part + "-only"] else [] end) | @json) ]
           else
-              $parts[] | [.part, .running, ($base + ["--" + .part + "-only"] | @json)]
+              $parts | sort_by(.part != "frontend")[]
+              | [.part, .running, ($base + ["--" + .part + "-only"] | @json)]
           end
         | @tsv' <<< "$PLAN"
 }
@@ -199,6 +201,13 @@ restore_part() {
                 fi ;;
         esac
     done
+    # A deploy script builds the wheel and checks instance.json with the checkout's .venv, or else
+    # with python3 on PATH. A new worktree has no .venv, so lend it this checkout's, which the deploy
+    # that failed just used. The check puts the worktree's own backend/src first on PYTHONPATH, so
+    # it still tests the old code.
+    if [ -d .venv ] && [ ! -e "$worktree/.venv" ]; then
+        ln -s "$PWD/.venv" "$worktree/.venv"
+    fi
     # The bundle is built with the old commit's own dependencies. A new worktree has no
     # node_modules.
     if [[ " ${args[*]} " != *" --backend-only "* ]] && [ ! -d "$worktree/frontend/node_modules" ]; then
