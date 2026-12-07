@@ -24,9 +24,9 @@ import {
 import { useState } from "react";
 
 import megawattTimesExample from "@/assets/megawatt_times_example.webp";
-import roundLoop from "@/assets/workshop_round_loop.webp";
 import { FacilityCardShowcase } from "@/components/facility-card-showcase";
 import { HomeLayout } from "@/components/home-layout";
+import { RoundLoopDiagram } from "@/components/round-loop-diagram";
 import { workshopEnquiryHref } from "@/lib/contact";
 
 const facts = [
@@ -237,11 +237,7 @@ export function WorkshopPage() {
                         </TypographyH2>
                     </div>
                     <div className="grid gap-8 xl:grid-cols-2 items-center">
-                        <img
-                            src={roundLoop}
-                            alt="One Round is one year: an Investment phase, then price setting and a market simulation for spring, summer, autumn and winter, then a Round Recap"
-                            className="w-full rounded-4xl bg-card shadow-md"
-                        />
+                        <RoundLoopDiagram className="w-full rounded-4xl bg-card shadow-md p-2 sm:p-4" />
                         <ol className="flex flex-col gap-6">
                             {steps.map((step, index) => (
                                 <li key={step.title} className="flex gap-4">
