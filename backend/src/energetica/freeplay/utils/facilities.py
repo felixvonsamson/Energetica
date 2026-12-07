@@ -84,11 +84,11 @@ def remove_facility(facility: ActiveFacility) -> None:
 
     This function is called either when a facility is dismantled or destroyed by a natural disasters.
     """
-    _delete_facility(facility)
+    _apply_removal(facility)
     invalidate_data_on_project_update(facility.player, facility.facility_type)
 
 
-def _delete_facility(facility: ActiveFacility) -> None:
+def _apply_removal(facility: ActiveFacility) -> None:
     """Remove a facility without notifying the player's clients."""
     player = facility.player
     facility.delete()
@@ -141,7 +141,7 @@ def _apply_dismantle(facility: ActiveFacility) -> bool:
         player.capacities.update(player, facility.facility_type)
         engine.log(f"{player.username} marked the storage facility {facility.facility_type} for dismantlement.")
         return False
-    _delete_facility(facility)
+    _apply_removal(facility)
     engine.log(f"{player.username} dismantled the facility {facility.facility_type}.")
     return True
 

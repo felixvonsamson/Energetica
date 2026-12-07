@@ -24,7 +24,7 @@ from energetica.freeplay.utils.map_helpers import confirm_location
 from energetica.freeplay.utils.tick_execution import tick
 from energetica.identity.account import Account
 
-WIND = WindFacilityType.ONSHORE_WIND_TURBINE
+ONSHORE_WIND = WindFacilityType.ONSHORE_WIND_TURBINE
 
 
 class Recorder:
@@ -49,7 +49,7 @@ def player() -> Player:
     add_asset(player, TechnologyType.THERMODYNAMICS, 5)
     add_asset(player, TechnologyType.CHEMISTRY, 3)
     add_asset(player, TechnologyType.CIVIL_ENGINEERING, 1)
-    add_asset(player, WIND, 3)
+    add_asset(player, ONSHORE_WIND, 3)
     # A newer aerodynamics level makes the existing turbines upgradable.
     add_asset(player, TechnologyType.AERODYNAMICS, 1)
     player.money = 1_000_000_000
@@ -70,7 +70,7 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
 
 
 def _wind_turbines(player: Player) -> list[ActiveFacility]:
-    return list(ActiveFacility.filter_by(player=player, facility_type=WIND))
+    return list(ActiveFacility.filter_by(player=player, facility_type=ONSHORE_WIND))
 
 
 def test_upgrade_all_invalidates_once(player: Player, recorder: Recorder) -> None:
@@ -78,7 +78,7 @@ def test_upgrade_all_invalidates_once(player: Player, recorder: Recorder) -> Non
     assert len(turbines) == 3
     assert all(turbine.is_upgradable for turbine in turbines)
 
-    upgrade_all_facilities(player, WIND)
+    upgrade_all_facilities(player, ONSHORE_WIND)
 
     assert not any(turbine.is_upgradable for turbine in turbines)
     assert recorder.count(["facilities"]) == 1
@@ -93,7 +93,7 @@ def test_upgrading_one_facility_still_invalidates(player: Player, recorder: Reco
 
 
 def test_dismantle_all_dispatches_page_data_once(player: Player, recorder: Recorder) -> None:
-    dismantle_all_facilities(player, WIND)
+    dismantle_all_facilities(player, ONSHORE_WIND)
 
     assert _wind_turbines(player) == []
     assert recorder.page_data == [{"power_facilities": True}]
