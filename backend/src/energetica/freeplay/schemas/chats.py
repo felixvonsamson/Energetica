@@ -16,7 +16,8 @@ class ChatListOut(BaseModel):
     chats: list[ChatOut]
     last_opened_chat_id: int
     unread_chat_count: int
-    has_push_subscription: bool
+    # Whether chat pushes reach the player at all; the mute controls are pointless otherwise.
+    receives_chat_push_notifications: bool
 
 
 class ChatOut(BaseModel):

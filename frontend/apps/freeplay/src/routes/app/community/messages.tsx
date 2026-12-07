@@ -106,7 +106,8 @@ function MessagesContent() {
         openChat,
     } = useMessagesPage();
 
-    const isPushEnabled = chatListData?.has_push_subscription ?? false;
+    const isPushEnabled =
+        chatListData?.receives_chat_push_notifications ?? false;
 
     const handleChatSelect = (chatId: number) => {
         setSelectedChatId(chatId);

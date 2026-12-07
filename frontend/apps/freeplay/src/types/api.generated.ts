@@ -124,6 +124,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/push-subscriptions/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Push Preferences
+         * @description Return which push categories are enabled for the current player, on all their devices.
+         */
+        get: operations["get_push_preferences_api_v1_push_subscriptions_preferences_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Push Preferences
+         * @description Turn push categories on or off. Categories left out are unchanged. Returns the full preferences.
+         */
+        patch: operations["patch_push_preferences_api_v1_push_subscriptions_preferences_patch"];
+        trace?: never;
+    };
     "/api/v1/charts/power-sources/{resolution}": {
         parameters: {
             query?: never;
@@ -2132,8 +2156,8 @@ export interface components {
             last_opened_chat_id: number;
             /** Unread Chat Count */
             unread_chat_count: number;
-            /** Has Push Subscription */
-            has_push_subscription: boolean;
+            /** Receives Chat Push Notifications */
+            receives_chat_push_notifications: boolean;
         };
         /**
          * ChatOut
@@ -3210,6 +3234,11 @@ export interface components {
             flagged: boolean;
             /** Archived */
             archived: boolean;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "projects" | "market" | "events" | "achievements" | "tutorials";
             /** Payload */
             payload: components["schemas"]["ConstructionFinishedPayload"] | components["schemas"]["TechnologyResearchedPayload"] | components["schemas"]["FacilityDecommissionedPayload"] | components["schemas"]["FacilityDestroyedPayload"] | components["schemas"]["EmergencyFacilityCreatedPayload"] | components["schemas"]["ClimateEventPayload"] | components["schemas"]["ResourceSoldPayload"] | components["schemas"]["ShipmentArrivedPayload"] | components["schemas"]["NetworkExpelledPayload"] | components["schemas"]["NetworkOverdraftWarningPayload"] | components["schemas"]["AchievementMilestonePowerConsumptionPayload"] | components["schemas"]["AchievementMilestoneEnergyStoragePayload"] | components["schemas"]["AchievementMilestoneBasePayload"] | components["schemas"]["AchievementUnlockPayload"] | components["schemas"]["TutorialPushNotificationsPayload"] | components["schemas"]["TutorialDailyQuizPayload"] | components["schemas"]["TutorialQuizPushNotificationsPayload"];
         };
@@ -3630,6 +3659,46 @@ export interface components {
              * @description Quantity of the resource in kg. If not provided, purchases all available quantity.
              */
             quantity?: number | null;
+        };
+        /**
+         * PushPreferencesIn
+         * @description Push categories to turn on or off. Categories left out (or null) are unchanged.
+         */
+        PushPreferencesIn: {
+            /** Projects */
+            projects?: boolean | null;
+            /** Market */
+            market?: boolean | null;
+            /** Events */
+            events?: boolean | null;
+            /** Achievements */
+            achievements?: boolean | null;
+            /** Tutorials */
+            tutorials?: boolean | null;
+            /** Chat */
+            chat?: boolean | null;
+            /** Quiz */
+            quiz?: boolean | null;
+        };
+        /**
+         * PushPreferencesOut
+         * @description Whether push notifications are enabled, per category. Applies to all the player's devices.
+         */
+        PushPreferencesOut: {
+            /** Projects */
+            projects: boolean;
+            /** Market */
+            market: boolean;
+            /** Events */
+            events: boolean;
+            /** Achievements */
+            achievements: boolean;
+            /** Tutorials */
+            tutorials: boolean;
+            /** Chat */
+            chat: boolean;
+            /** Quiz */
+            quiz: boolean;
         };
         /**
          * RequirementOut
@@ -4612,6 +4681,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_push_preferences_api_v1_push_subscriptions_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPreferencesOut"];
+                };
+            };
+        };
+    };
+    patch_push_preferences_api_v1_push_subscriptions_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushPreferencesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPreferencesOut"];
+                };
             };
             /** @description Validation Error */
             422: {

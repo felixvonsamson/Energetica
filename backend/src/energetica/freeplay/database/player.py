@@ -49,6 +49,7 @@ from energetica.freeplay.schemas.notifications import (
     AchievementUnlockPayload,
     NotificationPayload,
     PersistableNotificationPayload,
+    PushCategory,
     PushOnlyPayload,
 )
 from energetica.freeplay.technology_effects import (
@@ -173,6 +174,9 @@ class Player(DBModel):
 
     # Browser push notification subscriptions (push subscription objects)
     push_subscriptions: list[Subscription] = field(default_factory=list)
+    # Push categories the player turned off. Applies to all their devices. Stored as the disabled
+    # set so a newly added category starts enabled with no migration.
+    disabled_push_categories: set[PushCategory] = field(default_factory=set)
     # Server-side feed subscriptions: opt-in to specific notification streams.
     # Controls whether the backend generates notifications for these events.
     notification_feed_subscriptions: dict = field(
@@ -210,6 +214,8 @@ class Player(DBModel):
             }
         if not hasattr(self, "push_subscriptions"):
             self.push_subscriptions = []
+        if not hasattr(self, "disabled_push_categories"):
+            self.disabled_push_categories = set()
         if not hasattr(self, "overdraft_warning_sent"):
             self.overdraft_warning_sent = False
         if not hasattr(self, "created_at"):
@@ -524,12 +530,27 @@ class Player(DBModel):
             asyncio.run_coroutine_threadsafe(
                 engine.socketio.emit("invalidate", {"queries": [["notifications"]]}, to=sid), MAIN_EVENT_LOOP
             )
-        # Web push
-        for subscription in list(self.push_subscriptions):
-            self.notify_subscription(subscription, payload)
+        self._push(payload)
 
     def push_only(self, payload: PushOnlyPayload) -> None:
         """Send a browser push notification without creating an inbox entry."""
+        self._push(payload)
+
+    def receives_push(self, category: PushCategory | None) -> bool:
+        """Whether a push of this category reaches the player: they have a subscription and have not turned it off."""
+        return bool(self.push_subscriptions) and category not in self.disabled_push_categories
+
+    def set_push_category_enabled(self, category: PushCategory, enabled: bool) -> None:
+        """Turn pushes of one category on or off, on all the player's devices."""
+        if enabled:
+            self.disabled_push_categories.discard(category)
+        else:
+            self.disabled_push_categories.add(category)
+
+    def _push(self, payload: NotificationPayload) -> None:
+        """Send `payload` to all the player's subscriptions, unless they turned off its category."""
+        if not self.receives_push(payload.push_category):
+            return
         for subscription in list(self.push_subscriptions):
             self.notify_subscription(subscription, payload)
 

@@ -7,7 +7,14 @@ from pydantic import BaseModel
 
 from energetica.freeplay.database.player import Player
 from energetica.freeplay.globals import engine
-from energetica.freeplay.schemas.browser_notifications import Subscription, VapidPublicKey
+from energetica.freeplay.schemas.browser_notifications import (
+    PUSH_CATEGORIES,
+    PushPreferencesIn,
+    PushPreferencesOut,
+    Subscription,
+    VapidPublicKey,
+    push_preferences_out,
+)
 from energetica.freeplay.schemas.notifications import PushNotificationTestPayload
 from energetica.freeplay.utils.auth import get_settled_player
 
@@ -17,6 +24,11 @@ class TestPushBody(BaseModel):
 
 
 router = APIRouter(prefix="/push-subscriptions", tags=["Browser Notifications"])
+
+
+def _invalidate_push_state(player: Player) -> None:
+    """Refresh what depends on whether the player receives pushes, on all their connected clients."""
+    player.invalidate_queries(["push-subscriptions", "preferences"], ["chats"])
 
 
 @router.get("/vapid-public-key")
@@ -32,6 +44,7 @@ def subscribe(
 ) -> None:
     """Create a new subscription."""
     current_user.push_subscriptions.append(subscription)
+    _invalidate_push_state(current_user)
 
 
 @router.post(":unsubscribe", status_code=status.HTTP_204_NO_CONTENT)
@@ -44,6 +57,7 @@ def unsubscribe(
         current_user.push_subscriptions.remove(subscription)
     except ValueError:
         pass
+    _invalidate_push_state(current_user)
 
 
 @router.post(":test", status_code=status.HTTP_204_NO_CONTENT)
@@ -59,3 +73,23 @@ def test_push_notification(
             player.notify_subscription(subscription, payload)
     else:
         player.push_only(payload)
+
+
+@router.get("/preferences")
+def get_push_preferences(player: Annotated[Player, Depends(get_settled_player)]) -> PushPreferencesOut:
+    """Return which push categories are enabled for the current player, on all their devices."""
+    return push_preferences_out(player.disabled_push_categories)
+
+
+@router.patch("/preferences")
+def patch_push_preferences(
+    player: Annotated[Player, Depends(get_settled_player)],
+    body: PushPreferencesIn,
+) -> PushPreferencesOut:
+    """Turn push categories on or off. Categories left out are unchanged. Returns the full preferences."""
+    for category in PUSH_CATEGORIES:
+        enabled: bool | None = getattr(body, category)
+        if enabled is not None:
+            player.set_push_category_enabled(category, enabled)
+    _invalidate_push_state(player)
+    return push_preferences_out(player.disabled_push_categories)
