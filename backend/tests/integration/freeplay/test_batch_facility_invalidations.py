@@ -12,7 +12,7 @@ from energetica.freeplay.app import create_app
 from energetica.freeplay.database.active_facility import ActiveFacility
 from energetica.freeplay.database.map.hex_tile import HexTile
 from energetica.freeplay.database.player import Player
-from energetica.freeplay.enums import TechnologyType, WindFacilityType
+from energetica.freeplay.enums import StorageFacilityType, TechnologyType, WindFacilityType
 from energetica.freeplay.init_test_players import add_asset
 from energetica.freeplay.utils.facilities import (
     dismantle_all_facilities,
@@ -25,6 +25,7 @@ from energetica.freeplay.utils.tick_execution import tick
 from energetica.identity.account import Account
 
 ONSHORE_WIND = WindFacilityType.ONSHORE_WIND_TURBINE
+STORAGE = StorageFacilityType.LITHIUM_ION_BATTERIES
 
 
 class Recorder:
@@ -92,15 +93,48 @@ def test_upgrading_one_facility_still_invalidates(player: Player, recorder: Reco
     assert recorder.count(["players", "me", "money"]) == 1
 
 
-def test_dismantle_all_dispatches_page_data_once(player: Player, recorder: Recorder) -> None:
+def test_dismantle_all_invalidates_once(player: Player, recorder: Recorder) -> None:
     dismantle_all_facilities(player, ONSHORE_WIND)
 
     assert _wind_turbines(player) == []
+    assert recorder.count(["facilities"]) == 1
+    assert recorder.count(["players", "me", "money"]) == 1
     assert recorder.page_data == [{"power_facilities": True}]
 
 
-def test_dismantling_one_facility_still_dispatches_page_data(player: Player, recorder: Recorder) -> None:
+def test_dismantling_one_facility_invalidates(player: Player, recorder: Recorder) -> None:
     dismantle_facility(_wind_turbines(player)[0])
 
     assert len(_wind_turbines(player)) == 2
+    assert recorder.count(["facilities"]) == 1
+    assert recorder.count(["players", "me", "money"]) == 1
     assert recorder.page_data == [{"power_facilities": True}]
+
+
+def test_dismantle_all_storage_invalidates_once(player: Player, recorder: Recorder) -> None:
+    """Storage facilities are only marked for dismantling, but the facility list and money still change."""
+    add_asset(player, STORAGE, 3)
+    recorder.queries.clear()
+
+    dismantle_all_facilities(player, STORAGE)
+
+    storage = list(ActiveFacility.filter_by(player=player, facility_type=STORAGE))
+    assert [facility.decommissioning for facility in storage] == [True, True, True]
+    assert recorder.count(["facilities"]) == 1
+    assert recorder.count(["players", "me", "money"]) == 1
+
+
+def test_end_of_life_does_not_invalidate_facilities_or_money(player: Player, recorder: Recorder) -> None:
+    """
+    The client already refetches facilities and money on every tick.
+
+    Invalidating them per facility at end of life would cause the request burst this module guards against.
+    """
+    for turbine in _wind_turbines(player):
+        turbine.end_of_life = -1  # already past, whatever the current tick
+
+    tick()
+
+    assert _wind_turbines(player) == []
+    assert recorder.count(["facilities"]) == 0
+    assert recorder.count(["players", "me", "money"]) == 0

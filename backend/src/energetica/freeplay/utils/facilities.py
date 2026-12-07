@@ -24,7 +24,7 @@ from energetica.kernel.game_error import GameError
 def upgrade_facility(facility: ActiveFacility) -> None:
     """Upgrade a facility and tell the player's clients to refetch."""
     _apply_upgrade(facility)
-    _invalidate_after_upgrade(facility.player)
+    _invalidate_facilities_and_money(facility.player)
 
 
 def _apply_upgrade(facility: ActiveFacility) -> None:
@@ -46,8 +46,8 @@ def _apply_upgrade(facility: ActiveFacility) -> None:
     engine.log(f"{facility.player.username} upgraded the facility {facility.facility_type}.")
 
 
-def _invalidate_after_upgrade(player: Player) -> None:
-    """Tell the player's clients to refetch the data an upgrade changes."""
+def _invalidate_facilities_and_money(player: Player) -> None:
+    """Tell the player's clients to refetch the data that upgrading or dismantling changes."""
     player.invalidate_queries(
         ["facilities"],
         ["players", "me", "money"],
@@ -75,7 +75,7 @@ def upgrade_all_facilities(
         _apply_upgrade(facility)
     engine.log(f"All facilities of type {facility_type} upgraded for {player.username}.")
     # Invalidate once for the whole batch. Invalidating per facility makes the client refetch once per facility.
-    _invalidate_after_upgrade(player)
+    _invalidate_facilities_and_money(player)
 
 
 def remove_facility(facility: ActiveFacility) -> None:
@@ -121,7 +121,18 @@ def destroy_facility(player: Player, facility: ActiveFacility, event_key: str) -
 
 
 def dismantle_facility(facility: ActiveFacility) -> None:
-    """Dismantle a facility, even if it puts the player in debt, so that a player can never get stuck."""
+    """Dismantle a facility at the player's request, even if it puts them in debt, so that they can never get stuck."""
+    decommission_facility(facility)
+    _invalidate_facilities_and_money(facility.player)
+
+
+def decommission_facility(facility: ActiveFacility) -> None:
+    """
+    Dismantle a facility at the end of its lifespan.
+
+    Unlike `dismantle_facility`, this does not tell the clients to refetch the facilities and money. They already
+    refetch them on every tick, and many facilities can reach their end of life in the same tick.
+    """
     if _apply_dismantle(facility):
         invalidate_data_on_project_update(facility.player, facility.facility_type)
 
@@ -164,6 +175,7 @@ def dismantle_all_facilities(
     # Invalidate once for the whole batch. Invalidating per facility makes the client refetch once per facility.
     if removed_any:
         invalidate_data_on_project_update(player, facility_type)
+    _invalidate_facilities_and_money(player)
 
 
 def save_powerless_player(player: Player) -> None:
