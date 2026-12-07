@@ -17,7 +17,7 @@ from energetica.freeplay.schemas.notifications import FacilityDecommissionedPayl
 from energetica.freeplay.schemas.simulate import TickAction
 from energetica.freeplay.utils import projects, recap
 from energetica.freeplay.utils.climate_helpers import check_climate_events
-from energetica.freeplay.utils.facilities import dismantle_facility, remove_facility
+from energetica.freeplay.utils.facilities import decommission_facility, remove_facility
 from energetica.freeplay.utils.misc import save_past_data
 from energetica.freeplay.utils.resource_market import store_import
 from energetica.identity import instance_config
@@ -143,7 +143,7 @@ def check_events_completion() -> None:
     new_eolt_facilities = list(ActiveFacility.filter_by(remaining_lifespan=None, decommissioning=False))
     for facility in new_eolt_facilities:
         player = facility.player
-        dismantle_facility(facility)
+        decommission_facility(facility)
         player.notify(
             FacilityDecommissionedPayload(
                 facility_type=facility.facility_type,
