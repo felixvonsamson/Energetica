@@ -118,7 +118,7 @@ const seasons: {
         icon: Snowflake,
         text: "fill-blue-700 dark:fill-blue-400",
         iconColor: "text-blue-700 dark:text-blue-400",
-        stroke: "stroke-blue-700 dark:stroke-blue-400",
+        stroke: "stroke-slate-600 dark:stroke-slate-400",
         tint: "stroke-sky-500/25 dark:stroke-blue-400/15",
         tintFill: "fill-sky-500/25 dark:fill-blue-400/15",
     },
