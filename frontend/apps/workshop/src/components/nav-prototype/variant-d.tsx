@@ -7,7 +7,10 @@
  *   green, other reached stops are an outline in the lighter green, and stops
  *   not reached yet are drawn in the subtle border colour.
  * - The selected stop gets a soft disc behind it, like the highlight behind
- *   selected text. No extra ring.
+ *   selected text. No extra ring. Stops have a transparent fill, so the disc
+ *   shows through. The selected Round gets the same highlight behind its label
+ *   only, not across its whole column, so highlights never stack.
+ * - The selection is green by default; `?selection=blue` tries it in blue.
  * - B's previous and next season buttons, either side of the track.
  * - During an Investment phase, "now" is a small Investment marker in the gap
  *   before the Round's spring, and the cursor stays on the last settled
@@ -51,6 +54,14 @@ export function VariantD({ nav }: { nav: Nav }) {
             </div>
         </div>
     );
+}
+
+/** The selection's highlight colour, switchable via `?selection=blue`. */
+function selectionClass() {
+    return new URLSearchParams(window.location.search).get("selection") ===
+        "blue"
+        ? "bg-hyperlink/30"
+        : "bg-brand/30";
 }
 
 const RAIL = "h-0.5 flex-1";
@@ -144,8 +155,7 @@ function SliderRow({ nav }: { nav: Nav }) {
                             )}
                             <div
                                 className={cn(
-                                    "flex min-w-0 flex-1 flex-col rounded-md px-2",
-                                    selected && "bg-brand/[0.07]",
+                                    "flex min-w-0 flex-1 flex-col px-2",
                                 )}
                             >
                                 <div className="flex h-5 items-end justify-center">
@@ -157,11 +167,12 @@ function SliderRow({ nav }: { nav: Nav }) {
                                             nav.clickRound(round.round)
                                         }
                                         className={cn(
-                                            "rounded px-1.5 text-[11px] leading-none font-semibold tracking-wide uppercase",
+                                            "rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide uppercase",
                                             anyLandable
                                                 ? "text-muted-foreground hover:underline"
                                                 : "text-fg-subtle",
                                             current && "text-fg-base",
+                                            selected && selectionClass(),
                                         )}
                                     >
                                         Round {round.round}
@@ -227,7 +238,12 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
         >
             {/* The selection: a soft disc behind the stop. */}
             {isCursor && (
-                <span className="absolute inset-0 rounded-full bg-brand/20" />
+                <span
+                    className={cn(
+                        "absolute inset-0 rounded-full",
+                        selectionClass(),
+                    )}
+                />
             )}
             <div
                 className={cn(
@@ -235,8 +251,8 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
                     stop.now
                         ? "size-7 border-brand bg-brand text-brand-fg"
                         : stop.reached
-                          ? "size-6 border-muted-foreground bg-surface-card text-muted-foreground"
-                          : "size-6 border-border-subtle bg-surface-card text-border-subtle",
+                          ? "size-6 border-muted-foreground text-muted-foreground"
+                          : "size-6 border-border-subtle text-border-subtle",
                     stop.blackout &&
                         (stop.now
                             ? "border-destructive bg-destructive"
@@ -254,7 +270,7 @@ function UnreadDot({ className }: { className?: string }) {
     return (
         <span
             className={cn(
-                "absolute size-2 rounded-full bg-hyperlink ring-2 ring-surface-card",
+                "absolute size-2 rounded-full bg-destructive ring-2 ring-surface-card",
                 className,
             )}
         />
