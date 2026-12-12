@@ -56,12 +56,17 @@ export function VariantD({ nav }: { nav: Nav }) {
     );
 }
 
-/** The selection's highlight colour, switchable via `?selection=blue`. */
+/**
+ * The selection's highlight, switchable via `?selection=blue`. Solid light
+ * tints rather than a translucent brand colour, which looked grey over the sand
+ * card. Green is the active tab's green, so the selected tab, Round and season
+ * all share one colour.
+ */
 function selectionClass() {
     return new URLSearchParams(window.location.search).get("selection") ===
         "blue"
-        ? "bg-hyperlink/30"
-        : "bg-brand/30";
+        ? "bg-blue-200 dark:bg-blue-900"
+        : "bg-pine-200 dark:bg-pine-800";
 }
 
 const RAIL = "h-0.5 flex-1";
@@ -251,7 +256,10 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
                     stop.now
                         ? "size-7 border-brand bg-brand text-brand-fg"
                         : stop.reached
-                          ? "size-6 border-muted-foreground text-muted-foreground"
+                          ? isCursor
+                              ? // Darker on the selection disc, for contrast.
+                                "size-6 border-brand text-brand"
+                              : "size-6 border-muted-foreground text-muted-foreground"
                           : "size-6 border-border-subtle text-border-subtle",
                     stop.blackout &&
                         (stop.now
@@ -270,7 +278,7 @@ function UnreadDot({ className }: { className?: string }) {
     return (
         <span
             className={cn(
-                "absolute size-2 rounded-full bg-destructive ring-2 ring-surface-card",
+                "absolute size-2 rounded-full bg-destructive",
                 className,
             )}
         />
@@ -300,9 +308,11 @@ function TabRow({ nav }: { nav: Nav }) {
                             type="button"
                             onClick={() => nav.go({ tab: tab.id })}
                             className={cn(
-                                "relative -mb-px rounded-t-lg border border-b-0 px-3.5 py-1.5 text-sm font-medium",
+                                "relative rounded-t-lg border border-b-0 px-3.5 py-1.5 text-sm font-medium",
+                                // Only the active tab covers the bar's bottom
+                                // line; a hovered tab stops above it.
                                 active
-                                    ? "border-border-brand bg-background text-foreground"
+                                    ? "-mb-px border-border-brand bg-background text-foreground"
                                     : "border-transparent hover:bg-muted/60",
                                 !active &&
                                     (enabled
