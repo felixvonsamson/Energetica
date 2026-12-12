@@ -116,11 +116,14 @@ const seasons: {
         name: "Winter",
         angle: 150,
         icon: Snowflake,
-        text: "fill-blue-700 dark:fill-blue-400",
-        iconColor: "text-blue-700 dark:text-blue-400",
-        stroke: "stroke-blue-700 dark:stroke-blue-400",
-        tint: "stroke-sky-500/25 dark:stroke-blue-400/15",
-        tintFill: "fill-sky-500/25 dark:fill-blue-400/15",
+        // A cold, part-desaturated blue: Tailwind's blue reads as too vivid
+        // for winter, and slate reads as grey.
+        text: "fill-[oklch(46%_0.1_252)] dark:fill-[oklch(74%_0.09_248)]",
+        iconColor: "text-[oklch(46%_0.1_252)] dark:text-[oklch(74%_0.09_248)]",
+        stroke: "stroke-[oklch(46%_0.1_252)] dark:stroke-[oklch(74%_0.09_248)]",
+        tint: "stroke-[oklch(62%_0.08_245)]/25 dark:stroke-[oklch(74%_0.09_248)]/15",
+        tintFill:
+            "fill-[oklch(62%_0.08_245)]/25 dark:fill-[oklch(74%_0.09_248)]/15",
     },
 ];
 
