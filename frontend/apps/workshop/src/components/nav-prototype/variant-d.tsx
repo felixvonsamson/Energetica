@@ -43,12 +43,7 @@ import { TabContent } from "@/components/nav-prototype/tab-content";
 import { stopKey, useTrackDrag } from "@/components/nav-prototype/track-drag";
 import { NAV_BAR_SLOT, type Nav } from "@/components/nav-prototype/use-nav";
 import { SEASON_ICONS } from "@/components/season-icons";
-import { useWorkshopSession } from "@/hooks/use-workshop";
-import {
-    formatCountdown,
-    isFinalMinute,
-    phaseDeadline,
-} from "@/lib/workshop-countdown";
+import { formatCountdown, isFinalMinute } from "@/lib/workshop-countdown";
 import { SEASON_LABELS } from "@/lib/workshop-timeline";
 
 export const name = "Iteration 3";
@@ -107,6 +102,11 @@ function selectionClass() {
 
 /** The same hover on every clickable stop: Intro, Scores and seasons. */
 const HOVER = "cursor-pointer hover:bg-muted";
+/**
+ * An invisible margin around a 24px target, so the hit area is about 44px, the
+ * usual minimum for touch. Hover and the pointer cover it too.
+ */
+const HIT = "before:absolute before:-inset-2.5 before:content-['']";
 
 /** Above the selection disc, below the stops, so the line meets each ring. */
 function Rail({ done }: { done: boolean }) {
@@ -142,56 +142,61 @@ function InvestmentMarker({ nav, round }: { nav: Nav; round: number }) {
             onClick={nav.goNow}
             title={`Round ${round}, Investment phase (now)`}
             aria-label={`Round ${round}, Investment phase (now)`}
-            className="relative z-[2] flex size-6 shrink-0 cursor-pointer items-center justify-center"
+            className={cn(
+                "group relative z-[2] flex size-6 shrink-0 cursor-pointer items-center justify-center",
+                HIT,
+            )}
         >
-            <InvestmentClock round={round} />
-            <span className="relative flex size-6 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm hover:bg-brand/85">
+            <InvestmentClock />
+            <span className="relative flex size-6 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm group-hover:brightness-125">
                 <HandCoins className="size-3 -rotate-45" />
             </span>
         </button>
     );
 }
 
-/** Without a phase timer: a fake 3-minute phase from page load, on a loop. */
-const FAKE_PHASE_MS = 3 * 60_000;
-
 /**
- * The longest time left seen for each Round's Investment phase, standing in for
- * the phase's length. The server sends only the time left; the real build needs
- * the length too.
+ * PROTOTYPE: the Investment marker runs on a fake timer and ignores the
+ * server's, so every state can be seen. Each page load starts the next state
+ * (calm, soon, final, time up), and time runs on from there.
  */
-const longestSeen = new Map<number, number>();
+const FAKE_PHASE_MS = 3 * 60_000;
+const FAKE_STARTS: { urgency: Urgency; elapsed: number }[] = [
+    { urgency: "calm", elapsed: 0.1 },
+    { urgency: "soon", elapsed: 0.55 },
+    { urgency: "final", elapsed: 0.8 },
+    { urgency: "over", elapsed: 1 },
+];
+const FAKE_KEY = "nav-prototype-investment-state";
+// Once per page load (module scope, so React's double renders in development
+// do not skip a state).
+const FAKE_START = (() => {
+    const next =
+        (Number(sessionStorage.getItem(FAKE_KEY) ?? -1) + 1) %
+        FAKE_STARTS.length;
+    sessionStorage.setItem(FAKE_KEY, String(next));
+    return { ...FAKE_STARTS[next]!, at: Date.now() };
+})();
 
 type Urgency = "calm" | "soon" | "final" | "over";
 
-/** How far the Investment phase has got, and how urgent it is. */
-function useInvestmentProgress(round: number) {
-    const { data: session, dataUpdatedAt } = useWorkshopSession();
-    const timer = session?.phase_timer ?? null;
-    const [mountedAt] = useState(() => Date.now());
+/**
+ * How far the Investment phase has got, and how urgent it is. The real build
+ * needs the phase's length from the server, which sends only the time left.
+ */
+function useInvestmentProgress() {
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         const id = setInterval(() => setNow(Date.now()), 250);
         return () => clearInterval(id);
     }, []);
 
-    let totalMs: number;
-    let remainingMs: number;
-    if (timer) {
-        totalMs = Math.max(
-            longestSeen.get(round) ?? 0,
-            timer.remaining_seconds * 1000,
-        );
-        longestSeen.set(round, totalMs);
-        remainingMs = Math.max(
-            0,
-            phaseDeadline(timer, dataUpdatedAt) - Math.max(now, dataUpdatedAt),
-        );
-    } else {
-        totalMs = FAKE_PHASE_MS;
-        remainingMs = FAKE_PHASE_MS - ((now - mountedAt) % FAKE_PHASE_MS);
-    }
-    const left = totalMs > 0 ? remainingMs / totalMs : 0;
+    const elapsed = Math.min(
+        1,
+        FAKE_START.elapsed + (now - FAKE_START.at) / FAKE_PHASE_MS,
+    );
+    const remainingMs = (1 - elapsed) * FAKE_PHASE_MS;
+    const left = 1 - elapsed;
     const urgency: Urgency =
         remainingMs <= 0
             ? "over"
@@ -200,7 +205,7 @@ function useInvestmentProgress(round: number) {
               : left <= 0.5
                 ? "soon"
                 : "calm";
-    return { elapsed: 1 - left, remainingMs, urgency, fake: !timer };
+    return { elapsed, remainingMs, urgency };
 }
 
 /** One breath, by urgency. Time up: still. */
@@ -218,14 +223,13 @@ const BREATH: Record<Urgency, string | null> = {
  * faster as the deadline nears, and turns red in the final stretch, like the
  * countdown in the top bar.
  */
-function InvestmentClock({ round }: { round: number }) {
-    const { elapsed, remainingMs, urgency, fake } =
-        useInvestmentProgress(round);
+function InvestmentClock() {
+    const { elapsed, remainingMs, urgency } = useInvestmentProgress();
     const breath = BREATH[urgency];
     return (
         <span
             aria-hidden
-            title={`${formatCountdown(remainingMs)} left${fake ? " (fake timer)" : ""}`}
+            title={`${formatCountdown(remainingMs)} left (fake timer: reload for the next state)`}
             style={breath ? { animationDuration: breath } : undefined}
             className={cn(
                 "absolute -inset-2.5 z-0",
@@ -445,7 +449,11 @@ function TrackLabel({
                     type="button"
                     data-no-drag
                     onClick={onClick}
-                    className={cn(className, HOVER)}
+                    className={cn(
+                        className,
+                        HOVER,
+                        "relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']",
+                    )}
                 >
                     {children}
                 </button>
@@ -480,6 +488,7 @@ function PlaceStop({
             className={cn(
                 "relative z-[2] flex size-6 shrink-0 items-center justify-center rounded-full border-2",
                 HOVER,
+                HIT,
                 reached
                     ? "border-brand text-brand"
                     : "border-border-subtle text-border-subtle",
@@ -515,8 +524,9 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
             <div
                 className={cn(
                     "relative z-[2] flex shrink-0 items-center justify-center rounded-full border-2",
+                    stop.landable ? HIT : null,
                     stop.now
-                        ? "size-7 cursor-pointer border-brand bg-brand text-brand-fg hover:bg-brand/85"
+                        ? "size-7 cursor-pointer border-brand bg-brand text-brand-fg hover:brightness-125"
                         : stop.reached
                           ? cn(
                                 "size-6 border-brand text-brand",
