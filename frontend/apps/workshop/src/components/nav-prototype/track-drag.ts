@@ -46,6 +46,8 @@ export function useTrackDrag(nav: Nav) {
         onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
             // Round labels and links handle their own clicks.
             if ((event.target as HTMLElement).closest("[data-no-drag]")) return;
+            // Nor does a season not reached yet, or the rail around one.
+            if (!nearestIsLandable(event.currentTarget, event.clientX)) return;
             dragging.current = true;
             last.current = null;
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -68,6 +70,18 @@ export function useTrackDrag(nav: Nav) {
             event.stopPropagation();
         },
     };
+}
+
+/** Whether the stop nearest `clientX`, landable or not, is landable. */
+function nearestIsLandable(track: HTMLElement, clientX: number) {
+    let best: { landable: boolean; distance: number } | null = null;
+    for (const element of track.querySelectorAll<HTMLElement>("[data-stop]")) {
+        const box = element.getBoundingClientRect();
+        const distance = Math.abs(box.left + box.width / 2 - clientX);
+        if (!best || distance < best.distance)
+            best = { landable: "landable" in element.dataset, distance };
+    }
+    return best?.landable ?? false;
 }
 
 export function stopKey(stop: { round: number; season: Season }) {

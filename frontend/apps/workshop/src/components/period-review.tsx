@@ -440,7 +440,7 @@ function Review({
                     anywhere down the page, and every card reached. */}
                 <div
                     ref={stickyRef}
-                    className="sticky top-0 z-10 space-y-1 rounded-lg border border-border bg-surface-card px-3 py-1 shadow-lg"
+                    className="sticky top-1.5 z-10 space-y-1 rounded-lg border border-border bg-surface-card px-3 py-1 shadow-lg"
                 >
                     {fullSeason ? (
                         overview.data ? (

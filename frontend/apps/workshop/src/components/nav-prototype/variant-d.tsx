@@ -10,10 +10,12 @@
  * - Three-tone stops: "now" is filled in the brand green, other reached stops are
  *   an outline in the lighter green, and stops not reached yet are drawn in the
  *   subtle border colour.
- * - "Now" pulses softly, and stops and rails fade between colours when the
- *   session moves on. This replaces a "Back to now" button: the playhead is
- *   easy to find where it is, so there is no fixed button pointing at a place
- *   that moves. No previous and next season buttons either.
+ * - A "now" season pulses softly. During an Investment phase a dot orbits the
+ *   marker instead: investing is ongoing, not waiting to be dismissed. Stops
+ *   and rails fade between colours when the session moves on. This replaces a
+ *   "Back to now" button: the playhead is easy to find where it is, so there is
+ *   no fixed button pointing at a place that moves. No previous and next season
+ *   buttons either.
  * - The selected stop gets a soft disc behind it, like the highlight behind
  *   selected text. The selected Round gets the same highlight behind its label.
  *   Green by default; `?selection=blue` tries it in blue.
@@ -51,6 +53,9 @@ const NOW_PULSE_KEYFRAMES = `
 @keyframes nav-now-pulse {
     0% { transform: scale(1); opacity: 0.45; }
     70%, 100% { transform: scale(2); opacity: 0; }
+}
+@keyframes nav-orbit {
+    to { transform: rotate(360deg); }
 }`;
 
 export function VariantD({ nav }: { nav: Nav }) {
@@ -95,6 +100,8 @@ function selectionClass() {
 }
 
 const FADE = "transition-colors duration-700";
+/** The same hover on every clickable stop: Intro, Scores and seasons. */
+const HOVER = "cursor-pointer hover:bg-muted";
 
 /** Above the selection disc, below the stops, so the line meets each ring. */
 function Rail({ done }: { done: boolean }) {
@@ -131,13 +138,28 @@ function InvestmentMarker({ nav, round }: { nav: Nav; round: number }) {
             onClick={nav.goNow}
             title={`Round ${round}, Investment phase (now)`}
             aria-label={`Round ${round}, Investment phase (now)`}
-            className="relative z-[2] flex size-6 shrink-0 rotate-45 items-center justify-center"
+            className="relative z-[2] flex size-6 shrink-0 cursor-pointer items-center justify-center"
         >
-            <NowPulse className="rounded-[5px]" />
-            <span className="relative flex size-6 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm">
+            <InvestmentOrbit />
+            <span className="relative flex size-6 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm transition-colors hover:bg-brand/85">
                 <HandCoins className="size-3 -rotate-45" />
             </span>
         </button>
+    );
+}
+
+/**
+ * Investing is an ongoing process, not something waiting to be dismissed, so
+ * its marker gets a slow cycle rather than a pulse: a dot orbiting it.
+ */
+function InvestmentOrbit() {
+    return (
+        <span
+            aria-hidden
+            className="absolute -inset-2 z-0 motion-safe:animate-[nav-orbit_4s_linear_infinite] motion-reduce:hidden"
+        >
+            <span className="absolute top-0 left-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand" />
+        </span>
     );
 }
 
@@ -173,11 +195,11 @@ function SliderRow({ nav }: { nav: Nav }) {
               : point.stop.reached;
 
     return (
-        <div className="px-6 pt-1.5 pb-1">
+        <div className="px-6 pt-1 pb-0.5">
             <div
                 {...drag}
                 style={{ gridTemplateColumns: columns }}
-                className="grid cursor-pointer touch-none grid-rows-[1.25rem_2.25rem] rounded-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-brand"
+                className="grid touch-none grid-rows-[1rem_2.25rem] rounded-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-brand"
             >
                 <TrackLabel column={column(0)} span={1}>
                     Intro
@@ -300,30 +322,36 @@ function TrackLabel({
     selected?: boolean;
     children: React.ReactNode;
 }) {
-    const style = { gridRow: 1, gridColumn: `${column} / span ${span}` };
     const className = cn(
-        "self-end justify-self-center rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide whitespace-nowrap uppercase",
+        "shrink-0 rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide whitespace-nowrap uppercase",
         disabled ? "text-fg-subtle" : "text-muted-foreground",
         current ? "text-fg-base" : null,
         selected ? selectionClass() : null,
     );
-    if (!onClick)
-        return (
-            <span style={style} className={className}>
-                {children}
-            </span>
-        );
     return (
-        <button
-            type="button"
-            data-no-drag
-            disabled={disabled}
-            onClick={onClick}
-            style={style}
-            className={cn(className, disabled ? null : "hover:underline")}
+        // Zero width, so a label never widens the columns it sits over; the
+        // text overflows evenly either side of the centre.
+        <div
+            style={{ gridRow: 1, gridColumn: `${column} / span ${span}` }}
+            className="flex w-0 justify-center self-end justify-self-center"
         >
-            {children}
-        </button>
+            {onClick ? (
+                <button
+                    type="button"
+                    data-no-drag
+                    disabled={disabled}
+                    onClick={onClick}
+                    className={cn(
+                        className,
+                        disabled ? null : "cursor-pointer hover:underline",
+                    )}
+                >
+                    {children}
+                </button>
+            ) : (
+                <span className={className}>{children}</span>
+            )}
+        </div>
     );
 }
 
@@ -349,7 +377,8 @@ function PlaceStop({
             title={label}
             aria-label={label}
             className={cn(
-                "relative z-[2] flex size-6 shrink-0 items-center justify-center rounded-full border-2 hover:bg-muted",
+                "relative z-[2] flex size-6 shrink-0 items-center justify-center rounded-full border-2",
+                HOVER,
                 FADE,
                 reached
                     ? "border-muted-foreground text-muted-foreground"
@@ -388,12 +417,15 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
                     "relative z-[2] flex shrink-0 items-center justify-center rounded-full border-2",
                     FADE,
                     stop.now
-                        ? "size-7 border-brand bg-brand text-brand-fg"
+                        ? "size-7 cursor-pointer border-brand bg-brand text-brand-fg hover:bg-brand/85"
                         : stop.reached
                           ? isCursor
                               ? // Darker on the selection disc, for contrast.
-                                "size-6 border-brand text-brand"
-                              : "size-6 border-muted-foreground text-muted-foreground"
+                                "size-6 cursor-pointer border-brand text-brand"
+                              : cn(
+                                    "size-6 border-muted-foreground text-muted-foreground",
+                                    HOVER,
+                                )
                           : "size-6 border-border-subtle text-border-subtle",
                     stop.blackout
                         ? stop.now
@@ -409,7 +441,15 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
                     className={cn("relative", stop.now ? "size-3.5" : "size-3")}
                 />
             </div>
-            {unread ? <UnreadDot className="-top-1 -right-1 z-[3]" /> : null}
+            {unread ? (
+                // Centred on the ring's stroke, at its top right.
+                <UnreadDot
+                    className={cn(
+                        "z-[3]",
+                        stop.now ? "-top-px -right-px" : "top-0 right-0",
+                    )}
+                />
+            ) : null}
         </div>
     );
 }
@@ -427,7 +467,7 @@ function UnreadDot({ className }: { className?: string }) {
 
 function TabRow({ nav }: { nav: Nav }) {
     return (
-        <div className="flex h-9 items-end gap-0.5 px-4">
+        <div className="flex h-8 items-end gap-0.5 px-4">
             {NAV_TABS.map((tab) => {
                 const active = nav.tab === tab.id;
                 const enabled = nav.tabEnabled(tab.id);
@@ -440,7 +480,7 @@ function TabRow({ nav }: { nav: Nav }) {
                         type="button"
                         onClick={() => nav.go({ tab: tab.id })}
                         className={cn(
-                            "relative rounded-t-lg border border-b-0 px-3.5 py-1.5 text-sm font-medium",
+                            "relative rounded-t-lg border border-b-0 px-3.5 py-1 text-sm font-medium",
                             // Only the active tab covers the bar's bottom line;
                             // a hovered tab stops above it.
                             active
