@@ -4,10 +4,12 @@
  * (the "what").
  *
  * - The slider's stops are seasons, every Round's four, in order.
- * - A stop is landable if the session has reached it. During an Investment phase
- *   no season of the Round has started, so the Round's spring is landable too:
- *   it is where "now" sits, and the Round-level tabs need a stop in the Round
- *   to show it. (Open question for the grilling.)
+ * - A stop is landable if the session has reached it.
+ * - Iteration 3: during an Investment phase "now" is not a season stop. It is an
+ *   Investment marker in the gap before the Round's spring, and the cursor
+ *   stays on the last settled season (the previous Round's winter), so the tabs
+ *   keep showing real data while the player invests. In Round 1 there is no
+ *   settled season yet, so the cursor falls back to Round 1's spring.
  * - Round-level tabs (Investments, Balance sheet, Report) show the cursor's
  *   Round.
  */
@@ -47,7 +49,17 @@ export interface Stop {
     blackout: boolean;
 }
 
-/** Where "now" sits on a seasons-only track. */
+/** The Round being invested in, during an Investment phase. */
+export function investingRound(checkpoint: Checkpoint): number | null {
+    if (checkpoint.kind === "investment") return checkpoint.round;
+    if (checkpoint.kind === "not_started") return 1;
+    return null;
+}
+
+/**
+ * Where the cursor goes for "now". During an Investment phase this is the last
+ * settled season, not a "now" stop.
+ */
 export function nowStop(
     checkpoint: Checkpoint,
     roundCount: number,
@@ -56,7 +68,9 @@ export function nowStop(
         case "not_started":
             return { round: 1, season: "spring" };
         case "investment":
-            return { round: checkpoint.round, season: "spring" };
+            return checkpoint.round > 1
+                ? { round: checkpoint.round - 1, season: "winter" }
+                : { round: 1, season: "spring" };
         case "trading_period":
             return { round: checkpoint.round, season: checkpoint.season };
         case "recap":
@@ -73,6 +87,7 @@ export function stops(
     nowSettled: boolean,
 ): Stop[] {
     const now = nowStop(checkpoint, roundCount);
+    const investing = investingRound(checkpoint) !== null;
     return rounds.flatMap((round) =>
         round.seasons.map(({ season, status, blackout }) => {
             const isNow = round.round === now.round && season === now.season;
@@ -82,7 +97,8 @@ export function stops(
                 landable: status !== "future" || isNow,
                 reached: status !== "future",
                 settled: status === "past" || (isNow && nowSettled),
-                now: isNow,
+                // While investing, "now" is the Investment marker, not a stop.
+                now: isNow && !investing,
                 blackout,
             };
         }),
@@ -146,6 +162,8 @@ export function tabEnabled(
 export function nowTab(checkpoint: Checkpoint, nowSettled: boolean): NavTab {
     switch (checkpoint.kind) {
         case "investment":
+            // The previous Round just ended: its report is the fresh thing.
+            return checkpoint.round > 1 ? "report" : "investments";
         case "not_started":
             return "investments";
         case "trading_period":

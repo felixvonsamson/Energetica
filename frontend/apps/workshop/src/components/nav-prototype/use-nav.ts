@@ -5,10 +5,11 @@
  */
 
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import {
     findStop,
+    investingRound,
     jumpToRound,
     type NavTab,
     nowStop,
@@ -18,6 +19,11 @@ import {
     stops as buildStops,
     tabEnabled,
 } from "@/components/nav-prototype/nav-model";
+import {
+    markRead,
+    type Unread,
+    useUnread,
+} from "@/components/nav-prototype/unread";
 import { useWorkshopPeriod, useWorkshopSession } from "@/hooks/use-workshop";
 import {
     type Season,
@@ -33,6 +39,9 @@ export interface Nav {
     cursor: Stop | undefined;
     tab: NavTab;
     now: { round: number; season: Season };
+    /** During an Investment phase, the Round being invested in. */
+    investing: number | null;
+    unread: Unread;
     nowTab: NavTab;
     tabEnabled: (tab: NavTab) => boolean;
     go: (target: { round?: number; season?: Season; tab?: NavTab }) => void;
@@ -103,11 +112,18 @@ export function useNav(): Nav | null {
         [navigate, round, season, tab, search],
     );
 
-    if (!checkpoint) return null;
-
     const recapReached = (r: number) =>
         rounds.find((candidate) => candidate.round === r)?.recap !== "future";
+    const unread = useUnread(allStops, recapReached);
     const cursor = findStop(allStops, round, season);
+
+    // Opening a tab clears its marker at once.
+    const openKey = cursor?.landable
+        ? unread.keyOf(tab, cursor.round, cursor.season)
+        : null;
+    useEffect(() => markRead(openKey), [openKey]);
+
+    if (!checkpoint) return null;
 
     return {
         rounds,
@@ -115,6 +131,8 @@ export function useNav(): Nav | null {
         cursor,
         tab,
         now,
+        investing: investingRound(checkpoint),
+        unread,
         nowTab: nowTab(checkpoint, nowSettled),
         tabEnabled: (t) => tabEnabled(t, cursor, recapReached),
         go,
