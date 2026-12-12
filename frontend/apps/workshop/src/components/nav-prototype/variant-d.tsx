@@ -7,15 +7,14 @@
  *   the page overscrolls.
  * - One timeline: Intro is its first stop and Scores its last, on the same line
  *   as the seasons. The track's row holds only places you can click.
- * - Three-tone stops: "now" is filled in the brand green, other reached stops are
- *   an outline in the lighter green, and stops not reached yet are drawn in the
- *   subtle border colour.
- * - A "now" season pulses softly. During an Investment phase a dot orbits the
- *   marker instead: investing is ongoing, not waiting to be dismissed. Stops
- *   and rails fade between colours when the session moves on. This replaces a
- *   "Back to now" button: the playhead is easy to find where it is, so there is
- *   no fixed button pointing at a place that moves. No previous and next season
- *   buttons either.
+ * - One colour: every reached label, ring, icon and rail is the brand green, and
+ *   stops not reached yet are muted. "Now" is filled; other stops are an
+ *   outline. The selection is only the backdrop. No colour transitions.
+ * - A "now" season pulses softly. During an Investment phase the marker has a
+ *   ring that fills as the phase's time runs out and breathes faster as the
+ *   deadline nears. This replaces a "Back to now" button: the playhead is easy
+ *   to find where it is, so there is no fixed button pointing at a place that
+ *   moves. No previous and next season buttons either.
  * - The selected stop gets a soft disc behind it, like the highlight behind
  *   selected text. The selected Round gets the same highlight behind its label.
  *   Green by default; `?selection=blue` tries it in blue.
@@ -44,6 +43,12 @@ import { TabContent } from "@/components/nav-prototype/tab-content";
 import { stopKey, useTrackDrag } from "@/components/nav-prototype/track-drag";
 import { NAV_BAR_SLOT, type Nav } from "@/components/nav-prototype/use-nav";
 import { SEASON_ICONS } from "@/components/season-icons";
+import { useWorkshopSession } from "@/hooks/use-workshop";
+import {
+    formatCountdown,
+    isFinalMinute,
+    phaseDeadline,
+} from "@/lib/workshop-countdown";
 import { SEASON_LABELS } from "@/lib/workshop-timeline";
 
 export const name = "Iteration 3";
@@ -54,8 +59,9 @@ const NOW_PULSE_KEYFRAMES = `
     0% { transform: scale(1); opacity: 0.45; }
     70%, 100% { transform: scale(2); opacity: 0; }
 }
-@keyframes nav-orbit {
-    to { transform: rotate(360deg); }
+@keyframes nav-breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.14); }
 }`;
 
 export function VariantD({ nav }: { nav: Nav }) {
@@ -99,7 +105,6 @@ function selectionClass() {
         : "bg-pine-200 dark:bg-pine-800";
 }
 
-const FADE = "transition-colors duration-700";
 /** The same hover on every clickable stop: Intro, Scores and seasons. */
 const HOVER = "cursor-pointer hover:bg-muted";
 
@@ -109,8 +114,7 @@ function Rail({ done }: { done: boolean }) {
         <div
             className={cn(
                 "relative z-[1] h-0.5 flex-1",
-                FADE,
-                done ? "bg-muted-foreground" : "bg-border-subtle",
+                done ? "bg-brand" : "bg-border-subtle",
             )}
         />
     );
@@ -140,25 +144,121 @@ function InvestmentMarker({ nav, round }: { nav: Nav; round: number }) {
             aria-label={`Round ${round}, Investment phase (now)`}
             className="relative z-[2] flex size-6 shrink-0 cursor-pointer items-center justify-center"
         >
-            <InvestmentOrbit />
-            <span className="relative flex size-6 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm transition-colors hover:bg-brand/85">
+            <InvestmentClock round={round} />
+            <span className="relative flex size-6 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm hover:bg-brand/85">
                 <HandCoins className="size-3 -rotate-45" />
             </span>
         </button>
     );
 }
 
+/** Without a phase timer: a fake 3-minute phase from page load, on a loop. */
+const FAKE_PHASE_MS = 3 * 60_000;
+
 /**
- * Investing is an ongoing process, not something waiting to be dismissed, so
- * its marker gets a slow cycle rather than a pulse: a dot orbiting it.
+ * The longest time left seen for each Round's Investment phase, standing in for
+ * the phase's length. The server sends only the time left; the real build needs
+ * the length too.
  */
-function InvestmentOrbit() {
+const longestSeen = new Map<number, number>();
+
+type Urgency = "calm" | "soon" | "final" | "over";
+
+/** How far the Investment phase has got, and how urgent it is. */
+function useInvestmentProgress(round: number) {
+    const { data: session, dataUpdatedAt } = useWorkshopSession();
+    const timer = session?.phase_timer ?? null;
+    const [mountedAt] = useState(() => Date.now());
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), 250);
+        return () => clearInterval(id);
+    }, []);
+
+    let totalMs: number;
+    let remainingMs: number;
+    if (timer) {
+        totalMs = Math.max(
+            longestSeen.get(round) ?? 0,
+            timer.remaining_seconds * 1000,
+        );
+        longestSeen.set(round, totalMs);
+        remainingMs = Math.max(
+            0,
+            phaseDeadline(timer, dataUpdatedAt) - Math.max(now, dataUpdatedAt),
+        );
+    } else {
+        totalMs = FAKE_PHASE_MS;
+        remainingMs = FAKE_PHASE_MS - ((now - mountedAt) % FAKE_PHASE_MS);
+    }
+    const left = totalMs > 0 ? remainingMs / totalMs : 0;
+    const urgency: Urgency =
+        remainingMs <= 0
+            ? "over"
+            : isFinalMinute(remainingMs) || left <= 0.2
+              ? "final"
+              : left <= 0.5
+                ? "soon"
+                : "calm";
+    return { elapsed: 1 - left, remainingMs, urgency, fake: !timer };
+}
+
+/** One breath, by urgency. Time up: still. */
+const BREATH: Record<Urgency, string | null> = {
+    calm: "3.2s",
+    soon: "2s",
+    final: "1s",
+    over: null,
+};
+
+/**
+ * Investing is an ongoing process with a deadline, so its marker shows the
+ * time: an arc around it fills clockwise from the top as the phase runs, and
+ * the whole outline is drawn when time is up. The ring breathes in and out,
+ * faster as the deadline nears, and turns red in the final stretch, like the
+ * countdown in the top bar.
+ */
+function InvestmentClock({ round }: { round: number }) {
+    const { elapsed, remainingMs, urgency, fake } =
+        useInvestmentProgress(round);
+    const breath = BREATH[urgency];
     return (
         <span
             aria-hidden
-            className="absolute -inset-2 z-0 motion-safe:animate-[nav-orbit_4s_linear_infinite] motion-reduce:hidden"
+            title={`${formatCountdown(remainingMs)} left${fake ? " (fake timer)" : ""}`}
+            style={breath ? { animationDuration: breath } : undefined}
+            className={cn(
+                "absolute -inset-2.5 z-0",
+                breath
+                    ? "motion-safe:animate-[nav-breathe_ease-in-out_infinite]"
+                    : null,
+            )}
         >
-            <span className="absolute top-0 left-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand" />
+            <svg viewBox="0 0 44 44" className="size-full -rotate-90">
+                <circle
+                    cx="22"
+                    cy="22"
+                    r="20"
+                    fill="none"
+                    strokeWidth="2"
+                    className="stroke-border-subtle"
+                />
+                <circle
+                    cx="22"
+                    cy="22"
+                    r="20"
+                    fill="none"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    pathLength={1}
+                    strokeDasharray={`${elapsed} 1`}
+                    className={
+                        urgency === "final"
+                            ? "stroke-destructive"
+                            : "stroke-brand"
+                    }
+                />
+            </svg>
         </span>
     );
 }
@@ -201,7 +301,7 @@ function SliderRow({ nav }: { nav: Nav }) {
                 style={{ gridTemplateColumns: columns }}
                 className="grid touch-none grid-rows-[1rem_2.25rem] rounded-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-                <TrackLabel column={column(0)} span={1}>
+                <TrackLabel column={column(0)} span={1} reached>
                     Intro
                 </TrackLabel>
                 {nav.rounds.map((round) => {
@@ -212,24 +312,31 @@ function SliderRow({ nav }: { nav: Nav }) {
                         (s) => s.round === round.round,
                     );
                     const anyLandable = roundStops.some((s) => s.landable);
-                    const current =
-                        nav.now.round === round.round ||
-                        nav.investing === round.round;
+                    const selected = nav.cursor?.round === round.round;
                     return (
                         <TrackLabel
                             key={round.round}
                             column={column(first)}
                             span={2 * roundStops.length - 1}
-                            disabled={!anyLandable}
-                            onClick={() => nav.clickRound(round.round)}
-                            current={current}
-                            selected={nav.cursor?.round === round.round}
+                            reached={round.status !== "future"}
+                            // A click moves to the same season in that Round,
+                            // so it does nothing in the selected Round.
+                            onClick={
+                                anyLandable && !selected
+                                    ? () => nav.clickRound(round.round)
+                                    : undefined
+                            }
+                            selected={selected}
                         >
                             Round {round.round}
                         </TrackLabel>
                     );
                 })}
-                <TrackLabel column={column(points.length - 1)} span={1}>
+                <TrackLabel
+                    column={column(points.length - 1)}
+                    span={1}
+                    reached={!!lastSeason?.settled}
+                >
                     Scores
                 </TrackLabel>
 
@@ -308,24 +415,22 @@ function SliderRow({ nav }: { nav: Nav }) {
 function TrackLabel({
     column,
     span,
+    reached,
     onClick,
-    disabled = false,
-    current = false,
     selected = false,
     children,
 }: {
     column: number;
     span: number;
+    reached: boolean;
+    /** Only when a click would do something. */
     onClick?: () => void;
-    disabled?: boolean;
-    current?: boolean;
     selected?: boolean;
     children: React.ReactNode;
 }) {
     const className = cn(
         "shrink-0 rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide whitespace-nowrap uppercase",
-        disabled ? "text-fg-subtle" : "text-muted-foreground",
-        current ? "text-fg-base" : null,
+        reached ? "text-brand" : "text-fg-subtle",
         selected ? selectionClass() : null,
     );
     return (
@@ -339,12 +444,8 @@ function TrackLabel({
                 <button
                     type="button"
                     data-no-drag
-                    disabled={disabled}
                     onClick={onClick}
-                    className={cn(
-                        className,
-                        disabled ? null : "cursor-pointer hover:underline",
-                    )}
+                    className={cn(className, HOVER)}
                 >
                     {children}
                 </button>
@@ -379,9 +480,8 @@ function PlaceStop({
             className={cn(
                 "relative z-[2] flex size-6 shrink-0 items-center justify-center rounded-full border-2",
                 HOVER,
-                FADE,
                 reached
-                    ? "border-muted-foreground text-muted-foreground"
+                    ? "border-brand text-brand"
                     : "border-border-subtle text-border-subtle",
             )}
         >
@@ -415,17 +515,14 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
             <div
                 className={cn(
                     "relative z-[2] flex shrink-0 items-center justify-center rounded-full border-2",
-                    FADE,
                     stop.now
                         ? "size-7 cursor-pointer border-brand bg-brand text-brand-fg hover:bg-brand/85"
                         : stop.reached
-                          ? isCursor
-                              ? // Darker on the selection disc, for contrast.
-                                "size-6 cursor-pointer border-brand text-brand"
-                              : cn(
-                                    "size-6 border-muted-foreground text-muted-foreground",
-                                    HOVER,
-                                )
+                          ? cn(
+                                "size-6 border-brand text-brand",
+                                // Already selected: nothing to click.
+                                isCursor ? null : HOVER,
+                            )
                           : "size-6 border-border-subtle text-border-subtle",
                     stop.blackout
                         ? stop.now
