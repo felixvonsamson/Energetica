@@ -3,6 +3,8 @@
  * the decisions recorded on #1425.
  *
  * - A's layout: a full-width track over browser-style tabs, with less padding.
+ *   The bar sits above the scrolling page rather than sticky inside it, so it
+ *   does not move when the page overscrolls.
  * - C's three-tone stops, without the dark brown: "now" is filled in the brand
  *   green, other reached stops are an outline in the lighter green, and stops
  *   not reached yet are drawn in the subtle border colour.
@@ -31,27 +33,41 @@ import {
     Undo2,
     ZapOff,
 } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { NAV_TABS, type Stop } from "@/components/nav-prototype/nav-model";
 import { TabContent } from "@/components/nav-prototype/tab-content";
 import { stopKey, useTrackDrag } from "@/components/nav-prototype/track-drag";
-import type { Nav } from "@/components/nav-prototype/use-nav";
+import { NAV_BAR_SLOT, type Nav } from "@/components/nav-prototype/use-nav";
 import { SEASON_ICONS } from "@/components/season-icons";
 import { SEASON_LABELS } from "@/lib/workshop-timeline";
 
 export const name = "Iteration 3";
 
 export function VariantD({ nav }: { nav: Nav }) {
+    // The bar renders into a slot the shell keeps above the scrolling page, so
+    // it stays put when the page overscrolls, like the top bar.
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
+    useEffect(() => {
+        // After the shell has committed the slot.
+        const frame = requestAnimationFrame(() =>
+            setSlot(document.getElementById(NAV_BAR_SLOT)),
+        );
+        return () => cancelAnimationFrame(frame);
+    }, []);
     return (
         <div>
-            <div className="sticky top-0 z-20 -mx-4 -mt-4 border-b border-border-brand bg-surface-card md:-mx-8 md:-mt-8">
-                <SliderRow nav={nav} />
-                <TabRow nav={nav} />
-            </div>
-            <div className="pt-6">
-                <TabContent nav={nav} />
-            </div>
+            {slot
+                ? createPortal(
+                      <div className="border-b border-border-brand bg-surface-card">
+                          <SliderRow nav={nav} />
+                          <TabRow nav={nav} />
+                      </div>,
+                      slot,
+                  )
+                : null}
+            <TabContent nav={nav} />
         </div>
     );
 }
@@ -69,15 +85,23 @@ function selectionClass() {
         : "bg-pine-200 dark:bg-pine-800";
 }
 
-const RAIL = "h-0.5 flex-1";
-const RAIL_DONE = "bg-muted-foreground";
-const RAIL_TODO = "bg-border-subtle";
-
-function Rail({ done }: { done: boolean }) {
-    return <div className={cn(RAIL, done ? RAIL_DONE : RAIL_TODO)} />;
+/** Above the selection disc, below the stops, so the line meets each ring. */
+function Rail({ done, className }: { done: boolean; className?: string }) {
+    return (
+        <div
+            className={cn(
+                "relative z-[1] h-0.5 flex-1",
+                done ? "bg-muted-foreground" : "bg-border-subtle",
+                className,
+            )}
+        />
+    );
 }
 
-/** The small marker for "now" while the players invest. */
+/**
+ * The small marker for "now" while the players invest. A diamond, like a
+ * decision in a flowchart.
+ */
 function InvestmentMarker({ nav, round }: { nav: Nav; round: number }) {
     return (
         <button
@@ -86,15 +110,32 @@ function InvestmentMarker({ nav, round }: { nav: Nav; round: number }) {
             onClick={nav.goNow}
             title={`Round ${round}, Investment phase (now)`}
             aria-label={`Round ${round}, Investment phase (now)`}
-            className="flex size-6 shrink-0 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm"
+            className="relative z-[2] flex size-6 shrink-0 rotate-45 items-center justify-center rounded-[5px] bg-brand text-brand-fg shadow-sm"
         >
             <HandCoins className="size-3 -rotate-45" />
         </button>
     );
 }
 
+/**
+ * The track is one grid: a column per stop, and an equal-share column per rail
+ * between two stops, across Rounds too. So every season is the same distance
+ * from the next, and the Investment marker sits inside the rail it interrupts.
+ * Round labels sit in the row above, each spanning its four stops.
+ */
 function SliderRow({ nav }: { nav: Nav }) {
     const drag = useTrackDrag(nav);
+    // Investing in Round 1: there is no rail before it, so the marker gets a
+    // leading column of its own.
+    const lead = nav.investing === 1 ? 1 : 0;
+    const column = (stopIndex: number) => lead + 2 * stopIndex + 1;
+    const columns = [
+        ...(lead ? ["auto"] : []),
+        ...nav.stops.flatMap((_, i) =>
+            i === 0 ? ["auto"] : ["minmax(0, 1fr)", "auto"],
+        ),
+    ].join(" ");
+
     return (
         <div className="flex h-16 items-center gap-2 px-4">
             <EndLink to="/intro" icon={<BookOpen className="size-4" />}>
@@ -109,106 +150,93 @@ function SliderRow({ nav }: { nav: Nav }) {
             </StepButton>
             <div
                 {...drag}
-                className="flex flex-1 cursor-pointer touch-none items-stretch rounded-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-brand"
+                style={{ gridTemplateColumns: columns }}
+                className="grid flex-1 cursor-pointer touch-none grid-rows-[1.25rem_2.25rem] rounded-lg px-2 outline-none select-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-                {nav.rounds.map((round, roundIndex) => {
-                    const selected = nav.cursor?.round === round.round;
+                {nav.rounds.map((round) => {
+                    const first = nav.stops.findIndex(
+                        (s) => s.round === round.round,
+                    );
+                    const roundStops = nav.stops.filter(
+                        (s) => s.round === round.round,
+                    );
+                    const last = first + roundStops.length - 1;
+                    const anyLandable = roundStops.some((s) => s.landable);
                     const current =
                         nav.now.round === round.round ||
                         nav.investing === round.round;
-                    const investingHere = nav.investing === round.round;
-                    const roundStops = nav.stops.filter(
-                        (stop) => stop.round === round.round,
-                    );
-                    const anyLandable = roundStops.some((s) => s.landable);
-                    const lastOfPrevious = nav.stops.find(
-                        (s) =>
-                            s.round === round.round - 1 &&
-                            s.season === "winter",
-                    );
+                    const selected = nav.cursor?.round === round.round;
                     return (
-                        <Fragment key={round.round}>
-                            {/* The gap between Rounds, where investing happens. */}
-                            {roundIndex > 0 && (
-                                <div
-                                    className={cn(
-                                        "flex flex-col",
-                                        investingHere ? "w-14" : "w-5",
-                                    )}
-                                >
-                                    <div className="h-5" />
-                                    <div className="flex h-9 items-center">
-                                        {investingHere ? (
-                                            <>
-                                                <Rail done />
-                                                <InvestmentMarker
-                                                    nav={nav}
-                                                    round={round.round}
-                                                />
-                                                <Rail done={false} />
-                                            </>
-                                        ) : (
-                                            <Rail
-                                                done={
-                                                    !!lastOfPrevious?.reached &&
-                                                    !!roundStops[0]?.reached
-                                                }
-                                            />
-                                        )}
-                                    </div>
-                                </div>
+                        <button
+                            key={round.round}
+                            type="button"
+                            data-no-drag
+                            disabled={!anyLandable}
+                            onClick={() => nav.clickRound(round.round)}
+                            style={{
+                                gridRow: 1,
+                                gridColumn: `${column(first)} / ${column(last) + 1}`,
+                            }}
+                            className={cn(
+                                "self-end justify-self-center rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide uppercase",
+                                anyLandable
+                                    ? "text-muted-foreground hover:underline"
+                                    : "text-fg-subtle",
+                                current ? "text-fg-base" : null,
+                                selected ? selectionClass() : null,
                             )}
-                            <div
-                                className={cn(
-                                    "flex min-w-0 flex-1 flex-col px-2",
-                                )}
-                            >
-                                <div className="flex h-5 items-end justify-center">
-                                    <button
-                                        type="button"
-                                        data-no-drag
-                                        disabled={!anyLandable}
-                                        onClick={() =>
-                                            nav.clickRound(round.round)
-                                        }
-                                        className={cn(
-                                            "rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide uppercase",
-                                            anyLandable
-                                                ? "text-muted-foreground hover:underline"
-                                                : "text-fg-subtle",
-                                            current && "text-fg-base",
-                                            selected && selectionClass(),
-                                        )}
-                                    >
-                                        Round {round.round}
-                                    </button>
-                                </div>
-                                <div className="flex h-9 items-center">
-                                    {/* Round 1 has no gap before it. */}
-                                    {roundIndex === 0 && investingHere && (
+                        >
+                            Round {round.round}
+                        </button>
+                    );
+                })}
+                {lead === 1 ? (
+                    <div
+                        style={{ gridRow: 2, gridColumn: 1 }}
+                        className="flex items-center"
+                    >
+                        <InvestmentMarker nav={nav} round={1} />
+                        <Rail done={false} className="w-4 flex-none" />
+                    </div>
+                ) : null}
+                {nav.stops.map((stop, i) => {
+                    const previous = nav.stops[i - 1];
+                    const investingHere =
+                        stop.season === "spring" &&
+                        nav.investing === stop.round;
+                    return (
+                        <Fragment key={stopKey(stop)}>
+                            {previous ? (
+                                <div
+                                    style={{
+                                        gridRow: 2,
+                                        gridColumn: column(i) - 1,
+                                    }}
+                                    className="flex items-center"
+                                >
+                                    {investingHere ? (
                                         <>
+                                            <Rail done />
                                             <InvestmentMarker
                                                 nav={nav}
-                                                round={round.round}
+                                                round={stop.round}
                                             />
                                             <Rail done={false} />
                                         </>
+                                    ) : (
+                                        <Rail
+                                            done={
+                                                previous.reached && stop.reached
+                                            }
+                                        />
                                     )}
-                                    {roundStops.map((stop, i) => (
-                                        <Fragment key={stop.season}>
-                                            {i > 0 && (
-                                                <Rail
-                                                    done={
-                                                        !!roundStops[i - 1]
-                                                            ?.reached &&
-                                                        stop.reached
-                                                    }
-                                                />
-                                            )}
-                                            <StopDot nav={nav} stop={stop} />
-                                        </Fragment>
-                                    ))}
                                 </div>
+                            ) : null}
+                            <div
+                                style={{ gridRow: 2, gridColumn: column(i) }}
+                                className="flex items-center"
+                            >
+                                <StopDot nav={nav} stop={stop} />
                             </div>
                         </Fragment>
                     );
@@ -234,25 +262,25 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
         nav.cursor?.round === stop.round && nav.cursor.season === stop.season;
     const unread = nav.unread.stop(stop);
     return (
-        // A fixed slot, so the bar never changes size.
+        // The slot is the ring's size, so the rails on either side meet it.
         <div
             data-stop={stopKey(stop)}
             data-landable={stop.landable || undefined}
             title={`Round ${stop.round}, ${SEASON_LABELS[stop.season]}${stop.now ? " (now)" : ""}${unread ? ", unread" : ""}`}
-            className="relative flex size-9 shrink-0 items-center justify-center"
+            className="relative flex size-6 shrink-0 items-center justify-center"
         >
-            {/* The selection: a soft disc behind the stop. */}
-            {isCursor && (
+            {/* The selection: a soft disc behind the stop and the rails. */}
+            {isCursor ? (
                 <span
                     className={cn(
-                        "absolute inset-0 rounded-full",
+                        "absolute -inset-1.5 z-0 rounded-full",
                         selectionClass(),
                     )}
                 />
-            )}
+            ) : null}
             <div
                 className={cn(
-                    "relative flex items-center justify-center rounded-full border-2",
+                    "relative z-[2] flex shrink-0 items-center justify-center rounded-full border-2",
                     stop.now
                         ? "size-7 border-brand bg-brand text-brand-fg"
                         : stop.reached
@@ -261,15 +289,16 @@ function StopDot({ nav, stop }: { nav: Nav; stop: Stop }) {
                                 "size-6 border-brand text-brand"
                               : "size-6 border-muted-foreground text-muted-foreground"
                           : "size-6 border-border-subtle text-border-subtle",
-                    stop.blackout &&
-                        (stop.now
+                    stop.blackout
+                        ? stop.now
                             ? "border-destructive bg-destructive"
-                            : "border-destructive text-destructive"),
+                            : "border-destructive text-destructive"
+                        : null,
                 )}
             >
                 <Icon className={stop.now ? "size-3.5" : "size-3"} />
             </div>
-            {unread && <UnreadDot className="top-0.5 right-0.5" />}
+            {unread ? <UnreadDot className="-top-1 -right-1 z-[3]" /> : null}
         </div>
     );
 }

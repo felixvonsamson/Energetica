@@ -27,6 +27,7 @@ import { createFileRoute, Outlet, useMatches } from "@tanstack/react-router";
 import { useCallback } from "react";
 
 import { VoteResultDialog } from "@/components/carbon-tax-vote";
+import { NAV_BAR_SLOT } from "@/components/nav-prototype/use-nav";
 import { PricePanel } from "@/components/price-panel";
 import { SettlementProgress } from "@/components/settlement-progress";
 import { WorkshopTimeline } from "@/components/workshop-timeline";
@@ -80,6 +81,8 @@ function WorkshopLayout() {
                     blackouts={session.blackouts}
                 />
             )}
+            {/* PROTOTYPE (#1569): variant D's bar renders here, above the page. */}
+            {onNavPrototype && <div id={NAV_BAR_SLOT} />}
             <SettlementProgress />
             <div className="flex min-h-0 flex-1">
                 <main className="@container min-w-0 flex-1 overflow-auto">

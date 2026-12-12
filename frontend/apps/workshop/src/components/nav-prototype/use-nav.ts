@@ -31,6 +31,9 @@ import {
     workshopTimeline,
 } from "@/lib/workshop-timeline";
 
+/** The id of the element the shell keeps above the page for variant D's bar. */
+export const NAV_BAR_SLOT = "nav-prototype-bar";
+
 export const NAV_ROUTE = "/nav-prototype/$round/$season/$tab" as const;
 
 export interface Nav {
