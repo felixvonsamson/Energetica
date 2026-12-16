@@ -8,7 +8,6 @@ import {
     SheetTitle,
     SheetTrigger,
 } from "@energetica/ui/components/sheet";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { TypographyBrand } from "@energetica/ui/components/typography";
 import { Link } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
@@ -114,7 +113,6 @@ export function Header() {
                     ))}
                 </div>
                 <div className="flex xl:flex-1 justify-end gap-3 items-center">
-                    <ThemeToggle />
                     {/* Cross-bundle navigation: landing → the lobby home, which
                         shows signed-out visitors the login form and signed-in
                         players their runs (ADR-0002). Uses <a href> (a real

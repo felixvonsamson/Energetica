@@ -13,7 +13,6 @@ import {
 import { Money as MoneyComponent } from "@energetica/ui/components/money";
 import { Separator } from "@energetica/ui/components/separator";
 import { SidebarTrigger } from "@energetica/ui/components/sidebar";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { TypographyBrand } from "@energetica/ui/components/typography";
 import { cn } from "@energetica/ui/lib/utils";
 import {
@@ -155,7 +154,7 @@ export function TopBar() {
                         </ButtonGroup>
                     )}
 
-                    {/* Notifications and theme toggle — desktop only; on mobile they are in the account menu */}
+                    {/* Notifications — desktop only; on mobile they are in the account menu */}
                     <ButtonGroup className="hidden md:flex">
                         <Button
                             onClick={() => setShowNotifications(true)}
@@ -170,8 +169,6 @@ export function TopBar() {
                                 </span>
                             )}
                         </Button>
-
-                        <ThemeToggle variant="icon-only" />
                     </ButtonGroup>
 
                     {/* Account menu — switch run, open lobby, account items (all sizes) */}

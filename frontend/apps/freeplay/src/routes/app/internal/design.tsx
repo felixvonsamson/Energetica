@@ -18,7 +18,6 @@ import { Separator } from "@energetica/ui/components/separator";
 import { Spinner } from "@energetica/ui/components/spinner";
 import { StatusBadge } from "@energetica/ui/components/status-badge";
 import { Switch } from "@energetica/ui/components/switch";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import {
     DataValue,
     TypographyBrand,
@@ -160,7 +159,6 @@ function DesignPage() {
                             </a>
                         ))}
                     </nav>
-                    <ThemeToggle />
                 </div>
             </header>
 

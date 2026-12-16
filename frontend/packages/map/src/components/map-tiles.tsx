@@ -37,7 +37,7 @@ export function MapTiles({
     onTileClick,
 }: MapTilesProps) {
     const { s } = useMapContext();
-    const { theme } = useTheme();
+    const { resolvedTheme } = useTheme();
 
     return (
         <>
@@ -55,7 +55,7 @@ export function MapTiles({
                 const { fill, labelColor } = calculateTileFillWithResource(
                     tile,
                     activeResourceId,
-                    theme,
+                    resolvedTheme,
                     defaultFill,
                     defaultLabelColor,
                 );

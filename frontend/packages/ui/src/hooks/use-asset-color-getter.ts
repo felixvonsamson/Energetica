@@ -7,9 +7,9 @@ import { clearAssetColorCache, getAssetColor } from "#ui/lib/asset-colors";
  * Hook that returns a color getter function that's theme-aware.
  *
  * Clears the color cache and uses deferred theme application to ensure chart
- * colors update correctly on theme toggle. The appliedTheme state is updated in
- * useEffect, which runs AFTER useLayoutEffect updates the DOM, ensuring we read
- * CSS variables after the theme class has been applied.
+ * colors update correctly when the theme changes. The appliedTheme state is
+ * updated in useEffect, which runs AFTER the theme class has been applied, so
+ * we read the new CSS variables.
  *
  * @example
  *     const getColor = useAssetColorGetter();
@@ -32,8 +32,8 @@ export function useAssetColorGetter() {
     const [cacheVersion, setCacheVersion] = useState(0);
 
     // Clear cache and update appliedTheme when theme changes
-    // useEffect runs AFTER all useLayoutEffects, ensuring the DOM has been
-    // updated with the new theme class before we read colors
+    // ThemeProvider updates the theme class before resolvedTheme changes, so the
+    // colors read from here on are the new ones
     useEffect(() => {
         clearAssetColorCache();
         setAppliedTheme(resolvedTheme);

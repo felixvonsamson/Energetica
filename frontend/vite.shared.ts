@@ -41,6 +41,29 @@ export const devRootRedirect: Plugin = {
 };
 
 /**
+ * Declares that the app supports light and dark mode, and applies the system's
+ * theme before the first paint. Without the declaration, Safari offers to
+ * darken the light pages itself; without the script, a dark page flashes light
+ * until React starts. `ThemeProvider` in `@energetica/ui` then keeps the `dark`
+ * class in step with the system.
+ */
+export const systemTheme: Plugin = {
+    name: "energetica-system-theme",
+    transformIndexHtml: () => [
+        {
+            tag: "meta",
+            attrs: { name: "color-scheme", content: "light dark" },
+            injectTo: "head-prepend",
+        },
+        {
+            tag: "script",
+            children: `document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);`,
+            injectTo: "head-prepend",
+        },
+    ],
+};
+
+/**
  * The directory holding the env files (`.env.local`, `.env.game`, ...): the
  * frontend directory, which this file sits in. Every app reads the same ones,
  * whichever directory its dev server runs from.

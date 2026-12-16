@@ -20,7 +20,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@energetica/ui/components/dialog";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import {
     TypographyH1,
     TypographyH2,
@@ -171,7 +170,7 @@ function SettleContent() {
 
     return (
         <div className="p-4 flex flex-col lg:flex-1 lg:min-h-0">
-            {/* Title with theme toggle */}
+            {/* Title with help button */}
             <div className="flex items-center gap-3 mb-6 lg:shrink-0">
                 <div className="flex-1" />
                 <TypographyH1 className="text-center">
@@ -187,7 +186,6 @@ function SettleContent() {
                         >
                             <HelpCircle size={20} />
                         </Button>
-                        <ThemeToggle />
                     </ButtonGroup>
                 </div>
             </div>

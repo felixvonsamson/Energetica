@@ -4,7 +4,6 @@ import { InfoBanner } from "@energetica/ui/components/info-banner";
 import { Label } from "@energetica/ui/components/label";
 import { Spinner } from "@energetica/ui/components/spinner";
 import { Switch } from "@energetica/ui/components/switch";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import {
     TypographyH2,
     TypographyLarge,
@@ -308,20 +307,6 @@ function SettingsContent() {
                             ))}
                         </CardContent>
                     )}
-                </Card>
-
-                <Card>
-                    <CardContent className="flex items-center justify-between">
-                        <div>
-                            <TypographyH2>
-                                <TypographyLarge>Theme</TypographyLarge>
-                            </TypographyH2>
-                            <TypographyMuted>
-                                Choose between light and dark theme
-                            </TypographyMuted>
-                        </div>
-                        <ThemeToggle />
-                    </CardContent>
                 </Card>
 
                 {/* Password changes live at the lobby, which owns credentials for the whole

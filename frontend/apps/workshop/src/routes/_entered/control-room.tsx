@@ -14,6 +14,7 @@
  * and puts it back after.
  */
 
+import { useForcedDark, useTheme } from "@energetica/ui/contexts/theme-context";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
@@ -33,32 +34,10 @@ export const Route = createFileRoute("/_entered/control-room")({
 
 function ControlRoomPage() {
     useWorkshopSocket();
-    const dark = useDarkDocument();
+    useForcedDark();
+    // The charts read the dark colours as they render, so wait for the theme.
+    const dark = useTheme().resolvedTheme === "dark";
     return <FixedCanvas>{dark && <ControlRoom />}</FixedCanvas>;
-}
-
-/**
- * Puts the document in the dark theme while the page is open, and back after.
- * Returns whether it is dark yet, so the charts read the dark colours.
- */
-function useDarkDocument(): boolean {
-    const [dark, setDark] = useState(false);
-    useLayoutEffect(() => {
-        const root = document.documentElement;
-        const before = {
-            dark: root.classList.contains("dark"),
-            light: root.classList.contains("light"),
-        };
-        root.classList.add("dark");
-        root.classList.remove("light");
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- render the charts only once the class is on
-        setDark(true);
-        return () => {
-            root.classList.toggle("dark", before.dark);
-            root.classList.toggle("light", before.light);
-        };
-    }, []);
-    return dark;
 }
 
 /** The canvas, scaled to fit the window and centred in it. */

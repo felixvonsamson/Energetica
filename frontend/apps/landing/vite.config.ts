@@ -7,7 +7,7 @@ import path from "path";
 
 import { contentMdx } from "@energetica/content/vite-plugin";
 
-import { buildInfoPlugin, DEV_PORTS } from "../../vite.shared";
+import { buildInfoPlugin, DEV_PORTS, systemTheme } from "../../vite.shared";
 
 export default defineConfig(() => {
     return {
@@ -21,6 +21,7 @@ export default defineConfig(() => {
                 autoCodeSplitting: true,
             }),
             contentMdx(),
+            systemTheme,
             tailwindcss(),
             svgr({
                 svgrOptions: {

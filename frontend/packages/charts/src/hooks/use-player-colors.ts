@@ -18,7 +18,7 @@ const NO_TEAMMATES: readonly number[] = [];
  * the game, and `currentPlayerId` is `null` for a viewer with no player.
  * `teammateIds` is empty without teams. Colors are read after the theme class
  * is applied to the page, as in `useAssetColorGetter`, so they follow a theme
- * toggle.
+ * change.
  */
 export function usePlayerColors(
     currentPlayerId: number | null,

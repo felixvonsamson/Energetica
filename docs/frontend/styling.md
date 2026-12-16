@@ -54,6 +54,11 @@ function Dashboard() {
 
 ### Dark Mode Support
 
+The apps follow the system's light or dark setting; there is no theme toggle. The `dark` class on the
+document carries the theme. An inline script sets it before the first paint (`systemTheme` in
+`frontend/vite.shared.ts`), and `ThemeProvider` keeps it in step with the system. A page that must
+always be dark, such as the Workshop control room, calls `useForcedDark()`.
+
 Always include dark mode variants for colors:
 
 ```ts

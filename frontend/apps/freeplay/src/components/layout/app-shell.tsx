@@ -1,5 +1,4 @@
 import Logo from "@energetica/ui/assets/simplified_logo.svg?react";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { TypographyBrand } from "@energetica/ui/components/typography";
 import { Link } from "@tanstack/react-router";
 
@@ -27,7 +26,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 Energetica
                             </TypographyBrand>
                         </Link>
-                        <ThemeToggle />
                     </header>
                     <div className="lg:px-[15%] flex-1">{children}</div>
                 </div>

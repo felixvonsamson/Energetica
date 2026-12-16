@@ -1,6 +1,5 @@
 import { FacilityGauge } from "@energetica/ui/components/facility-gauge";
 import { Separator } from "@energetica/ui/components/separator";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import {
     TypographyH1,
     TypographyH2,
@@ -202,11 +201,10 @@ function ColorsPage() {
                             Each row shows the same gauge at 0%, 25%, 47%, 75%
                             and 100% fill. The 47% case is the worst for the
                             label since &quot;47%&quot; spans both the filled
-                            and unfilled portion. Toggle the theme to verify
-                            both light and dark mode.
+                            and unfilled portion. Switch your system theme to
+                            verify both light and dark mode.
                         </TypographyMuted>
                     </div>
-                    <ThemeToggle />
                 </section>
 
                 {/* ── Focus cases ───────────────────────────────────────── */}

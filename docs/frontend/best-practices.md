@@ -70,14 +70,12 @@ Use React Context for app-wide state. See [`ThemeContext.tsx`](/frontend/package
 // @/contexts/ThemeContext.tsx
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-export function ThemeProvider({ children }: ThemeProviderProps) {
-    const [theme, setThemeState] = useState<Theme>(() => {
-        const stored = localStorage.getItem("theme") as Theme | null;
-        return stored || "light";
-    });
+export function ThemeProvider({ children }: { children: ReactNode }) {
+    // Follows the system's light or dark setting
+    const resolvedTheme = useSyncExternalStore(subscribe, currentTheme);
 
     return (
-        <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+        <ThemeContext.Provider value={{ resolvedTheme }}>
             {children}
         </ThemeContext.Provider>
     );

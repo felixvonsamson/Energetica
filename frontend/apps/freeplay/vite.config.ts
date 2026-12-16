@@ -17,6 +17,7 @@ import {
     instanceSlugFromBackend,
     loadDeploymentEnv,
     rewriteSetCookieForLocalhost,
+    systemTheme,
 } from "../../vite.shared";
 
 interface InstanceManifest {
@@ -108,6 +109,7 @@ export default defineConfig(async ({ mode, command }) => {
                 autoCodeSplitting: true,
             }),
             contentMdx(),
+            systemTheme,
             tailwindcss(),
             svgr({
                 svgrOptions: {

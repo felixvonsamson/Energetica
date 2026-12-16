@@ -18,7 +18,6 @@ import {
 } from "@energetica/ui/components/card";
 import { InfoBanner } from "@energetica/ui/components/info-banner";
 import { Spinner } from "@energetica/ui/components/spinner";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import {
     TypographyH2,
     TypographyMuted,
@@ -57,7 +56,6 @@ export function JoinHeader({ viewer }: { viewer?: Viewer | null }) {
                         <LogOutButton size="sm" />
                     </>
                 )}
-                <ThemeToggle variant="icon-only" />
             </div>
         </TopBar>
     );
