@@ -13,7 +13,6 @@ import {
     oklchToString,
 } from "@energetica/map/lib/map-resources";
 import { Button } from "@energetica/ui/components/button";
-import { ButtonGroup } from "@energetica/ui/components/button-group";
 import {
     DialogContent,
     DialogDescription,
@@ -177,16 +176,14 @@ function SettleContent() {
                     Location choice
                 </TypographyH1>
                 <div className="flex-1 flex justify-end">
-                    <ButtonGroup>
-                        <Button
-                            onClick={() => handleShowHelp()}
-                            variant="outline"
-                            size="icon"
-                            aria-label="Show help"
-                        >
-                            <HelpCircle size={20} />
-                        </Button>
-                    </ButtonGroup>
+                    <Button
+                        onClick={() => handleShowHelp()}
+                        variant="outline"
+                        size="icon"
+                        aria-label="Show help"
+                    >
+                        <HelpCircle size={20} />
+                    </Button>
                 </div>
             </div>
 

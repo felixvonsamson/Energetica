@@ -44,19 +44,17 @@ export function JoinHeader({ viewer }: { viewer?: Viewer | null }) {
     return (
         <TopBar>
             <TopBarLogo />
-            <div className="flex items-center gap-3">
-                {viewer && (
-                    <>
-                        <span className="text-sm text-muted-foreground">
-                            Signed in as{" "}
-                            <span className="font-medium text-foreground">
-                                {viewer.username}
-                            </span>
+            {viewer && (
+                <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted-foreground">
+                        Signed in as{" "}
+                        <span className="font-medium text-foreground">
+                            {viewer.username}
                         </span>
-                        <LogOutButton size="sm" />
-                    </>
-                )}
-            </div>
+                    </span>
+                    <LogOutButton size="sm" />
+                </div>
+            )}
         </TopBar>
     );
 }

@@ -19,6 +19,7 @@ import {
 } from "@energetica/charts/components/time-series-chart";
 import { formatMoney } from "@energetica/core/format-utils";
 import { Button } from "@energetica/ui/components/button";
+import { useTheme } from "@energetica/ui/contexts/theme-context";
 import { resolveCSSVar } from "@energetica/ui/lib/color-utils";
 import { LineChart } from "echarts/charts";
 import type { LineSeriesOption } from "echarts/charts";
@@ -196,7 +197,9 @@ export function SeasonNavigator({
     const pressed = useRef(false);
     const dayCount = days.length;
 
+    const { resolvedTheme } = useTheme();
     const option = useMemo((): ECOption => {
+        void resolvedTheme; // read the colours again once the theme changes
         const t = theme();
         // One unit per day, each point in the middle of its part of the day.
         const perDay = overview.points_per_day;
@@ -255,7 +258,7 @@ export function SeasonNavigator({
                 }),
             ),
         };
-    }, [overview, labels, window, dayCount]);
+    }, [resolvedTheme, overview, labels, window, dayCount]);
 
     const ref = useEChart(option, {
         onDataZoom: (chart) => {
@@ -382,7 +385,9 @@ export function SeasonPriceChart({
     zoom: ZoomRange;
     onDayClick: (day: number) => void;
 }) {
+    const { resolvedTheme } = useTheme();
     const option = useMemo((): ECOption => {
+        void resolvedTheme; // read the colours again once the theme changes
         const t = theme();
         const ofEachHour = (daily: readonly (number | null)[]) =>
             overview.hourly_price.map(
@@ -537,7 +542,7 @@ export function SeasonPriceChart({
                 },
             ],
         };
-    }, [overview, days, window, zoom]);
+    }, [resolvedTheme, overview, days, window, zoom]);
 
     const ref = useEChart(option, {
         onClick: (hour) => onDayClick(Math.floor(hour / HOURS_PER_DAY)),

@@ -2,6 +2,7 @@
 
 import { formatMoney, formatPower } from "@energetica/core/format-utils";
 import { Money } from "@energetica/ui/components/money";
+import { useTheme } from "@energetica/ui/contexts/theme-context";
 import { resolveColor, resolveCSSVar } from "@energetica/ui/lib/color-utils";
 import { LineChart as ELineChart } from "echarts/charts";
 import type { LineSeriesOption } from "echarts/charts";
@@ -187,7 +188,9 @@ function MarketDepthChartInner({
 
     // ── ECharts option ────────────────────────────────────────────────────────
 
+    const { resolvedTheme } = useTheme();
     const option = useMemo((): ECOption => {
+        void resolvedTheme; // read the colours again once the theme changes
         const chart1Color = resolveColor("var(--chart-1)");
         const chart2Color = resolveColor("var(--chart-2)");
         const primaryColor = resolveCSSVar("--primary");
@@ -266,7 +269,14 @@ function MarketDepthChartInner({
             tooltip: { trigger: "none", showContent: false },
             series: [demandSeries, supplySeries],
         };
-    }, [supplyData, demandData, priceDomain, volumeDomain, clearingPrice]);
+    }, [
+        resolvedTheme,
+        supplyData,
+        demandData,
+        priceDomain,
+        volumeDomain,
+        clearingPrice,
+    ]);
 
     // ── Chart lifecycle ───────────────────────────────────────────────────────
 

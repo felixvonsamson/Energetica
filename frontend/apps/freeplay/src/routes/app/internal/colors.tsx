@@ -184,27 +184,22 @@ function ColorsPage() {
     return (
         <AppShell>
             <div className="flex flex-col gap-10 px-6 lg:px-8 max-w-5xl mx-auto py-8">
-                <section className="flex items-start justify-between gap-4">
-                    <div className="flex flex-col gap-2">
-                        <TypographyH1>
-                            Color &amp; Gauge Legibility
-                        </TypographyH1>
-                        <TypographyLead>
-                            Visual regression sheet for asset colors as rendered
-                            by{" "}
-                            <code className="font-mono text-base">
-                                FacilityGauge
-                            </code>
-                            .
-                        </TypographyLead>
-                        <TypographyMuted>
-                            Each row shows the same gauge at 0%, 25%, 47%, 75%
-                            and 100% fill. The 47% case is the worst for the
-                            label since &quot;47%&quot; spans both the filled
-                            and unfilled portion. Switch your system theme to
-                            verify both light and dark mode.
-                        </TypographyMuted>
-                    </div>
+                <section className="flex flex-col gap-2">
+                    <TypographyH1>Color &amp; Gauge Legibility</TypographyH1>
+                    <TypographyLead>
+                        Visual regression sheet for asset colors as rendered by{" "}
+                        <code className="font-mono text-base">
+                            FacilityGauge
+                        </code>
+                        .
+                    </TypographyLead>
+                    <TypographyMuted>
+                        Each row shows the same gauge at 0%, 25%, 47%, 75% and
+                        100% fill. The 47% case is the worst for the label since
+                        &quot;47%&quot; spans both the filled and unfilled
+                        portion. Switch your system theme to verify both light
+                        and dark mode.
+                    </TypographyMuted>
                 </section>
 
                 {/* ── Focus cases ───────────────────────────────────────── */}

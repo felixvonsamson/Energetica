@@ -42,10 +42,10 @@ export const devRootRedirect: Plugin = {
 
 /**
  * Declares that the app supports light and dark mode, and applies the system's
- * theme before the first paint. Without the declaration, Safari offers to
- * darken the light pages itself; without the script, a dark page flashes light
- * until React starts. `ThemeProvider` in `@energetica/ui` then keeps the `dark`
- * class in step with the system.
+ * theme before the page is first drawn. Without the declaration, Safari offers
+ * to darken the light pages itself; without the script, a dark page flashes
+ * light until React starts. `ThemeProvider` in `@energetica/ui` then keeps the
+ * `dark` class in step with the system.
  */
 export const systemTheme: Plugin = {
     name: "energetica-system-theme",
