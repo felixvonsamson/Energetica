@@ -9,7 +9,7 @@ Each asset (facility, resource, etc.) has a designated color used in:
 - **Gauges** on the profile page
 - **Charts** (future implementation)
 
-All colors support both **light mode** and **dark mode**, with automatic switching based on the user's theme preference.
+All colors support both **light mode** and **dark mode**, with automatic switching based on the system's light or dark setting.
 
 ## How It Works
 

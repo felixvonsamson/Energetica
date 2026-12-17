@@ -13,7 +13,6 @@ import {
     TopBarLogo,
 } from "@energetica/instance/components/top-bar";
 import { Button } from "@energetica/ui/components/button";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { SlidersHorizontal } from "lucide-react";
 
@@ -41,7 +40,6 @@ export function FacilitatorHeader() {
                 <TopBarLogo title="Energetica — Facilitator" />
             </Link>
             <div className="flex items-center gap-2">
-                <ThemeToggle variant="icon-only" />
                 <Button variant="outline" asChild>
                     <Link to="/console">
                         <SlidersHorizontal className="size-4" />

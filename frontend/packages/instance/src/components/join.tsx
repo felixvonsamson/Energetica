@@ -18,7 +18,6 @@ import {
 } from "@energetica/ui/components/card";
 import { InfoBanner } from "@energetica/ui/components/info-banner";
 import { Spinner } from "@energetica/ui/components/spinner";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import {
     TypographyH2,
     TypographyMuted,
@@ -45,20 +44,17 @@ export function JoinHeader({ viewer }: { viewer?: Viewer | null }) {
     return (
         <TopBar>
             <TopBarLogo />
-            <div className="flex items-center gap-3">
-                {viewer && (
-                    <>
-                        <span className="text-sm text-muted-foreground">
-                            Signed in as{" "}
-                            <span className="font-medium text-foreground">
-                                {viewer.username}
-                            </span>
+            {viewer && (
+                <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted-foreground">
+                        Signed in as{" "}
+                        <span className="font-medium text-foreground">
+                            {viewer.username}
                         </span>
-                        <LogOutButton size="sm" />
-                    </>
-                )}
-                <ThemeToggle variant="icon-only" />
-            </div>
+                    </span>
+                    <LogOutButton size="sm" />
+                </div>
+            )}
         </TopBar>
     );
 }

@@ -1,5 +1,4 @@
 import Logo from "@energetica/ui/assets/simplified_logo.svg?react";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { TypographyBrand } from "@energetica/ui/components/typography";
 import { Link } from "@tanstack/react-router";
 
@@ -20,14 +19,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="min-h-screen bg-background">
             <div className="overflow-y-scroll h-screen">
                 <div className="min-h-screen flex flex-col">
-                    <header className="flex items-center justify-between px-6 py-6 lg:px-[15%]">
+                    <header className="flex items-center px-6 py-6 lg:px-[15%]">
                         <Link to="/app" className="flex items-center gap-2">
                             <Logo className="size-9 fill-foreground" />
                             <TypographyBrand className="text-2xl text-foreground">
                                 Energetica
                             </TypographyBrand>
                         </Link>
-                        <ThemeToggle />
                     </header>
                     <div className="lg:px-[15%] flex-1">{children}</div>
                 </div>

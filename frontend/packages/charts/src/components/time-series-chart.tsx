@@ -19,6 +19,7 @@
  * current game tick; the Workshop's counts days of a Trading period.
  */
 
+import { useTheme } from "@energetica/ui/contexts/theme-context";
 import { resolveColor, resolveCSSVar } from "@energetica/ui/lib/color-utils";
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 import { BarChart as EBarChart, LineChart as ELineChart } from "echarts/charts";
@@ -551,7 +552,9 @@ export function TimeSeriesChart({
 
     // ── ECharts option ────────────────────────────────────────────────────────
 
+    const { resolvedTheme } = useTheme();
     const option = useMemo((): ECOption => {
+        void resolvedTheme; // read the colours again once the theme changes
         const ticks = processedData.map((d) => d.tick as number);
         const isBar = config.chartVariant === "area";
 
@@ -925,6 +928,7 @@ export function TimeSeriesChart({
             series,
         };
     }, [
+        resolvedTheme,
         processedData,
         visibleKeys,
         config,

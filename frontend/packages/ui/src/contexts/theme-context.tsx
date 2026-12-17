@@ -1,96 +1,67 @@
-import React from "react";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useSyncExternalStore,
+    type ReactNode,
+} from "react";
 
-export type Theme = "light" | "dark" | "auto";
+export type Theme = "light" | "dark";
 
 interface ThemeContextValue {
-    theme: Theme;
-    resolvedTheme: "light" | "dark";
-    toggleTheme: () => void;
-    setTheme: (theme: Theme) => void;
+    resolvedTheme: Theme;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-interface ThemeProviderProps {
-    children: ReactNode;
+/**
+ * The `dark` class on the document is the source of truth for the theme. It
+ * always changes before React hears about it, so code that reads CSS variables
+ * after a theme change (such as `useAssetColorGetter`) gets the new colours.
+ */
+const root = document.documentElement;
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+const listeners = new Set<() => void>();
+
+/** How many mounted components hold the document in dark mode. */
+let forcedDarkCount = 0;
+
+function applyTheme() {
+    const forced = forcedDarkCount > 0;
+    root.classList.toggle("dark", forced || systemDark.matches);
+    // Scrollbars and native controls follow this property, not the class.
+    root.style.colorScheme = forced ? "dark" : "";
+    listeners.forEach((listener) => listener());
 }
 
-export function ThemeProvider({ children }: ThemeProviderProps) {
-    const [theme, setThemeState] = useState<Theme>(() => {
-        // Check localStorage first
-        const stored = localStorage.getItem("theme") as Theme | null;
-        if (stored !== null) {
-            return stored;
-        }
-
-        // Default to light mode
-        return "light";
-    });
-
-    const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => {
-        if (theme === "auto") {
-            return window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light";
-        }
-        return theme;
-    });
-
-    // Use useLayoutEffect to apply theme SYNCHRONOUSLY before other effects
-    // This ensures the DOM class is updated before useAssetColorGetter tries to read CSS variables
-    React.useLayoutEffect(() => {
-        const root = document.documentElement;
-
-        // Determine the actual theme to apply
-        const newResolvedTheme =
-            theme === "auto"
-                ? window.matchMedia("(prefers-color-scheme: dark)").matches
-                    ? "dark"
-                    : "light"
-                : theme;
-
-        // Apply theme to document
-        root.classList.remove("light", "dark");
-        root.classList.add(newResolvedTheme);
-        setResolvedTheme(newResolvedTheme);
-
-        // Save to localStorage
-        localStorage.setItem("theme", theme);
-
-        // Listen for system preference changes when in auto mode
-        if (theme === "auto") {
-            const mediaQuery = window.matchMedia(
-                "(prefers-color-scheme: dark)",
-            );
-            const handleChange = (e: MediaQueryListEvent) => {
-                const resolved = e.matches ? "dark" : "light";
-                root.classList.remove("light", "dark");
-                root.classList.add(resolved);
-                setResolvedTheme(resolved);
-            };
-
-            mediaQuery.addEventListener("change", handleChange);
-            return () => mediaQuery.removeEventListener("change", handleChange);
-        }
-    }, [theme]);
-
-    const toggleTheme = () => {
-        setThemeState((prev) => {
-            if (prev === "light") return "dark";
-            if (prev === "dark") return "auto";
-            return "light";
-        });
+function subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
     };
+}
 
-    const setTheme = (newTheme: Theme) => {
-        setThemeState(newTheme);
-    };
+function currentTheme(): Theme {
+    return root.classList.contains("dark") ? "dark" : "light";
+}
+
+/**
+ * Keeps the document in the system's light or dark theme. The page's first
+ * theme is set by an inline script, before React starts (see `systemTheme` in
+ * `frontend/vite.shared.ts`).
+ */
+export function ThemeProvider({ children }: { children: ReactNode }) {
+    const resolvedTheme = useSyncExternalStore(subscribe, currentTheme);
+
+    useEffect(() => {
+        applyTheme();
+        systemDark.addEventListener("change", applyTheme);
+        return () => systemDark.removeEventListener("change", applyTheme);
+    }, []);
 
     return (
-        <ThemeContext.Provider
-            value={{ theme, resolvedTheme, toggleTheme, setTheme }}
-        >
+        <ThemeContext.Provider value={{ resolvedTheme }}>
             {children}
         </ThemeContext.Provider>
     );
@@ -102,4 +73,19 @@ export function useTheme() {
         throw new Error("useTheme must be used within ThemeProvider");
     }
     return context;
+}
+
+/**
+ * Holds the document in dark mode while the calling component is mounted,
+ * whatever the system's theme.
+ */
+export function useForcedDark() {
+    useLayoutEffect(() => {
+        forcedDarkCount += 1;
+        applyTheme();
+        return () => {
+            forcedDarkCount -= 1;
+            applyTheme();
+        };
+    }, []);
 }

@@ -13,6 +13,7 @@ import {
     loadDeploymentEnv,
     resolveLobbyProxyTarget,
     rewriteSetCookieForLocalhost,
+    systemTheme,
 } from "../../vite.shared";
 
 export default defineConfig(({ mode }) => {
@@ -35,6 +36,7 @@ export default defineConfig(({ mode }) => {
                 target: "react",
                 autoCodeSplitting: true,
             }),
+            systemTheme,
             tailwindcss(),
             // @energetica/ui components such as Money import SVGs as React
             // components (`?react`).

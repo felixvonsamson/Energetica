@@ -13,6 +13,7 @@ import {
     explicitBackendUrl,
     loadDeploymentEnv,
     rewriteSetCookieForLocalhost,
+    systemTheme,
 } from "../../vite.shared";
 
 export default defineConfig(({ mode, command }) => {
@@ -32,6 +33,7 @@ export default defineConfig(({ mode, command }) => {
                 target: "react",
                 autoCodeSplitting: true,
             }),
+            systemTheme,
             tailwindcss(),
             // The logo and the coin icon are SVGs imported as React components (`?react`).
             svgr({

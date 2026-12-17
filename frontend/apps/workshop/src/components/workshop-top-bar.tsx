@@ -10,8 +10,8 @@
  * that opens the control room, the projector's dashboard, in a new tab (#1289).
  * The account menu leads back to the lobby and logs out (#1249).
  *
- * On a phone, the buttons on the right show only their icons, and the theme
- * toggle moves into the account menu, so the bar fits without scrolling.
+ * On a phone, the buttons on the right show only their icons, so the bar fits
+ * without scrolling.
  */
 
 import { lobbyHref } from "@energetica/core/instances";
@@ -22,11 +22,9 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@energetica/ui/components/dropdown-menu";
 import { Money } from "@energetica/ui/components/money";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { TypographyBrand } from "@energetica/ui/components/typography";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import {
@@ -124,7 +122,6 @@ export function WorkshopTopBar({
                     <AdvanceButton session={session} />
                 )}
                 <ControlRoomButton />
-                <ThemeToggle variant="icon-only" className="hidden md:flex" />
                 {entry && (
                     <AccountMenu
                         name={
@@ -229,10 +226,6 @@ function AccountMenu({ name }: { name: ReactNode }) {
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem asChild className="md:hidden">
-                    <ThemeToggle variant="menu-item" />
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="md:hidden" />
                 {/* On a single-origin host the lobby sends a logged-in
                     account straight back here, so there is no lobby to go to. */}
                 {!isSingleOriginHost() && (

@@ -11,7 +11,6 @@ import {
     TopBar,
     TopBarLogo,
 } from "@energetica/instance/components/top-bar";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { Link, useLocation } from "@tanstack/react-router";
 
 const NAV_LINKS = [
@@ -38,7 +37,6 @@ export function FacilitatorHeader() {
                 <TopBarLogo title="Energetica — Facilitator" />
             </Link>
             <div className="flex items-center gap-2">
-                <ThemeToggle variant="icon-only" />
                 <BackToLobbyButton />
                 <LogOutButton />
             </div>

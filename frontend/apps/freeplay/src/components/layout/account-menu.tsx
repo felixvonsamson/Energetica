@@ -11,8 +11,8 @@
  *   The item is hidden when there is no other run to switch to.
  * - On desktop "Switch run" is a side submenu. On mobile a side submenu does not
  *   fit next to the menu, so the runs expand in place below it instead.
- * - On mobile the menu also carries Notifications and the theme toggle, which are
- *   separate top-bar buttons on desktop.
+ * - On mobile the menu also carries Notifications, which is a separate top-bar
+ *   button on desktop.
  *
  * On a single-origin proxy host (e.g. energetica.ethz.ch) exactly one run is
  * reachable and the lobby is the same origin, so "Switch run" and "Open lobby"
@@ -50,7 +50,6 @@ import {
     DropdownMenuTrigger,
 } from "@energetica/ui/components/dropdown-menu";
 import { RunBadgeLabel } from "@energetica/ui/components/run-badge-label";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { useIsMobile } from "@energetica/ui/hooks/use-mobile";
 import { cn } from "@energetica/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -272,9 +271,6 @@ export function AccountMenu({
                                 count={unreadCount}
                                 className="ml-auto"
                             />
-                        </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                            <ThemeToggle variant="menu-item" />
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                     </>

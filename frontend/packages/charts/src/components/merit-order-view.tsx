@@ -16,6 +16,7 @@ import {
     SegmentedPicker,
     SegmentedPickerOption,
 } from "@energetica/ui/components/segmented-picker";
+import { useTheme } from "@energetica/ui/contexts/theme-context";
 import { resolveColor, resolveCSSVar } from "@energetica/ui/lib/color-utils";
 import { CustomChart, LineChart as ELineChart } from "echarts/charts";
 import type { CustomSeriesOption, LineSeriesOption } from "echarts/charts";
@@ -379,7 +380,9 @@ function MeritOrderViewInner({
 
     // ── ECharts option ────────────────────────────────────────────────────────
 
+    const { resolvedTheme } = useTheme();
     const option = useMemo((): ECOption => {
+        void resolvedTheme; // read the colours again once the theme changes
         const mutedColor = resolveCSSVar("--muted-foreground");
         const chart1Color = resolveColor("var(--chart-1)");
         const chart2Color = resolveColor("var(--chart-2)");
@@ -644,6 +647,7 @@ function MeritOrderViewInner({
             series,
         };
     }, [
+        resolvedTheme,
         supplyBlocks,
         demandBlocks,
         supplyCurve,

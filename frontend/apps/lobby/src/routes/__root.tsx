@@ -11,7 +11,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@energetica/ui/components/dropdown-menu";
-import { ThemeToggle } from "@energetica/ui/components/theme-toggle";
 import { TypographyBrand } from "@energetica/ui/components/typography";
 import {
     createRootRoute,
@@ -35,7 +34,7 @@ export const Route = createRootRoute({
 /**
  * The lobby shell: a slim header over a narrow centered column — a front door,
  * not a dashboard. The header holds the wordmark, a "Website" link back to the
- * landing page, the theme toggle and, when signed in, the account menu.
+ * landing page and, when signed in, the account menu.
  */
 function RootComponent() {
     const { data: myRuns } = useMyRuns();
@@ -67,7 +66,6 @@ function RootComponent() {
                             <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                     </Button>
-                    <ThemeToggle />
                     {myRuns != null && (
                         <LobbyAccountMenu username={myRuns.username} />
                     )}

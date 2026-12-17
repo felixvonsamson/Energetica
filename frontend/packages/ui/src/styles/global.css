@@ -139,6 +139,10 @@
        These values are swapped at runtime for theming
        ============================================ */
     :root {
+        /* Scrollbars and native form controls follow the system theme, as the
+           `.dark` class does, unless a page calls useForcedDark(). */
+        color-scheme: light dark;
+
         /* shadcn/ui semantic colors (light mode) */
         --topbar: var(--color-pine-100);
         --topbar-height: 3.5rem;

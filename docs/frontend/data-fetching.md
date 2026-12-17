@@ -140,7 +140,7 @@ const result = await apiClient.post("/endpoint", { key: "value" });
 await apiClient.post("/facilities/123:start");
 
 // PATCH request
-await apiClient.patch("/players/me/settings", { theme: "dark" });
+await apiClient.patch("/players/me/settings", { show_disclaimer: false });
 
 // DELETE request
 await apiClient.delete("/asks/456");
