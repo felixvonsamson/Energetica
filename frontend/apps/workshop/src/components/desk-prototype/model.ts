@@ -21,6 +21,7 @@ interface ObjectSpec {
 export type ObjectId =
     | "tablet"
     | "newspaper"
+    | "oldnews"
     | "welcome"
     | "brochure"
     | "cards"
@@ -34,6 +35,12 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
     newspaper: {
         name: "Newspaper",
         key: "n",
+        face: [270, 190],
+        open: [900, 900],
+    },
+    oldnews: {
+        name: "Last Round's newspaper",
+        key: "o",
         face: [270, 190],
         open: [900, 900],
     },
@@ -63,14 +70,18 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
 
 export const OBJECT_IDS = Object.keys(OBJECTS) as ObjectId[];
 
-export type VariantKey = "A" | "B" | "C";
+export type VariantKey = "D" | "E";
 export const VARIANTS: { key: VariantKey; name: string }[] = [
-    { key: "A", name: "Overhead" },
-    { key: "B", name: "Back shelf" },
-    { key: "C", name: "Desk steps back" },
+    { key: "D", name: "Inbox and archive" },
+    { key: "E", name: "Work mat" },
 ];
 
-export type MomentId = "before" | "r1-invest" | "r2-invest" | "r2-prices";
+export type MomentId =
+    | "before"
+    | "r1-invest"
+    | "r2-invest"
+    | "r2-prices"
+    | "r3-invest";
 
 export interface Moment {
     id: MomentId;
@@ -79,8 +90,11 @@ export interface Moment {
     season: Season | null;
     phase: string;
     objects: readonly ObjectId[];
-    /** What the clock announces when the moment starts. */
-    news: { title: string; body: string; opens: ObjectId } | null;
+    /**
+     * What the clock announces when the moment starts, and the objects it talks
+     * about. The note never opens them: it shows the player where they are.
+     */
+    news: { title: string; body: string; points: ObjectId[] } | null;
 }
 
 export const MOMENTS: readonly Moment[] = [
@@ -103,7 +117,7 @@ export const MOMENTS: readonly Moment[] = [
         news: {
             title: "Round 1 has started",
             body: "Choose your first facilities in the brochure.",
-            opens: "brochure",
+            points: ["brochure"],
         },
     },
     {
@@ -124,8 +138,8 @@ export const MOMENTS: readonly Moment[] = [
         ],
         news: {
             title: "Round 2 has started",
-            body: "The newspaper is out, and there is a vote.",
-            opens: "newspaper",
+            body: "There is a newspaper to read and a vote to cast.",
+            points: ["newspaper", "ballot"],
         },
     },
     {
@@ -144,8 +158,30 @@ export const MOMENTS: readonly Moment[] = [
         ],
         news: {
             title: "Price setting has started",
-            body: "Set your prices for spring.",
-            opens: "prices",
+            body: "Set your prices for spring on the price sheet.",
+            points: ["prices"],
+        },
+    },
+    {
+        id: "r3-invest",
+        label: "Round 3, investing",
+        round: 3,
+        season: null,
+        phase: "Investment",
+        objects: [
+            "tablet",
+            "welcome",
+            "oldnews",
+            "newspaper",
+            "brochure",
+            "cards",
+            "budget",
+            "loan",
+        ],
+        news: {
+            title: "Round 3 has started",
+            body: "A new newspaper is out.",
+            points: ["newspaper"],
         },
     },
 ];
@@ -166,55 +202,58 @@ export interface Pose {
 /** [x %, y %, degrees, size] */
 type Place = readonly [number, number, number, number?];
 
-const PLACES: Record<VariantKey, Record<ObjectId, Place>> = {
-    A: {
-        tablet: [27, 34, -2],
-        newspaper: [15, 80, -5],
-        welcome: [6, 56, 8],
-        brochure: [50, 35, 2],
-        cards: [45, 84, 0],
-        budget: [66, 81, 3],
-        loan: [65, 38, -3],
-        ballot: [81, 66, 4],
-        prices: [57, 44, 2],
-    },
-    B: {
-        tablet: [19, 48, -1],
-        newspaper: [18, 86, -2],
-        welcome: [9, 11, -2, 0.75],
-        brochure: [41, 47, 1],
-        cards: [43, 86, 0],
-        budget: [63, 84, 1],
-        loan: [56, 47, -1],
-        ballot: [70, 47, 1],
-        prices: [57, 52, 1],
-    },
-    C: {
-        tablet: [21, 32, 0],
-        newspaper: [21, 78, 0],
-        welcome: [6, 62, 0],
-        brochure: [43, 33, 0],
-        cards: [46, 80, 0],
-        budget: [65, 79, 0],
-        loan: [59, 33, 0],
-        ballot: [75, 33, 0],
-        prices: [63, 48, 0],
-    },
+/**
+ * D: every object has one fixed place, and the desk's two trays say what they
+ * are for. The inbox holds what waits for the player; the archive holds what is
+ * over: answered papers, the welcome card, old newspapers.
+ */
+const TRAYS: Record<ObjectId, Place> = {
+    tablet: [26, 31, -1],
+    brochure: [50, 33, 1],
+    budget: [66, 34, -1],
+    newspaper: [35, 79, -2],
+    cards: [60, 81, 0],
+    loan: [83.8, 51, -2],
+    ballot: [92, 78, 2],
+    prices: [88, 62, 0, 1.05],
+    welcome: [8, 77, -5, 0.8],
+    oldnews: [13, 84, 3, 0.72],
 };
 
-/** Objects out of the way, half off the desk or put away on the shelf. */
-const TUCKED: Record<VariantKey, Partial<Record<ObjectId, Place>>> = {
-    A: { brochure: [99, 74, -8], cards: [45, 100, 0] },
-    B: { brochure: [22, 11, 0, 0.55], cards: [43, 100, 0] },
-    C: { brochure: [92, 8, 0], cards: [46, 99, 0] },
+/**
+ * E: the mat in the middle holds what this phase asks of the player. Things to
+ * look at lie around it, and what is over is pushed to the bottom left corner.
+ */
+const MAT: Record<ObjectId, Place> = {
+    tablet: [13, 23, -1],
+    newspaper: [12, 59, 2],
+    brochure: [36, 32, 0],
+    loan: [52, 30, 0],
+    ballot: [66, 30, 0],
+    cards: [42, 76, 0],
+    budget: [64, 75, 0],
+    prices: [51.5, 49, 0, 1.35],
+    welcome: [5, 96, -5, 0.85],
+    oldnews: [13, 99, 3, 0.8],
+};
+const OFF_THE_MAT: Partial<Record<ObjectId, Place>> = {
+    brochure: [90, 50, 3],
+    cards: [89, 85, 0, 0.9],
 };
 
-/** B's tray for answered papers, in %. */
-export const TRAY = { x: 88, y: 62 };
+/** The regions drawn on the desk, in % of it. */
+export const INBOX = { left: 77, top: 33, width: 22, height: 60 };
+export const ARCHIVE = { left: 1.2, top: 61, width: 21, height: 36 };
+export const MAT_AREA = { left: 26, top: 5, width: 51, height: 90 };
+export const CORNER = { left: 0, top: 86, width: 24, height: 14 };
 
-export const isTucked = (id: ObjectId, moment: Moment) =>
-    (moment.id === "before" || moment.id === "r2-prices") &&
-    (id === "brochure" || id === "cards");
+/** What the phase asks of the player: E's mat. */
+export const onMat = (id: ObjectId, moment: Moment) =>
+    moment.phase === "Investment"
+        ? ["brochure", "cards", "budget", "loan", "ballot"].includes(id)
+        : moment.phase === "Price setting"
+          ? id === "prices"
+          : id === "welcome";
 
 export function deskPose(
     variant: VariantKey,
@@ -223,16 +262,20 @@ export function deskPose(
     stage: Stage,
     answered: boolean,
 ): Pose {
-    let place = PLACES[variant][id];
-    if (isTucked(id, moment)) place = TUCKED[variant][id] ?? place;
-    // Before the first newspaper, the welcome card has the middle of the desk.
+    let place = variant === "D" ? TRAYS[id] : MAT[id];
+    if (variant === "E" && !onMat(id, moment)) place = OFF_THE_MAT[id] ?? place;
+    // Before the start, the welcome card is the thing to read.
     if (id === "welcome" && moment.id === "before")
-        place = [56, 52, variant === "C" ? 0 : 3, 1.3];
-    if (variant === "B" && answered)
+        place = variant === "D" ? [88, 62, -2, 1.3] : [51.5, 50, 0, 1.9];
+    if (answered)
         place =
-            id === "loan"
-                ? [TRAY.x, TRAY.y - 1, -2, 0.8]
-                : [TRAY.x, TRAY.y + 2, 3, 0.8];
+            variant === "D"
+                ? id === "loan"
+                    ? [15, 76, -3, 0.75]
+                    : [18.5, 80, 4, 0.75]
+                : id === "loan"
+                  ? [17, 97, -3, 0.75]
+                  : [21, 98, 4, 0.75];
     const fit = Math.min(stage.width / 1280, stage.height / 720);
     return {
         x: (place[0] / 100) * stage.width,
@@ -242,32 +285,5 @@ export function deskPose(
     };
 }
 
-export const BAND_HEIGHT = 116;
-
-/** C, once something is open: the objects in a row along the bottom. */
-export function bandPoses(
-    ids: readonly ObjectId[],
-    stage: Stage,
-): Partial<Record<ObjectId, Pose>> {
-    const poses: Partial<Record<ObjectId, Pose>> = {};
-    let x = 20;
-    for (const id of ids) {
-        const [w, h] = OBJECTS[id].face;
-        const scale = Math.min(84 / h, 124 / w);
-        poses[id] = {
-            x: x + (w * scale) / 2,
-            y: stage.height - BAND_HEIGHT / 2,
-            rotate: 0,
-            scale,
-        };
-        x += w * scale + 16;
-    }
-    return poses;
-}
-
-/** The room kept free above and below open objects. */
-export const OPEN_AREA: Record<VariantKey, { top: number; bottom: number }> = {
-    A: { top: 68, bottom: 14 },
-    B: { top: 128, bottom: 14 },
-    C: { top: 14, bottom: BAND_HEIGHT + 10 },
-};
+/** The room kept free above and below open objects: the clock's line. */
+export const OPEN_AREA = { top: 68, bottom: 14 };

@@ -1,19 +1,20 @@
 /**
- * PROTOTYPE (#1458, #1575) — throwaway. The Workshop's home screen as a desk,
- * in three variants that differ in how the desk and its clock stay within reach
- * while objects are open:
+ * PROTOTYPE (#1458, #1575) — throwaway. The Workshop's home screen as a desk
+ * seen from above, round 2. The two variants differ in what the desk's regions
+ * mean:
  *
- * - A, "Overhead": the desk seen from above, with loose papers. Open objects
- *   cover it and are slid aside. The clock shrinks to one line above them. An
- *   answered paper turns over where it lies.
- * - B, "Back shelf": a shelf along the back holds the clock and whatever is put
- *   away, and nothing ever covers it. Answered papers go into a tray.
- * - C, "Desk steps back": when something is picked up, the desk shrinks to a
- *   strip along the bottom with every object still in it. Answered papers are
- *   stamped and dimmed in place.
+ * - D, "Inbox and archive": every object has one fixed place. An inbox tray holds
+ *   what waits for the player, an archive tray holds what is over.
+ * - E, "Work mat": a mat in the middle holds what this phase asks of the player,
+ *   and things move on and off it as phases change.
+ *
+ * One rule decides what a click does. While the desk is dimmed, a click
+ * anywhere outside the open object puts it down. While the desk is lit, objects
+ * can be picked up. Sliding an open object to a side lights the desk again, and
+ * the next object picked up shares the screen with it.
  *
  * Keys: each object's letter picks it up or puts it down, Escape puts
- * everything down, Shift with ← or → slides the front object aside and back.
+ * everything down, Shift with ← or → slides an object to that side.
  */
 
 import { cn } from "@energetica/ui/lib/utils";
@@ -21,17 +22,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Clock, type ClockProps } from "@/components/desk-prototype/clock";
 import {
-    BAND_HEIGHT,
-    bandPoses,
+    ARCHIVE,
+    CORNER,
     deskPose,
-    isTucked,
+    INBOX,
+    MAT_AREA,
     type Moment,
     type ObjectId,
     OBJECTS,
+    onMat,
     OPEN_AREA,
     type Pose,
     type Stage,
-    TRAY,
     type VariantKey,
 } from "@/components/desk-prototype/model";
 import {
@@ -44,8 +46,10 @@ import {
     panelClass,
 } from "@/components/desk-prototype/objects";
 import {
+    type Frame,
     type OpenItem,
     OpenObject,
+    PEEK,
     type Side,
 } from "@/components/desk-prototype/open-object";
 import { type NavPosition, useNavAt } from "@/components/nav-prototype/use-nav";
@@ -57,8 +61,6 @@ import {
 } from "@/hooks/use-workshop";
 
 export type Backdrop = "none" | "dim" | "blur";
-/** Where a second object opens: in the widest gap, or always on its own side. */
-export type Placement = "gap" | "side";
 
 export const PHASE_MS = 3 * 60_000;
 
@@ -75,19 +77,81 @@ ${NOW_PULSE_KEYFRAMES}
     15%, 45%, 75% { transform: rotate(-3deg); }
     30%, 60%, 90% { transform: rotate(3deg); }
 }
+@keyframes desk-wave {
+    0%, 60%, 100% { transform: rotate(0); }
+    12%, 36% { transform: rotate(-5deg); }
+    24%, 48% { transform: rotate(5deg); }
+}
 @keyframes desk-nag { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(5px); } }`;
 
 const NEWS_FONTS =
     "https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Playfair+Display:wght@900&display=swap";
 
-const READS_LEFT: ObjectId[] = ["tablet", "newspaper", "welcome"];
+const MARGIN = 12;
+/** Objects this narrow keep their width when two share the screen. */
+const NARROW = 460;
+const DEFAULT_STAGE: Stage = { width: 1280, height: 720 };
+
+/** Where each open object goes: alone, side by side, or slid aside. */
+function framesOf(
+    active: OpenItem[],
+    stage: Stage,
+    portrait: boolean,
+): Partial<Record<ObjectId, Frame>> {
+    const room = stage.height - OPEN_AREA.top - OPEN_AREA.bottom;
+    const sizes = active.map(({ id }) => {
+        const [width, height] =
+            id === "tablet" && portrait ? [540, 900] : OBJECTS[id].open;
+        return {
+            width: Math.min(width, stage.width - 2 * MARGIN),
+            height: Math.min(height, room),
+        };
+    });
+    const frames: Partial<Record<ObjectId, Frame>> = {};
+    const put = (index: number, left: number, width: number) => {
+        const height = sizes[index]!.height;
+        frames[active[index]!.id] = {
+            left,
+            top: OPEN_AREA.top + (room - height) / 2,
+            width,
+            height,
+        };
+    };
+    if (active.length === 1) {
+        const { width } = sizes[0]!;
+        const { aside, side } = active[0]!;
+        put(
+            0,
+            !aside
+                ? (stage.width - width) / 2
+                : side === "left"
+                  ? PEEK - width
+                  : stage.width - PEEK,
+            width,
+        );
+    } else if (active.length === 2) {
+        const left = active[0]!.side === "left" ? 0 : 1;
+        const right = 1 - left;
+        const available = stage.width - 3 * MARGIN;
+        let widthLeft = sizes[left]!.width;
+        let widthRight = sizes[right]!.width;
+        if (widthLeft + widthRight > available) {
+            if (widthRight <= NARROW) widthLeft = available - widthRight;
+            else if (widthLeft <= NARROW) widthRight = available - widthLeft;
+            else widthLeft = widthRight = available / 2;
+        }
+        const start = (stage.width - widthLeft - widthRight - MARGIN) / 2;
+        put(left, start, widthLeft);
+        put(right, start + widthLeft + MARGIN, widthRight);
+    }
+    return frames;
+}
 
 export function Desk({
     variant,
     moment,
     phaseStart,
     backdrop,
-    placement,
     reduced,
 }: {
     variant: VariantKey;
@@ -95,7 +159,6 @@ export function Desk({
     /** When the moment's (fake) timer started. */
     phaseStart: number;
     backdrop: Backdrop;
-    placement: Placement;
     reduced: boolean;
 }) {
     const stageRef = useRef<HTMLDivElement>(null);
@@ -113,103 +176,110 @@ export function Desk({
         return () => observer.disconnect();
     }, []);
 
-    /** Back to front. */
-    const [items, setItems] = useState<OpenItem[]>([]);
-    const update = (id: ObjectId, change: Partial<OpenItem>) =>
-        setItems((all) =>
-            all.map((item) => (item.id === id ? { ...item, ...change } : item)),
-        );
-    const putDown = (id: ObjectId) => update(id, { closing: true });
-
+    // The answered paper puts itself down once its stamp has been seen.
+    const putDownLater = useRef<(id: ObjectId) => void>(() => {});
     const game = useGame(moment, (id) =>
-        // The answered paper puts itself down once its stamp has been seen.
-        setTimeout(() => putDown(id), 900),
+        setTimeout(() => putDownLater.current(id), 900),
     );
     const late = useLate(phaseStart, moment);
 
+    const [items, setItems] = useState<OpenItem[]>([]);
     const [newsFor, setNewsFor] = useState<Moment["id"] | null>(null);
+    const [pointing, setPointing] = useState(false);
+
+    const active = items.filter((item) => item.closing === null);
+    const frames = framesOf(active, stage ?? DEFAULT_STAGE, game.portrait);
+    const aside = active.find((item) => item.aside);
+    const compact = active.length > 0;
+    /** The desk is dimmed, and a click on it puts everything down. */
+    const blocked = compact && !aside;
 
     // A new moment: whatever left the desk is gone, and the clock says so.
     const [seenMoment, setSeenMoment] = useState(moment.id);
     if (seenMoment !== moment.id) {
         setSeenMoment(moment.id);
-        setItems(items.filter((item) => moment.objects.includes(item.id)));
+        const left = items.filter((item) => moment.objects.includes(item.id));
+        setItems(left.length === 1 ? left.map(alone) : left);
         setNewsFor(moment.news ? moment.id : null);
+        setPointing(false);
     }
 
-    const open = items.filter((item) => !item.closing);
-    const compact = open.length > 0;
-    const inBand = variant === "C" && compact;
-
-    const band = stage && inBand ? bandPoses(moment.objects, stage) : null;
     const poseOf = (id: ObjectId): Pose =>
-        band?.[id] ??
         deskPose(
             variant,
             moment,
             id,
-            stage ?? { width: 1280, height: 720 },
+            stage ?? DEFAULT_STAGE,
             answerOf(game, id) !== null,
         );
 
-    const area = OPEN_AREA[variant];
-    function sizeOf(id: ObjectId): Stage {
-        const room = stage ?? { width: 1280, height: 720 };
-        let [width, height] = OBJECTS[id].open;
-        if (id === "tablet" && game.portrait) [width, height] = [540, 900];
-        return {
-            width: Math.min(width, room.width - 32),
-            height: Math.min(height, room.height - area.top - area.bottom),
-        };
+    /** Puts some objects down; one left over has the screen to itself. */
+    function putDown(gone: (item: OpenItem) => boolean) {
+        const staying = active.filter((item) => !gone(item));
+        setItems(
+            items.map((item) => {
+                if (item.closing) return item;
+                if (gone(item))
+                    return { ...item, closing: frames[item.id] ?? null };
+                return staying.length === 1 && !item.aside ? alone(item) : item;
+            }),
+        );
+    }
+    useEffect(() => {
+        putDownLater.current = (id) => putDown((item) => item.id === id);
+    });
+
+    function slide(id: ObjectId, side: Side | null) {
+        setItems(
+            items.map((item) => {
+                if (item.closing) return item;
+                if (item.id === id)
+                    return { ...item, side, aside: side !== null };
+                // Sliding one of two aside makes room for another partner.
+                return { ...item, closing: frames[item.id] ?? null };
+            }),
+        );
     }
 
-    const toFront = (id: ObjectId) =>
-        setItems((all) =>
-            all.at(-1)?.id === id
-                ? all
-                : [
-                      ...all.filter((item) => item.id !== id),
-                      ...all.filter((item) => item.id === id),
-                  ],
-        );
-    const putAllDown = () =>
-        setItems((all) => all.map((item) => ({ ...item, closing: true })));
-
     function pickUp(id: ObjectId) {
-        if (!stage) return;
-        if (moment.news?.opens === id) setNewsFor(null);
-        const already = items.find((item) => item.id === id);
-        if (already) {
-            update(id, { closing: false, parked: null });
-            toFront(id);
-            return;
+        if (moment.news?.points.includes(id)) {
+            setNewsFor(null);
+            setPointing(false);
         }
-        const { width } = sizeOf(id);
-        const inView = open
-            .filter((item) => !item.parked)
-            .map((item) => ({
-                left: item.left,
-                right: item.left + sizeOf(item.id).width,
-            }));
-        let left = (stage.width - width) / 2;
-        if (placement === "side") {
-            left = READS_LEFT.includes(id) ? 12 : stage.width - width - 12;
-        } else if (inView.length > 0) {
-            const gapLeft = Math.min(...inView.map((box) => box.left));
-            const gapRight =
-                stage.width - Math.max(...inView.map((box) => box.right));
-            left = gapLeft > gapRight ? 12 : stage.width - width - 12;
-        }
+        if (active.some((item) => item.id === id)) return slide(id, null);
+        // Next to the one slid aside, which comes back. From the keyboard, a
+        // third object takes the second one's place, and without an object
+        // slid aside the new one takes the old one's place.
+        const partner = aside ?? (active.length === 2 ? active[0] : undefined);
+        const side: Side | null = partner
+            ? partner.side === "left"
+                ? "right"
+                : "left"
+            : null;
+        const before = items.find((item) => item.id === id);
         setItems([
-            ...items,
-            { id, left, parked: null, closing: false, from: poseOf(id) },
+            ...items
+                .filter((item) => item.id !== id)
+                .map((item) => {
+                    if (item.closing) return item;
+                    if (item.id === partner?.id)
+                        return { ...item, aside: false };
+                    return { ...item, closing: frames[item.id] ?? null };
+                }),
+            {
+                id,
+                side,
+                aside: false,
+                closing: null,
+                from: before?.from ?? poseOf(id),
+            },
         ]);
     }
 
     useKeys((event) => {
-        const front = open.at(-1);
-        if (event.key === "Escape") return putAllDown();
-        if (event.shiftKey && front && event.key.startsWith("Arrow")) {
+        if (event.key === "Escape") return putDown(() => true);
+        const last = active.at(-1);
+        if (event.shiftKey && last && event.key.startsWith("Arrow")) {
             const side: Side | null =
                 event.key === "ArrowLeft"
                     ? "left"
@@ -217,131 +287,99 @@ export function Desk({
                       ? "right"
                       : null;
             if (!side) return;
-            const back = front.parked !== null && front.parked !== side;
-            update(front.id, { parked: back ? null : side });
-            return;
+            // Away from its side brings it back; with two, picks that side's.
+            if (last.aside)
+                return last.side === side ? undefined : slide(last.id, null);
+            const target = active.find((item) => item.side === side) ?? last;
+            return slide(target.id, side);
         }
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         const id = moment.objects.find(
             (candidate) => OBJECTS[candidate].key === event.key.toLowerCase(),
         );
         if (!id) return;
-        const item = open.find((candidate) => candidate.id === id);
-        if (item && !item.parked) putDown(id);
+        const item = active.find((candidate) => candidate.id === id);
+        if (item && !item.aside) putDown((other) => other.id === id);
         else pickUp(id);
     });
 
-    const dimmed =
-        compact && !inBand && backdrop !== "none"
-            ? backdrop === "blur"
-                ? "brightness-75 blur-[3px]"
-                : "brightness-[0.62]"
-            : null;
-    // Turning the tablet keeps its centre where it is.
-    const turn = () => {
-        const tablet = items.find((item) => item.id === "tablet");
-        const before = sizeOf("tablet").width;
-        const after = Math.min(
-            game.portrait ? OBJECTS.tablet.open[0] : 540,
-            (stage?.width ?? 1280) - 32,
-        );
-        if (tablet)
-            update("tablet", { left: tablet.left + (before - after) / 2 });
-        game.turnTablet();
-    };
-
     return (
-        // Escape is the keyboard's way to do what clicking the bare desk does.
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <div
             ref={stageRef}
             className={cn(
                 "relative min-h-0 flex-1 overflow-hidden bg-[#86a07a] select-none dark:bg-[#22332a]",
-                reduced && "**:animate-none! **:[transition-duration:1ms]!",
+                reduced &&
+                    "**:animate-none! **:[transition-duration:1ms]! **:[transition-delay:0ms]!",
             )}
-            onClick={(event) => {
-                if (event.target === event.currentTarget) putAllDown();
-            }}
         >
             <style>{KEYFRAMES}</style>
             <link rel="stylesheet" href={NEWS_FONTS} />
-
-            {/* The light over the desk, and the desk's own furniture. */}
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,250,225,0.28),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_55%,rgba(0,0,0,0.28))] dark:bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,236,180,0.13),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_50%,rgba(0,0,0,0.45))]" />
-            {variant === "B" ? (
-                <>
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-[112px] border-b-[9px] border-[#8a6538] bg-[linear-gradient(#b98d56,#a87c47)] shadow-[0_7px_16px_rgba(0,0,0,0.35)] dark:border-[#3c2b17] dark:bg-[linear-gradient(#5c4527,#4b371e)]" />
-                    {moment.phase === "Investment" ? (
-                        <div
-                            className={cn(
-                                "pointer-events-none absolute flex h-[38%] w-[15%] -translate-x-1/2 -translate-y-1/2 items-end justify-center rounded-lg border-[7px] border-[#8a6538] bg-[#6f8a64] pb-1 text-[15px] font-semibold text-white shadow-[inset_0_5px_14px_rgba(0,0,0,0.4)] dark:border-[#5c4527] dark:bg-[#1a2820]",
-                                dimmed,
-                            )}
-                            style={{ left: `${TRAY.x}%`, top: `${TRAY.y}%` }}
-                        >
-                            Answered
-                        </div>
-                    ) : null}
-                </>
-            ) : null}
-            {variant === "C" ? (
-                <div
-                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/20 transition-transform duration-300"
-                    style={{
-                        height: BAND_HEIGHT,
-                        transform: inBand ? "none" : "translateY(100%)",
-                    }}
-                />
+            <Regions variant={variant} moment={moment} game={game} />
+
+            {stage ? (
+                // Out of reach of the keyboard too while the desk is dimmed.
+                <div inert={blocked}>
+                    {moment.objects.map((id, index) => {
+                        const item = items.find((other) => other.id === id);
+                        return (
+                            <DeskObject
+                                key={id}
+                                id={id}
+                                index={index}
+                                game={game}
+                                pose={poseOf(id)}
+                                // With reduced motion it is back at once.
+                                away={
+                                    item !== undefined &&
+                                    !(reduced && item.closing)
+                                }
+                                late={late}
+                                pointedAt={
+                                    pointing &&
+                                    newsFor === moment.id &&
+                                    !!moment.news?.points.includes(id)
+                                }
+                                onPick={() => pickUp(id)}
+                            />
+                        );
+                    })}
+                </div>
             ) : null}
 
-            {stage
-                ? moment.objects.map((id, index) => (
-                      <DeskObject
-                          key={id}
-                          id={id}
-                          index={index}
-                          game={game}
-                          pose={poseOf(id)}
-                          variant={variant}
-                          tucked={isTucked(id, moment) && !inBand}
-                          inBand={inBand}
-                          away={items.some((item) => item.id === id)}
-                          late={late}
-                          // The shelf is never dimmed.
-                          dimmed={
-                              variant === "B" &&
-                              (id === "welcome" ||
-                                  (id === "brochure" && isTucked(id, moment)))
-                                  ? null
-                                  : dimmed
-                          }
-                          onPick={() => pickUp(id)}
-                      />
-                  ))
-                : null}
+            {/* Over the desk, under the open objects. */}
+            <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Put everything down"
+                onClick={() => putDown(() => true)}
+                className={cn(
+                    "absolute inset-0 z-[90] cursor-default transition-opacity duration-300",
+                    blocked ? "opacity-100" : "pointer-events-none opacity-0",
+                    backdrop === "dim" && "bg-black/40",
+                    backdrop === "blur" && "bg-black/20 backdrop-blur-[4px]",
+                )}
+            />
 
             {stage
-                ? items.map((item, index) => {
-                      const size = sizeOf(item.id);
-                      const room = stage.height - area.top - area.bottom;
+                ? items.map((item) => {
+                      const frame = item.closing ?? frames[item.id];
+                      if (!frame) return null;
                       return (
                           <OpenObject
                               key={item.id}
                               item={item}
-                              size={size}
-                              top={area.top + (room - size.height) / 2}
+                              frame={frame}
                               stage={stage}
                               home={poseOf(item.id)}
-                              zIndex={100 + index}
+                              zIndex={item.closing ? 99 : 100}
                               reduced={reduced}
                               className={panelClass(item.id)}
                               face={<Face id={item.id} game={game} />}
-                              onFront={() => toFront(item.id)}
-                              onPark={(parked) => update(item.id, { parked })}
-                              onMove={(left) =>
-                                  update(item.id, { left, parked: null })
+                              onSlide={(side) => slide(item.id, side)}
+                              onPutDown={() =>
+                                  putDown((other) => other.id === item.id)
                               }
-                              onPutDown={() => putDown(item.id)}
                               onClosed={() =>
                                   setItems((all) =>
                                       all.filter(
@@ -352,27 +390,100 @@ export function Desk({
                                   )
                               }
                           >
-                              <Contents
-                                  id={item.id}
-                                  game={{ ...game, turnTablet: turn }}
-                              />
+                              <Contents id={item.id} game={game} />
                           </OpenObject>
                       );
                   })
                 : null}
 
+            {aside ? (
+                <p className="pointer-events-none absolute top-4 left-24 z-[95] rounded-full bg-[#23352a] px-4 py-1.5 text-[15px] font-semibold text-[#f7f4ea] motion-safe:animate-[desk-news_250ms_ease-out]">
+                    Pick up something to put next to the{" "}
+                    {OBJECTS[aside.id].name.toLowerCase()}
+                </p>
+            ) : null}
+
             <TickingClock
-                variant={variant}
                 moment={moment}
                 phaseStart={phaseStart}
                 ready={game.ready}
                 onReady={game.toggleReady}
                 compact={compact}
                 announcing={newsFor === moment.id}
-                onNews={() => moment.news && pickUp(moment.news.opens)}
+                onPoint={setPointing}
                 onDismissNews={() => setNewsFor(null)}
             />
         </div>
+    );
+}
+
+const alone = (item: OpenItem): OpenItem => ({
+    ...item,
+    side: item.aside ? item.side : null,
+});
+
+/** The parts of the desk that give their contents a meaning. */
+function Regions({
+    variant,
+    moment,
+    game,
+}: {
+    variant: VariantKey;
+    moment: Moment;
+    game: Game;
+}) {
+    const at = (area: typeof INBOX) => ({
+        left: `${area.left}%`,
+        top: `${area.top}%`,
+        width: `${area.width}%`,
+        height: `${area.height}%`,
+    });
+    if (variant === "D") {
+        const tray =
+            "pointer-events-none absolute rounded-xl border-[8px] border-[#8a6538] bg-[#6f8a64] shadow-[inset_0_6px_16px_rgba(0,0,0,0.4),0_4px_8px_rgba(0,0,0,0.3)] dark:border-[#5c4527] dark:bg-[#1a2820]";
+        const label =
+            "absolute -top-[8px] left-4 -translate-y-1/2 rounded bg-[#f7f4ea] px-2.5 py-0.5 text-[15px] font-semibold text-[#23352a] shadow-sm";
+        const waiting = moment.objects.some(
+            (id) =>
+                id === "prices" ||
+                (id === "welcome" && moment.id === "before") ||
+                ((id === "loan" || id === "ballot") &&
+                    answerOf(game, id) === null),
+        );
+        return (
+            <>
+                <div className={tray} style={at(INBOX)}>
+                    <span className={label}>Inbox</span>
+                    {waiting ? null : (
+                        <p className="flex size-full items-center justify-center px-4 text-center text-[15px] font-semibold text-white">
+                            Nothing needs an answer
+                        </p>
+                    )}
+                </div>
+                <div className={tray} style={at(ARCHIVE)}>
+                    <span className={label}>Archive</span>
+                </div>
+            </>
+        );
+    }
+    const empty = !moment.objects.some((id) => onMat(id, moment));
+    return (
+        <>
+            <div
+                className="pointer-events-none absolute rounded-xl bg-[#3f5f4c] shadow-[0_2px_5px_rgba(0,0,0,0.35)] outline-2 -outline-offset-8 outline-[#f7f4ea]/25 outline-dashed dark:bg-[#2c4436]"
+                style={at(MAT_AREA)}
+            >
+                {empty ? (
+                    <p className="flex size-full items-center justify-center text-[17px] font-semibold text-white">
+                        Nothing to do right now
+                    </p>
+                ) : null}
+            </div>
+            <div
+                className="pointer-events-none absolute rounded-tr-xl bg-black/20"
+                style={at(CORNER)}
+            />
+        </>
     );
 }
 
@@ -381,38 +492,26 @@ function DeskObject({
     index,
     game,
     pose,
-    variant,
-    tucked,
-    inBand,
     away,
     late,
-    dimmed,
+    pointedAt,
     onPick,
 }: {
     id: ObjectId;
     index: number;
     game: Game;
     pose: Pose;
-    variant: VariantKey;
-    tucked: boolean;
-    inBand: boolean;
     /** Picked up: only a mark is left where it lay. */
     away: boolean;
     late: boolean;
-    dimmed: string | null;
+    /** The clock's note is showing the player where this is. */
+    pointedAt: boolean;
     onPick: () => void;
 }) {
     const { name, key, face } = OBJECTS[id];
     const [width, height] = face;
     const answer = answerOf(game, id);
     const waiting = (id === "loan" || id === "ballot") && answer === null;
-    const flipped = variant === "A" && answer !== null;
-    // The hit area is the button, which never moves; only its inside lifts.
-    const lift = tucked
-        ? variant === "A" && id === "brochure"
-            ? "group-hover:-translate-x-10 group-focus-visible:-translate-x-10"
-            : "group-hover:-translate-y-6 group-focus-visible:-translate-y-6"
-        : "group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5";
     return (
         <button
             type="button"
@@ -420,7 +519,8 @@ function DeskObject({
             aria-label={`Pick up: ${name}${waiting ? ", needs an answer" : ""}${answer ? `, ${answer}` : ""}`}
             className={cn(
                 "group absolute top-0 left-0 cursor-pointer text-left outline-none hover:z-40 focus-visible:z-40",
-                away && !inBand && "pointer-events-none",
+                pointedAt && "z-[95]",
+                away && "pointer-events-none",
             )}
             style={{
                 width,
@@ -431,79 +531,64 @@ function DeskObject({
         >
             {away ? (
                 <span className="absolute inset-0 rounded-md bg-black/10 shadow-[inset_0_0_10px_rgba(0,0,0,0.15)]" />
-            ) : (
+            ) : null}
+            {/* Hidden, not removed, while away: landing on the desk is for
+                things that are new, not for being put down. */}
+            <span
+                className={cn(
+                    "block size-full motion-safe:animate-[desk-land_420ms_ease-out_both]",
+                    away && "invisible",
+                )}
+                style={{ animationDelay: `${index * 45}ms` }}
+            >
                 <span
-                    className="block size-full motion-safe:animate-[desk-land_420ms_ease-out_both]"
-                    style={{ animationDelay: `${index * 45}ms` }}
+                    className={cn(
+                        // The hit area is the button, which never moves.
+                        "relative block size-full transition-[translate] duration-150 group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5",
+                        pointedAt &&
+                            "motion-safe:animate-[desk-wave_1.3s_ease-in-out_infinite]",
+                        id === "cards"
+                            ? null
+                            : "drop-shadow-[0_5px_6px_rgba(0,0,0,0.32)]",
+                    )}
                 >
-                    <span
-                        className={cn(
-                            "relative block size-full transition-[translate,filter] duration-150",
-                            lift,
-                            dimmed,
-                            dimmed && "group-hover:filter-none",
-                            id === "cards"
-                                ? null
-                                : "drop-shadow-[0_5px_6px_rgba(0,0,0,0.32)]",
-                        )}
-                    >
-                        <span
-                            className="block size-full transition-transform duration-500 transform-3d"
-                            style={{
-                                transform: flipped
-                                    ? "rotateY(180deg)"
-                                    : "rotateY(0deg)",
-                            }}
-                        >
-                            <span className="block size-full backface-hidden">
-                                <Face id={id} game={game} />
+                    <Face id={id} game={game} />
+                    {pointedAt ? (
+                        <span className="absolute -inset-2.5 rounded-xl border-[5px] border-[#ffd34d] shadow-[0_0_26px_8px_rgba(255,211,77,0.65)]" />
+                    ) : null}
+                    {answer ? (
+                        <span className="absolute inset-0 flex items-center justify-center">
+                            <span className="-rotate-12 rounded border-[3px] border-[#b3261e] bg-[#fbfaf5]/90 px-2 text-[19px] font-bold whitespace-nowrap text-[#b3261e]">
+                                {answer}
                             </span>
-                            {variant === "A" && answer ? (
-                                <span className="absolute inset-0 flex rotate-y-180 items-center justify-center bg-[#efece0] text-center text-[20px] leading-tight font-bold text-[#2f5d46] backface-hidden">
-                                    {answer}
-                                </span>
-                            ) : null}
                         </span>
-                        {variant !== "A" && answer ? (
-                            <span
-                                className={cn(
-                                    "absolute inset-0 flex items-center justify-center",
-                                    variant === "C" && "bg-[#86a07a]/55",
-                                )}
-                            >
-                                <span className="-rotate-12 rounded border-[3px] border-[#b3261e] bg-[#fbfaf5]/90 px-2 text-[19px] font-bold whitespace-nowrap text-[#b3261e]">
-                                    {answer}
-                                </span>
-                            </span>
-                        ) : null}
-                        {waiting ? (
-                            // A "sign here" flag stuck to the paper's edge.
-                            <span
-                                className={cn(
-                                    "absolute -right-6 bottom-7 rounded-r-sm bg-[#f0b429] py-1 pr-2 pl-3 text-[14px] leading-none font-bold whitespace-nowrap text-[#2b2205] shadow-md [clip-path:polygon(8px_0,100%_0,100%_100%,8px_100%,0_50%)]",
-                                    late &&
-                                        "bg-[#b3261e] text-white motion-safe:animate-[desk-nag_500ms_ease-in-out_infinite]",
-                                )}
-                            >
-                                Answer
-                            </span>
-                        ) : null}
-                    </span>
+                    ) : null}
+                    {waiting ? (
+                        // A "sign here" flag stuck to the paper's edge.
+                        <span
+                            className={cn(
+                                "absolute -right-5 bottom-7 rounded-r-sm bg-[#f0b429] py-1 pr-2 pl-3 text-[14px] leading-none font-bold whitespace-nowrap text-[#2b2205] shadow-md [clip-path:polygon(8px_0,100%_0,100%_100%,8px_100%,0_50%)]",
+                                late &&
+                                    "bg-[#b3261e] text-white motion-safe:animate-[desk-nag_500ms_ease-in-out_infinite]",
+                            )}
+                        >
+                            Answer
+                        </span>
+                    ) : null}
                 </span>
-            )}
+            </span>
             {/* Its name and key, upright, on hover or focus. */}
             <span
                 className={cn(
-                    "pointer-events-none absolute left-1/2 z-50 hidden origin-center items-center gap-2 rounded-md bg-[#23352a] px-2.5 py-1 text-[15px] font-semibold whitespace-nowrap text-[#f7f4ea] group-hover:flex group-focus-visible:flex",
-                    inBand || tucked || pose.y > 420
-                        ? "bottom-full mb-8"
-                        : "top-full mt-2",
+                    "pointer-events-none absolute left-1/2 z-50 items-center gap-2 rounded-md bg-[#23352a] px-2.5 py-1 text-[15px] font-semibold whitespace-nowrap text-[#f7f4ea] group-hover:flex group-focus-visible:flex",
+                    pointedAt ? "flex" : "hidden",
+                    pose.y > 420 ? "bottom-full mb-5" : "top-full mt-5",
                 )}
                 style={{
                     transform: `translateX(-50%) rotate(${-pose.rotate}deg) scale(${Math.min(2.2, 1 / pose.scale)})`,
                 }}
             >
-                {name}
+                {pointedAt ? `Click the ${name.toLowerCase()}, or press` : name}
                 <kbd className="rounded bg-white/20 px-1.5 font-sans uppercase">
                     {key}
                 </kbd>
@@ -654,7 +739,7 @@ function useGame(
 
 /** Round 2 starts with a hand, so the desk is as busy as it gets. */
 function startingHand(moment: Moment): Counts {
-    return moment.id === "r2-invest"
+    return moment.id === "r2-invest" || moment.id === "r3-invest"
         ? { gas_burner: 1, onshore_wind_turbine: 1 }
         : {};
 }

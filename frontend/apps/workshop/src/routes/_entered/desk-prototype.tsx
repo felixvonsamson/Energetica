@@ -1,7 +1,8 @@
 /**
  * PROTOTYPE (#1458, #1575) — throwaway. The desk as the Workshop's home screen,
- * in three variants: `?variant=A|B|C`. The bar under the desk is the
- * prototype's, not part of the design; the ` key hides it.
+ * in two variants: `?variant=D|E`. Round 1's A, B and C are in the commit
+ * before. The bar under the desk is the prototype's, not part of the design;
+ * the ` key hides it.
  *
  * It renders outside the Workshop shell, since the desk replaces the top bar,
  * the timeline and the side panel.
@@ -17,7 +18,6 @@ import {
     type Backdrop,
     Desk,
     PHASE_MS,
-    type Placement,
 } from "@/components/desk-prototype/desk";
 import { MOMENTS, VARIANTS } from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
@@ -27,7 +27,6 @@ interface Search {
     variant?: string;
     moment?: string;
     backdrop?: string;
-    place?: string;
     motion?: string;
 }
 
@@ -41,7 +40,6 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
         variant: text(search.variant),
         moment: text(search.moment),
         backdrop: text(search.backdrop),
-        place: text(search.place),
         motion: text(search.motion),
     }),
 });
@@ -68,7 +66,6 @@ function DeskPrototype() {
     );
     const moment = MOMENTS[momentIndex]!;
     const backdrop = BACKDROPS.find((b) => b === search.backdrop) ?? "dim";
-    const placement: Placement = search.place === "side" ? "side" : "gap";
     const systemReduced = useSystemReducedMotion();
     const reduced = systemReduced || search.motion === "reduced";
 
@@ -102,7 +99,6 @@ function DeskPrototype() {
                     moment={moment}
                     phaseStart={phaseStart}
                     backdrop={backdrop}
-                    placement={placement}
                     reduced={reduced}
                 />
                 {barShown ? (
@@ -158,21 +154,6 @@ function DeskPrototype() {
                                 }
                             >
                                 Desk behind: {backdrop}
-                            </BarButton>
-                            <BarButton
-                                onClick={() =>
-                                    set({
-                                        place:
-                                            placement === "gap"
-                                                ? "side"
-                                                : undefined,
-                                    })
-                                }
-                            >
-                                Opens:{" "}
-                                {placement === "gap"
-                                    ? "centre, then the gap"
-                                    : "on its own side"}
                             </BarButton>
                             <BarButton
                                 on={reduced}

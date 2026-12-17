@@ -1,25 +1,22 @@
 /**
  * PROTOTYPE (#1458, #1575) — throwaway. The clock: where the session is, the
- * time left, "I'm ready", and the announcement when a phase starts. It is never
- * covered: each variant keeps room for it when objects are open.
+ * time left, "I'm ready", and a note when a phase starts. It shrinks to one
+ * line once something is open, and nothing ever covers it.
  *
- * - A: a dial and a calendar page, which shrink to one line once something is
- *   open.
- * - B: a flip clock on the back shelf, with "I'm ready" as its top bar, like an
- *   alarm clock's snooze button. Always the same size.
- * - C: the one-line form at the end of the strip, or the dial on the full desk.
+ * The note teaches rather than acts: pointing at it shows where its objects lie
+ * on the desk and which key picks them up. It goes once the player has picked
+ * one up.
  */
 
 import { cn } from "@energetica/ui/lib/utils";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 
-import type { Moment, VariantKey } from "@/components/desk-prototype/model";
+import type { Moment } from "@/components/desk-prototype/model";
 import { SEASON_ICONS } from "@/components/season-icons";
 import { formatCountdown } from "@/lib/workshop-countdown";
 import { SEASON_LABELS } from "@/lib/workshop-timeline";
 
 export interface ClockProps {
-    variant: VariantKey;
     moment: Moment;
     /** 0 to 1, or null when nothing is being timed. */
     elapsed: number | null;
@@ -29,23 +26,16 @@ export interface ClockProps {
     /** Something is open. */
     compact: boolean;
     announcing: boolean;
-    onNews: () => void;
+    /** The player points at the note, or stops. */
+    onPoint: (pointing: boolean) => void;
     onDismissNews: () => void;
 }
 
 export function Clock(props: ClockProps) {
-    const { variant, compact, announcing, moment } = props;
+    const { compact, announcing, moment } = props;
     const late = props.elapsed !== null && props.remainingMs <= 30_000;
-    const position =
-        variant === "A"
-            ? "top-2.5 right-4"
-            : variant === "B"
-              ? "top-3 right-1/2 translate-x-1/2"
-              : compact
-                ? "right-4 bottom-[26px]"
-                : "right-6 bottom-6";
     return (
-        <div className={cn("absolute z-[500]", position)}>
+        <div className="absolute top-2.5 right-4 z-[500]">
             <div
                 key={moment.id}
                 className={
@@ -54,9 +44,7 @@ export function Clock(props: ClockProps) {
                         : undefined
                 }
             >
-                {variant === "B" ? (
-                    <FlipClock {...props} late={late} />
-                ) : compact ? (
+                {compact ? (
                     <ClockLine {...props} late={late} />
                 ) : (
                     <DialClock {...props} late={late} />
@@ -207,45 +195,6 @@ function Calendar({ moment }: { moment: Moment }) {
     );
 }
 
-function FlipClock(props: FaceProps) {
-    const { moment, elapsed, remainingMs, late } = props;
-    const digits = elapsed === null ? "--:--" : formatCountdown(remainingMs);
-    return (
-        <div className="flex items-center gap-4 rounded-xl bg-[#23352a] px-4 py-2 text-[#f7f4ea] shadow-[0_6px_10px_rgba(0,0,0,0.45)]">
-            <div className="min-w-32 leading-tight">
-                <p className="text-[19px] font-bold">{roundName(moment)}</p>
-                <p className="text-[15px]">{phaseName(moment)}</p>
-            </div>
-            <div
-                role="timer"
-                aria-label={`${digits} left`}
-                className="flex items-center gap-1"
-            >
-                {/* eslint-disable react/no-array-index-key -- fixed places */}
-                {[...digits].map((char, i) =>
-                    char === ":" ? (
-                        <span key={i} className="text-[30px] font-bold">
-                            :
-                        </span>
-                    ) : (
-                        <span
-                            key={i}
-                            className={cn(
-                                "relative flex h-[58px] w-[38px] items-center justify-center rounded-md bg-[#111a15] text-[40px] font-bold tabular-nums",
-                                late && "bg-[#b3261e]",
-                            )}
-                        >
-                            {char}
-                            <span className="absolute inset-x-0 top-1/2 h-px bg-[#23352a]" />
-                        </span>
-                    ),
-                )}
-            </div>
-            <ReadyButton {...props} />
-        </div>
-    );
-}
-
 function ReadyButton({ moment, ready, onReady }: ClockProps) {
     if (moment.round === null) return null;
     return (
@@ -272,39 +221,38 @@ function ReadyButton({ moment, ready, onReady }: ClockProps) {
 }
 
 function News({
-    variant,
     news,
-    onNews,
+    onPoint,
     onDismissNews,
 }: ClockProps & { news: NonNullable<Moment["news"]> }) {
-    const below = variant !== "C";
     return (
         <div
             role="status"
-            className={cn(
-                "absolute w-72 bg-[#ffe28a] p-3.5 text-[#2b2205] shadow-[0_8px_18px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-news_350ms_ease-out]",
-                below ? "top-full mt-2" : "bottom-full mb-3",
-                variant === "B" ? "left-1/2 -ml-36" : "right-0",
-            )}
+            onPointerEnter={() => onPoint(true)}
+            onPointerLeave={() => onPoint(false)}
+            className="absolute top-0 right-full mr-3 w-96 cursor-help bg-[#ffe28a] px-3.5 py-2 pr-10 text-[#2b2205] shadow-[0_8px_18px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-news_350ms_ease-out]"
         >
             <p className="text-[17px] leading-tight font-bold">{news.title}</p>
-            <p className="text-[15px] leading-tight">{news.body}</p>
-            <div className="mt-2.5 flex gap-2 text-[14px] font-semibold">
-                <button
-                    type="button"
-                    onClick={onNews}
-                    className="cursor-pointer rounded-md bg-[#2b2205] px-3 py-1 text-[#ffe28a]"
-                >
-                    Pick it up
-                </button>
-                <button
-                    type="button"
-                    onClick={onDismissNews}
-                    className="cursor-pointer rounded-md px-3 py-1 hover:bg-black/10"
-                >
-                    Dismiss
-                </button>
-            </div>
+            <button
+                type="button"
+                // For touch and the keyboard, which cannot hover.
+                onFocus={() => onPoint(true)}
+                onBlur={() => onPoint(false)}
+                className="mt-0.5 cursor-help text-left text-[15px] leading-tight underline decoration-dotted underline-offset-3"
+            >
+                {news.body}
+            </button>
+            <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => {
+                    onPoint(false);
+                    onDismissNews();
+                }}
+                className="absolute top-2 right-2 cursor-pointer rounded-md p-1 hover:bg-black/10"
+            >
+                <X className="size-4.5" />
+            </button>
         </div>
     );
 }

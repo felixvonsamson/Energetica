@@ -87,6 +87,7 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
         case "tablet":
             return <TabletFace game={game} />;
         case "newspaper":
+        case "oldnews":
             return (
                 <div
                     className={cn(
@@ -98,7 +99,9 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
                         The Megawatt Times
                     </p>
                     <p className="mt-1.5 text-center font-['Playfair_Display',serif] text-[19px] leading-[1.05] font-black">
-                        Round 1 is over: who kept the lights on?
+                        {id === "newspaper" && game.moment.round === 3
+                            ? "Carbon tax splits the room"
+                            : "Round 1 is over: who kept the lights on?"}
                     </p>
                     <div className="mt-2 columns-3 gap-2">
                         {[7, 8, 6].map((lines) => (
@@ -388,6 +391,7 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
         case "tablet":
             return <TabletContents game={game} />;
         case "newspaper":
+        case "oldnews":
             return (
                 // Cancels the report's own frame: the object is the paper.
                 <div className="[&>div]:shadow-none!">
@@ -407,7 +411,8 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
                     </p>
                     <p>
                         Everything you need is on this desk. Click an object to
-                        pick it up, and click the desk to put it back.
+                        pick it up, and click the desk to put it back. To see
+                        two things at once, slide the first one to a side.
                     </p>
                     <p>The clock tells you what to do now, and by when.</p>
                 </div>
@@ -505,6 +510,7 @@ export function panelClass(id: ObjectId): string {
         case "tablet":
             return TABLET_OPEN;
         case "newspaper":
+        case "oldnews":
             return "bg-white text-neutral-900";
         case "welcome":
             return "rounded-[4px] border-[10px] border-[#f7f4ea] bg-[#2f5d46] text-[#f7f4ea]";

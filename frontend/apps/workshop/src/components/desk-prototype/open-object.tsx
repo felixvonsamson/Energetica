@@ -1,8 +1,8 @@
 /**
  * PROTOTYPE (#1458, #1575) — throwaway. An object that has been picked up: it
- * flies from its place on the desk to its open size, can be slid sideways by
- * its top edge, parks at a screen edge with a strip left in view, and flies
- * back when put down.
+ * flies from its place on the desk to its open size, and flies back when put
+ * down. Slid to a side, it waits there with a strip in view while the player
+ * picks up something to put next to it; then the two share the screen.
  *
  * The flight is a transform on the open object, not a View Transition: it can
  * be interrupted half way, and nothing else on the page freezes meanwhile. The
@@ -11,7 +11,7 @@
  */
 
 import { cn } from "@energetica/ui/lib/utils";
-import { ArrowLeftToLine, ArrowRightToLine, X } from "lucide-react";
+import { PanelLeft, PanelRight, X } from "lucide-react";
 import {
     type PointerEvent,
     type ReactNode,
@@ -27,27 +27,35 @@ import {
     type Stage,
 } from "@/components/desk-prototype/model";
 
-/** How much of a parked object stays in view. */
+/** How much of an object slid aside stays in view. */
 export const PEEK = 76;
 const FLIGHT_MS = 380;
 const EASE = "cubic-bezier(0.2, 0.85, 0.25, 1)";
 
 export type Side = "left" | "right";
 
+export interface Frame {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}
+
 export interface OpenItem {
     id: ObjectId;
-    /** Its left edge when not parked, in px on the desk. */
-    left: number;
-    parked: Side | null;
-    closing: boolean;
+    /** Its side of the screen, or null while it has the screen to itself. */
+    side: Side | null;
+    /** Slid aside, waiting for a second object. */
+    aside: boolean;
+    /** Being put down, from this frame. */
+    closing: Frame | null;
     /** Where it was picked up from. */
     from: Pose;
 }
 
 export function OpenObject({
     item,
-    size,
-    top,
+    frame,
     stage,
     home,
     zIndex,
@@ -55,15 +63,12 @@ export function OpenObject({
     className,
     face,
     children,
-    onFront,
-    onPark,
-    onMove,
+    onSlide,
     onPutDown,
     onClosed,
 }: {
     item: OpenItem;
-    size: Stage;
-    top: number;
+    frame: Frame;
     stage: Stage;
     /** Where it goes back to. */
     home: Pose;
@@ -73,28 +78,22 @@ export function OpenObject({
     className: string;
     face: ReactNode;
     children: ReactNode;
-    onFront: () => void;
-    onPark: (side: Side | null) => void;
-    onMove: (left: number) => void;
+    /** To a side, or back to the middle. */
+    onSlide: (side: Side | null) => void;
     onPutDown: () => void;
     onClosed: () => void;
 }) {
-    const { id, parked, closing } = item;
-    const { width, height } = size;
+    const { id } = item;
+    const closing = item.closing !== null;
+    const parked = item.aside ? item.side : null;
+    const { left: restLeft, top, width, height } = frame;
     const name = OBJECTS[id].name;
     const [faceWidth, faceHeight] = OBJECTS[id].face;
-    const folds = id === "newspaper";
+    const folds = id === "newspaper" || id === "oldnews";
 
     // While dragging, only this component renders, not the contents.
     const [dragLeft, setDragLeft] = useState<number | null>(null);
     const grab = useRef<{ pointer: number; left: number } | null>(null);
-    const restLeft =
-        parked === "left"
-            ? PEEK - width
-            : parked === "right"
-              ? stage.width - PEEK
-              : // Never lost off the side after the window shrinks.
-                Math.max(PEEK - width, Math.min(item.left, stage.width - PEEK));
     const left = dragLeft ?? restLeft;
 
     const flier = useRef<HTMLDivElement>(null);
@@ -246,13 +245,13 @@ export function OpenObject({
             grab.current = null;
             if (dragLeft === null) {
                 // A click on a parked object brings it back.
-                if (parked) onPark(null);
+                if (parked) onSlide(null);
                 return;
             }
-            const inView =
-                Math.min(dragLeft + width, stage.width) - Math.max(dragLeft, 0);
-            if (inView < width * 0.4) onPark(dragLeft < 0 ? "left" : "right");
-            else onMove(dragLeft);
+            // Far enough is a slide; less springs back.
+            const moved = dragLeft - restLeft;
+            if (Math.abs(moved) > 90)
+                onSlide(parked ? null : moved < 0 ? "left" : "right");
             setDragLeft(null);
         },
         onPointerCancel: () => {
@@ -281,7 +280,6 @@ export function OpenObject({
                 role="dialog"
                 aria-label={name}
                 tabIndex={-1}
-                onPointerDownCapture={onFront}
                 className={cn(
                     "relative size-full outline-none perspective-[1800px]",
                     closing ? null : "pointer-events-auto",
@@ -300,16 +298,16 @@ export function OpenObject({
                     >
                         <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
                         <EdgeButton
-                            label="Slide to the left (Shift ←)"
-                            onClick={() => onPark("left")}
+                            label="Keep on the left, and pick up something to put next to it (Shift ←)"
+                            onClick={() => onSlide("left")}
                         >
-                            <ArrowLeftToLine className="size-4.5" />
+                            <PanelLeft className="size-4.5" />
                         </EdgeButton>
                         <EdgeButton
-                            label="Slide to the right (Shift →)"
-                            onClick={() => onPark("right")}
+                            label="Keep on the right, and pick up something to put next to it (Shift →)"
+                            onClick={() => onSlide("right")}
                         >
-                            <ArrowRightToLine className="size-4.5" />
+                            <PanelRight className="size-4.5" />
                         </EdgeButton>
                         <EdgeButton
                             label={`Put down (${OBJECTS[id].key.toUpperCase()})`}
@@ -358,7 +356,7 @@ export function OpenObject({
                         {...dragHandlers}
                         onClick={(event) => {
                             // Keyboard only: pointers are handled above.
-                            if (event.detail === 0) onPark(null);
+                            if (event.detail === 0) onSlide(null);
                         }}
                         className="absolute inset-0 cursor-pointer touch-none bg-black/0 hover:bg-white/10"
                     >
