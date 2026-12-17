@@ -40,6 +40,8 @@ export interface Game {
     facilities: Facility[];
     fleet: Counts;
     hand: Counts;
+    /** The last phase's hand, while its cards move over to the fleet. */
+    joining: Counts;
     changeHand: (id: FacilityId, delta: number) => void;
     cash: number;
     handCost: number;
@@ -91,7 +93,7 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
             return (
                 <div
                     className={cn(
-                        "size-full overflow-hidden px-3 pt-2 shadow-[0_3px_0_#dddad0,0_5px_0_#c9c6bb]",
+                        "size-full overflow-hidden border-b-[5px] border-[#cfccc1] px-3 pt-2",
                         NEWS,
                     )}
                 >
@@ -302,17 +304,23 @@ function TabletFace({ game }: { game: Game }) {
     );
 }
 
+/** Where the fleet's cards and the hand's cards go in their halves. */
+const fleetSlot = (i: number, investing: boolean) => ({
+    left: 8 + i * (investing ? 36 : 62),
+    top: 16,
+    rotate: `${i % 2 === 0 ? -3 : 2}deg`,
+});
+const handSlot = (i: number) => ({
+    left: 222 + i * 36,
+    top: 10,
+    rotate: `${i % 2 === 0 ? 2 : -3}deg`,
+});
+
+/** Only the cards: the tray they lie in belongs to the desk and stays still. */
 function CardsFace({ game }: { game: Game }) {
+    const investing = game.moment.phase === "Investment";
     const fleet = entries(game.fleet);
-    const hand = game.ready ? [] : entries(game.hand);
-    if (fleet.length + hand.length === 0 && entries(game.hand).length === 0)
-        return (
-            <div className="flex size-full items-center justify-center rounded-xl border-2 border-dashed border-current/35 text-[14px] text-pine-900 dark:text-pine-100">
-                Your facilities will lie here
-            </div>
-        );
-    // Bought cards lie face down until the fleet takes them in.
-    const bought = game.ready ? entries(game.hand) : [];
+    const joining = entries(game.joining);
     return (
         <div className="relative size-full">
             {fleet.map(([id, n], i) => (
@@ -320,38 +328,33 @@ function CardsFace({ game }: { game: Game }) {
                     key={id}
                     id={id}
                     count={n}
-                    style={{
-                        left: i * 46,
-                        top: 18 + Math.abs(i - 1) * 3,
-                        rotate: `${(i - 1) * 4}deg`,
-                    }}
+                    style={fleetSlot(i, investing)}
                 />
             ))}
-            {hand.map(([id, n], i) => (
-                <MiniCard
-                    key={`hand-${id}`}
-                    id={id}
-                    count={n}
-                    style={{
-                        right: i * 34,
-                        top: 0,
-                        rotate: `${6 - i * 4}deg`,
-                        zIndex: 10 - i,
-                        boxShadow: "0 10px 16px rgba(0,0,0,0.35)",
-                    }}
-                />
-            ))}
-            {bought.map(([id], i) => (
-                <div
-                    key={`bought-${id}`}
-                    className="absolute h-[124px] w-[88px] rounded-lg border-4 border-[#f7f4ea] bg-[repeating-linear-gradient(45deg,#2f5d46_0_6px,#3b7055_6px_12px)]"
-                    style={{
-                        right: i * 34,
-                        top: 14,
-                        rotate: `${4 - i * 3}deg`,
-                    }}
-                />
-            ))}
+            {investing
+                ? entries(game.hand).map(([id, n], i) => (
+                      <MiniCard
+                          key={`hand-${id}`}
+                          id={id}
+                          count={n}
+                          // Face down once it is bought.
+                          faceDown={game.ready}
+                          style={handSlot(i)}
+                      />
+                  ))
+                : // Same keys as in the hand, so they move rather than appear.
+                  joining.map(([id, n]) => (
+                      <MiniCard
+                          key={`hand-${id}`}
+                          id={id}
+                          count={n}
+                          leaving
+                          style={fleetSlot(
+                              fleet.findIndex(([owned]) => owned === id),
+                              false,
+                          )}
+                      />
+                  ))}
         </div>
     );
 }
@@ -359,26 +362,47 @@ function CardsFace({ game }: { game: Game }) {
 function MiniCard({
     id,
     count,
+    faceDown = false,
+    leaving = false,
     style,
 }: {
     id: FacilityId;
     count: number;
+    faceDown?: boolean;
+    /** On its way into the fleet, where it merges with the card there. */
+    leaving?: boolean;
     style: React.CSSProperties;
 }) {
     return (
         <div
-            className="absolute h-[124px] w-[88px] rounded-lg p-1 shadow-md"
-            style={{ background: cardFrame({ id }), ...style }}
+            className={cn(
+                "absolute h-[124px] w-[88px] transition-[left,top,rotate] duration-500 ease-in-out",
+                leaving
+                    ? "z-10 motion-safe:animate-[desk-join-fleet_700ms_ease-in_forwards]"
+                    : "motion-safe:animate-[desk-join_250ms_ease-out]",
+            )}
+            style={style}
         >
-            <div className="flex size-full flex-col rounded-[5px] bg-[#fbfaf5] p-1 text-[#23352a]">
-                <img
-                    src={workshopFacilityImages[id]}
-                    alt=""
-                    className="h-[68px] w-full rounded-[3px] object-cover"
-                />
-                <span className="mt-auto pl-0.5 text-[18px] leading-none font-bold">
-                    ×{count}
-                </span>
+            <div
+                className="relative size-full transition-transform duration-500 transform-3d"
+                style={{ transform: `rotateY(${faceDown ? 180 : 0}deg)` }}
+            >
+                <div
+                    className="absolute inset-0 rounded-lg p-1 shadow-md backface-hidden"
+                    style={{ background: cardFrame({ id }) }}
+                >
+                    <div className="flex size-full flex-col rounded-[5px] bg-[#fbfaf5] p-1 text-[#23352a]">
+                        <img
+                            src={workshopFacilityImages[id]}
+                            alt=""
+                            className="h-[68px] w-full rounded-[3px] object-cover"
+                        />
+                        <span className="mt-auto pl-0.5 text-[18px] leading-none font-bold">
+                            ×{count}
+                        </span>
+                    </div>
+                </div>
+                <div className="absolute inset-0 rotate-y-180 rounded-lg border-4 border-[#f7f4ea] bg-[repeating-linear-gradient(45deg,#2f5d46_0_6px,#3b7055_6px_12px)] shadow-md backface-hidden" />
             </div>
         </div>
     );

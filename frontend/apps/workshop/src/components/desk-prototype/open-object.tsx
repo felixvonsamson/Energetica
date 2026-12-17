@@ -172,33 +172,43 @@ export function OpenObject({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [closing]);
 
-    /** The newspaper's lower half swings down once it has landed. */
+    /** The newspaper's lower half swings down, or back up, as it flies. */
     function unfold(folding: boolean) {
         const half = "inset(0 0 50% 0)";
-        if (folding) {
-            sheet.current?.animate(
-                { clipPath: [half, half] },
-                { duration: FLIGHT_MS, fill: "forwards" },
-            );
-            return;
-        }
-        const delay = FLIGHT_MS * 0.6;
-        const duration = 420;
+        const whole = "inset(0 0 0% 0)";
+        const options = {
+            duration: FLIGHT_MS,
+            fill: "both" as const,
+            easing: folding ? "ease-in" : "ease-out",
+        };
+        // The flap is the back of the lower half: blank paper, swapped for the
+        // printed page once it lies flat.
         sheet.current?.animate(
-            [
-                { clipPath: half },
-                { clipPath: half, offset: 0.75 },
-                { clipPath: "inset(0 0 0% 0)" },
-            ],
-            { delay, duration, fill: "both", easing: "ease-in-out" },
+            folding
+                ? { clipPath: [half, half] }
+                : [
+                      { clipPath: half },
+                      { clipPath: half, offset: 0.8 },
+                      { clipPath: whole, offset: 0.81 },
+                      { clipPath: whole },
+                  ],
+            options,
         );
+        const down = { transform: "rotateX(0deg)" };
+        const up = { transform: "rotateX(180deg)" };
         flap.current?.animate(
-            [
-                { transform: "rotateX(180deg)", opacity: 1 },
-                { transform: "rotateX(0deg)", opacity: 1, offset: 0.75 },
-                { transform: "rotateX(0deg)", opacity: 0 },
-            ],
-            { delay, duration, easing: "ease-in-out" },
+            folding
+                ? [
+                      { ...down, opacity: 1 },
+                      { ...up, opacity: 1, offset: 0.8 },
+                      { ...up, opacity: 0 },
+                  ]
+                : [
+                      { ...up, opacity: 1 },
+                      { ...down, opacity: 1, offset: 0.8 },
+                      { ...down, opacity: 0 },
+                  ],
+            options,
         );
     }
 

@@ -1,12 +1,12 @@
 /**
  * PROTOTYPE (#1458, #1575) — throwaway. The Workshop's home screen as a desk
- * seen from above, round 2. The two variants differ in what the desk's regions
- * mean:
+ * seen from above, with three trays: the inbox holds what the phase asks of the
+ * player, the fleet tray holds their facilities, and the archive holds what is
+ * over. Everything else has a fixed place between them.
  *
- * - D, "Inbox and archive": every object has one fixed place. An inbox tray holds
- *   what waits for the player, an archive tray holds what is over.
- * - E, "Work mat": a mat in the middle holds what this phase asks of the player,
- *   and things move on and off it as phases change.
+ * During an Investment phase the fleet tray splits, and its right half holds
+ * the hand. When the phase ends, the divider goes and the hand joins the
+ * fleet.
  *
  * One rule decides what a click does. While the desk is dimmed, a click
  * anywhere outside the open object puts it down. While the desk is lit, objects
@@ -23,18 +23,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Clock, type ClockProps } from "@/components/desk-prototype/clock";
 import {
     ARCHIVE,
-    CORNER,
     deskPose,
+    FLEET,
     INBOX,
-    MAT_AREA,
     type Moment,
     type ObjectId,
     OBJECTS,
-    onMat,
     OPEN_AREA,
     type Pose,
     type Stage,
-    type VariantKey,
 } from "@/components/desk-prototype/model";
 import {
     answerOf,
@@ -70,6 +67,7 @@ ${NOW_PULSE_KEYFRAMES}
 @keyframes desk-stamp { from { opacity: 0; transform: scale(2.2); } }
 @keyframes desk-boot { from { transform: scaleX(0); } }
 @keyframes desk-join { from { opacity: 0; transform: scale(0.9); } }
+@keyframes desk-join-fleet { 70% { opacity: 1; } to { opacity: 0; } }
 @keyframes desk-page { from { opacity: 0; transform: translateY(-60%) rotate(-5deg); } }
 @keyframes desk-news { from { opacity: 0; transform: translateY(-10px); } }
 @keyframes desk-ring {
@@ -148,13 +146,11 @@ function framesOf(
 }
 
 export function Desk({
-    variant,
     moment,
     phaseStart,
     backdrop,
     reduced,
 }: {
-    variant: VariantKey;
     moment: Moment;
     /** When the moment's (fake) timer started. */
     phaseStart: number;
@@ -206,7 +202,6 @@ export function Desk({
 
     const poseOf = (id: ObjectId): Pose =>
         deskPose(
-            variant,
             moment,
             id,
             stage ?? DEFAULT_STAGE,
@@ -315,7 +310,7 @@ export function Desk({
             <style>{KEYFRAMES}</style>
             <link rel="stylesheet" href={NEWS_FONTS} />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,250,225,0.28),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_55%,rgba(0,0,0,0.28))] dark:bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,236,180,0.13),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_50%,rgba(0,0,0,0.45))]" />
-            <Regions variant={variant} moment={moment} game={game} />
+            <Trays moment={moment} game={game} />
 
             {stage ? (
                 // Out of reach of the keyboard too while the desk is dimmed.
@@ -422,70 +417,92 @@ const alone = (item: OpenItem): OpenItem => ({
     side: item.aside ? item.side : null,
 });
 
+const TRAY =
+    "pointer-events-none absolute rounded-xl border-[8px] border-[#8a6538] bg-[#6f8a64] shadow-[inset_0_6px_16px_rgba(0,0,0,0.4),0_4px_8px_rgba(0,0,0,0.3)] dark:border-[#5c4527] dark:bg-[#1a2820]";
+const TRAY_LABEL =
+    "absolute -top-[8px] -translate-y-1/2 rounded bg-[#f7f4ea] px-2.5 py-0.5 text-[15px] font-semibold whitespace-nowrap text-[#23352a] shadow-sm";
+const TRAY_NOTE =
+    "flex h-full items-center justify-center px-4 text-center text-[15px] leading-tight font-semibold text-white";
+
 /** The parts of the desk that give their contents a meaning. */
-function Regions({
-    variant,
-    moment,
-    game,
-}: {
-    variant: VariantKey;
-    moment: Moment;
-    game: Game;
-}) {
+function Trays({ moment, game }: { moment: Moment; game: Game }) {
     const at = (area: typeof INBOX) => ({
         left: `${area.left}%`,
         top: `${area.top}%`,
         width: `${area.width}%`,
         height: `${area.height}%`,
     });
-    if (variant === "D") {
-        const tray =
-            "pointer-events-none absolute rounded-xl border-[8px] border-[#8a6538] bg-[#6f8a64] shadow-[inset_0_6px_16px_rgba(0,0,0,0.4),0_4px_8px_rgba(0,0,0,0.3)] dark:border-[#5c4527] dark:bg-[#1a2820]";
-        const label =
-            "absolute -top-[8px] left-4 -translate-y-1/2 rounded bg-[#f7f4ea] px-2.5 py-0.5 text-[15px] font-semibold text-[#23352a] shadow-sm";
-        const waiting = moment.objects.some(
-            (id) =>
-                id === "prices" ||
-                (id === "welcome" && moment.id === "before") ||
-                ((id === "loan" || id === "ballot") &&
-                    answerOf(game, id) === null),
-        );
-        return (
-            <>
-                <div className={tray} style={at(INBOX)}>
-                    <span className={label}>Inbox</span>
-                    {waiting ? null : (
-                        <p className="flex size-full items-center justify-center px-4 text-center text-[15px] font-semibold text-white">
-                            Nothing needs an answer
-                        </p>
-                    )}
-                </div>
-                <div className={tray} style={at(ARCHIVE)}>
-                    <span className={label}>Archive</span>
-                </div>
-            </>
-        );
-    }
-    const empty = !moment.objects.some((id) => onMat(id, moment));
+    const investing = moment.phase === "Investment";
+    const fleetEmpty = Object.keys(game.fleet).length === 0;
+    const handEmpty = !Object.values(game.hand).some((n) => n > 0);
     return (
         <>
-            <div
-                className="pointer-events-none absolute rounded-xl bg-[#3f5f4c] shadow-[0_2px_5px_rgba(0,0,0,0.35)] outline-2 -outline-offset-8 outline-[#f7f4ea]/25 outline-dashed dark:bg-[#2c4436]"
-                style={at(MAT_AREA)}
-            >
-                {empty ? (
-                    <p className="flex size-full items-center justify-center text-[17px] font-semibold text-white">
-                        Nothing to do right now
-                    </p>
+            <div className={TRAY} style={at(INBOX)}>
+                <span className={cn(TRAY_LABEL, "left-4")}>Inbox</span>
+            </div>
+            <div className={TRAY} style={at(FLEET)}>
+                <span className={cn(TRAY_LABEL, "left-4")}>Your fleet</span>
+                <div
+                    className="h-full transition-[width] duration-500 ease-in-out"
+                    style={{ width: investing ? "50%" : "100%" }}
+                >
+                    {fleetEmpty ? (
+                        <p className={TRAY_NOTE}>
+                            {investing
+                                ? "No facilities yet"
+                                : "The facilities you buy will appear here"}
+                        </p>
+                    ) : null}
+                </div>
+                {/* The hand's half slides in from the right. */}
+                <div
+                    className={cn(
+                        "absolute inset-y-0 right-0 overflow-hidden border-[#8a6538] bg-[#a9bd8f]/55 transition-[width] duration-500 ease-in-out dark:border-[#5c4527] dark:bg-[#35503f]",
+                        investing && "border-l-[6px]",
+                    )}
+                    style={{ width: investing ? "50%" : "0%" }}
+                >
+                    {investing && handEmpty ? (
+                        <p
+                            className={cn(
+                                TRAY_NOTE,
+                                "text-[#1d2f24] dark:text-white",
+                            )}
+                        >
+                            What you pick in the brochure appears here
+                        </p>
+                    ) : null}
+                </div>
+                {investing ? (
+                    <span
+                        className={cn(
+                            TRAY_LABEL,
+                            "left-1/2 ml-4 motion-safe:animate-[desk-join_300ms_ease-out_200ms_both]",
+                        )}
+                    >
+                        {game.ready ? "Just bought" : "Your hand"}
+                    </span>
                 ) : null}
             </div>
-            <div
-                className="pointer-events-none absolute rounded-tr-xl bg-black/20"
-                style={at(CORNER)}
-            />
+            <div className={TRAY} style={at(ARCHIVE)}>
+                <span className={cn(TRAY_LABEL, "left-4")}>Archive</span>
+            </div>
         </>
     );
 }
+
+/**
+ * The shadow under each object. Not a `drop-shadow` filter: a filter is drawn
+ * in a box of its own, which cut off the tablet's top edge and made the
+ * newspaper's bottom edge flicker while it lifted.
+ */
+const shadowOf = (id: ObjectId) =>
+    id === "cards"
+        ? null
+        : cn(
+              "shadow-[0_5px_9px_rgba(0,0,0,0.38)]",
+              id === "tablet" && "rounded-[22px]",
+          );
 
 function DeskObject({
     id,
@@ -544,12 +561,10 @@ function DeskObject({
                 <span
                     className={cn(
                         // The hit area is the button, which never moves.
-                        "relative block size-full transition-[translate] duration-150 group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5",
+                        "relative block size-full transition-[translate] duration-150 will-change-[translate] group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5",
                         pointedAt &&
                             "motion-safe:animate-[desk-wave_1.3s_ease-in-out_infinite]",
-                        id === "cards"
-                            ? null
-                            : "drop-shadow-[0_5px_6px_rgba(0,0,0,0.32)]",
+                        shadowOf(id),
                     )}
                 >
                     <Face id={id} game={game} />
@@ -679,10 +694,24 @@ function useGame(
         gas_burner: 95,
         onshore_wind_turbine: 12,
     });
+    // The demo Run does not buy the hand, so the prototype adds it to the fleet.
+    const [bought, setBought] = useState<Counts>({});
+    const [joining, setJoining] = useState<Counts>({});
+    useEffect(() => {
+        const id = setTimeout(() => setJoining({}), 700);
+        return () => clearTimeout(id);
+    }, [joining]);
     const [portrait, setPortrait] = useState(false);
     const [seen, setSeen] = useState(moment.id);
     if (seen !== moment.id) {
         setSeen(moment.id);
+        if (seen === "r2-invest" && moment.id === "r2-prices") {
+            setBought(hand);
+            setJoining(hand);
+        } else if (moment.id !== "r3-invest") {
+            setBought({});
+            setJoining({});
+        }
         setHand(startingHand(moment));
         setLoan(null);
         setBallot(null);
@@ -691,9 +720,14 @@ function useGame(
 
     const firstRound = moment.round === null || moment.round === 1;
     const fleet: Counts = {};
-    if (!firstRound)
+    if (!firstRound) {
         for (const { facility } of owned)
             fleet[facility] = (fleet[facility] ?? 0) + 1;
+        for (const [id, n] of Object.entries(bought)) {
+            const facility = id as keyof Counts;
+            if (n > 0) fleet[facility] = (fleet[facility] ?? 0) + n;
+        }
+    }
 
     const priceOf = (id: string) =>
         facilities.find((facility) => facility.id === id)?.price ?? 0;
@@ -708,6 +742,7 @@ function useGame(
         facilities,
         fleet,
         hand,
+        joining,
         changeHand: (id, delta) =>
             setHand((current) => ({
                 ...current,

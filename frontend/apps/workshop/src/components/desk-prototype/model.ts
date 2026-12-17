@@ -56,7 +56,7 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
         face: [176, 236],
         open: [720, 700],
     },
-    cards: { name: "Cards", key: "c", face: [320, 150], open: [720, 440] },
+    cards: { name: "Cards", key: "c", face: [420, 150], open: [720, 440] },
     budget: { name: "Budget", key: "u", face: [150, 186], open: [340, 460] },
     loan: { name: "Loan offer", key: "l", face: [160, 200], open: [420, 410] },
     ballot: { name: "Ballot", key: "v", face: [160, 200], open: [440, 460] },
@@ -69,12 +69,6 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
 };
 
 export const OBJECT_IDS = Object.keys(OBJECTS) as ObjectId[];
-
-export type VariantKey = "D" | "E";
-export const VARIANTS: { key: VariantKey; name: string }[] = [
-    { key: "D", name: "Inbox and archive" },
-    { key: "E", name: "Work mat" },
-];
 
 export type MomentId =
     | "before"
@@ -203,79 +197,43 @@ export interface Pose {
 type Place = readonly [number, number, number, number?];
 
 /**
- * D: every object has one fixed place, and the desk's two trays say what they
- * are for. The inbox holds what waits for the player; the archive holds what is
- * over: answered papers, the welcome card, old newspapers.
+ * Every object has a fixed place, and three trays say what they are for: the
+ * inbox holds what the phase asks of the player, the fleet tray holds their
+ * facilities, and the archive holds what is over.
  */
-const TRAYS: Record<ObjectId, Place> = {
-    tablet: [26, 31, -1],
-    brochure: [50, 33, 1],
-    budget: [66, 34, -1],
-    newspaper: [35, 79, -2],
-    cards: [60, 81, 0],
-    loan: [83.8, 51, -2],
-    ballot: [92, 78, 2],
-    prices: [88, 62, 0, 1.05],
-    welcome: [8, 77, -5, 0.8],
-    oldnews: [13, 84, 3, 0.72],
+const PLACES: Record<ObjectId, Place> = {
+    tablet: [17, 29, -1],
+    newspaper: [43.5, 29, 1],
+    budget: [66, 25, -1],
+    brochure: [64.4, 70.5, -1],
+    loan: [78.2, 70, 1],
+    ballot: [91, 71, -1],
+    prices: [77.5, 70, 0],
+    cards: [38.6, 80.5, 0],
+    welcome: [7.5, 77, -5, 0.8],
+    oldnews: [12, 84, 3, 0.7],
 };
 
-/**
- * E: the mat in the middle holds what this phase asks of the player. Things to
- * look at lie around it, and what is over is pushed to the bottom left corner.
- */
-const MAT: Record<ObjectId, Place> = {
-    tablet: [13, 23, -1],
-    newspaper: [12, 59, 2],
-    brochure: [36, 32, 0],
-    loan: [52, 30, 0],
-    ballot: [66, 30, 0],
-    cards: [42, 76, 0],
-    budget: [64, 75, 0],
-    prices: [51.5, 49, 0, 1.35],
-    welcome: [5, 96, -5, 0.85],
-    oldnews: [13, 99, 3, 0.8],
-};
-const OFF_THE_MAT: Partial<Record<ObjectId, Place>> = {
-    brochure: [90, 50, 3],
-    cards: [89, 85, 0, 0.9],
-};
-
-/** The regions drawn on the desk, in % of it. */
-export const INBOX = { left: 77, top: 33, width: 22, height: 60 };
-export const ARCHIVE = { left: 1.2, top: 61, width: 21, height: 36 };
-export const MAT_AREA = { left: 26, top: 5, width: 51, height: 90 };
-export const CORNER = { left: 0, top: 86, width: 24, height: 14 };
-
-/** What the phase asks of the player: E's mat. */
-export const onMat = (id: ObjectId, moment: Moment) =>
-    moment.phase === "Investment"
-        ? ["brochure", "cards", "budget", "loan", "ballot"].includes(id)
-        : moment.phase === "Price setting"
-          ? id === "prices"
-          : id === "welcome";
+/** The trays, in % of the desk. */
+export const INBOX = { left: 56, top: 44, width: 43, height: 53 };
+export const FLEET = { left: 22.8, top: 61, width: 31.7, height: 36 };
+export const ARCHIVE = { left: 1, top: 61, width: 20.3, height: 36 };
 
 export function deskPose(
-    variant: VariantKey,
     moment: Moment,
     id: ObjectId,
     stage: Stage,
     answered: boolean,
 ): Pose {
-    let place = variant === "D" ? TRAYS[id] : MAT[id];
-    if (variant === "E" && !onMat(id, moment)) place = OFF_THE_MAT[id] ?? place;
-    // Before the start, the welcome card is the thing to read.
+    let place = PLACES[id];
+    // Choosing facilities is a decision, so the brochure is in the inbox while
+    // the player can buy. Otherwise it is there to read.
+    if (id === "brochure" && moment.phase !== "Investment")
+        place = [66, 26, 1, 0.9];
     if (id === "welcome" && moment.id === "before")
-        place = variant === "D" ? [88, 62, -2, 1.3] : [51.5, 50, 0, 1.9];
+        place = [77.5, 70.5, -2, 1.3];
     if (answered)
-        place =
-            variant === "D"
-                ? id === "loan"
-                    ? [15, 76, -3, 0.75]
-                    : [18.5, 80, 4, 0.75]
-                : id === "loan"
-                  ? [17, 97, -3, 0.75]
-                  : [21, 98, 4, 0.75];
+        place = id === "loan" ? [13.5, 77, -3, 0.75] : [16.5, 80, 4, 0.75];
     const fit = Math.min(stage.width / 1280, stage.height / 720);
     return {
         x: (place[0] / 100) * stage.width,
