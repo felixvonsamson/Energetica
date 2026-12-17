@@ -11,14 +11,18 @@
 import { Toaster } from "@energetica/ui/components/sonner";
 import { cn } from "@energetica/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
     type Backdrop,
     Desk,
     PHASE_MS,
 } from "@/components/desk-prototype/desk";
-import { MOMENTS } from "@/components/desk-prototype/model";
+import {
+    CARDS_VARIANTS,
+    type CardsVariant,
+    MOMENTS,
+} from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
@@ -26,6 +30,10 @@ interface Search {
     moment?: string;
     backdrop?: string;
     motion?: string;
+    variant?: string;
+    load?: string;
+    loan?: string;
+    budget?: string;
 }
 
 const text = (value: unknown) =>
@@ -38,6 +46,10 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
         moment: text(search.moment),
         backdrop: text(search.backdrop),
         motion: text(search.motion),
+        variant: text(search.variant),
+        load: text(search.load),
+        loan: text(search.loan),
+        budget: text(search.budget),
     }),
 });
 
@@ -59,7 +71,22 @@ function DeskPrototype() {
         0,
         MOMENTS.findIndex((m) => m.id === search.moment),
     );
-    const moment = MOMENTS[momentIndex]!;
+    const variant = (
+        search.variant && search.variant in CARDS_VARIANTS
+            ? search.variant
+            : "A"
+    ) as CardsVariant;
+    const busy = search.load === "busy";
+    const budgetOnTop = search.budget !== "desk";
+    // The loan can only be part of a budget that is a paper.
+    const loanOnBudget = !budgetOnTop && search.loan === "budget";
+    const moment = useMemo(() => {
+        const found = MOMENTS[momentIndex]!;
+        const gone = budgetOnTop ? "budget" : loanOnBudget ? "loan" : null;
+        return gone
+            ? { ...found, objects: found.objects.filter((o) => o !== gone) }
+            : found;
+    }, [momentIndex, loanOnBudget, budgetOnTop]);
     const backdrop = BACKDROPS.find((b) => b === search.backdrop) ?? "dim";
     const systemReduced = useSystemReducedMotion();
     const reduced = systemReduced || search.motion === "reduced";
@@ -70,6 +97,26 @@ function DeskPrototype() {
         setPhaseStart(timestamp());
         set({ moment: MOMENTS[index]!.id });
     };
+    // The end of the Investment phase: the hand flips, then joins the fleet.
+    const [phaseOver, setPhaseOver] = useState(false);
+    const canEnd = moment.id === "r2-invest";
+    useEffect(() => {
+        if (!canEnd) return;
+        const id = setTimeout(
+            () => setPhaseOver(true),
+            Math.max(0, phaseStart + PHASE_MS - Date.now()),
+        );
+        return () => clearTimeout(id);
+    }, [canEnd, phaseStart]);
+    useEffect(() => {
+        if (!phaseOver) return;
+        const id = setTimeout(() => {
+            setPhaseOver(false);
+            goTo(MOMENTS.findIndex((m) => m.id === "r2-prices"));
+        }, 1600);
+        return () => clearTimeout(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [phaseOver]);
     useEffect(() => {
         const listen = (event: KeyboardEvent) => {
             if (event.key === "`") setBarShown((shown) => !shown);
@@ -86,14 +133,32 @@ function DeskPrototype() {
                     phaseStart={phaseStart}
                     backdrop={backdrop}
                     reduced={reduced}
+                    variant={variant}
+                    busy={busy}
+                    loanOnBudget={loanOnBudget}
+                    budgetOnTop={budgetOnTop}
+                    phaseOver={phaseOver}
                 />
                 {barShown ? (
                     <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto bg-black px-3 text-[13px] whitespace-nowrap text-white">
                         <div className="flex items-center gap-1">
+                            {(
+                                Object.keys(CARDS_VARIANTS) as CardsVariant[]
+                            ).map((key) => (
+                                <BarButton
+                                    key={key}
+                                    on={key === variant}
+                                    onClick={() => set({ variant: key })}
+                                >
+                                    {key}: {CARDS_VARIANTS[key]}
+                                </BarButton>
+                            ))}
+                        </div>
+                        <div className="flex items-center gap-1">
                             {MOMENTS.map((m, i) => (
                                 <BarButton
                                     key={m.id}
-                                    on={m === moment}
+                                    on={m.id === moment.id}
                                     onClick={() => goTo(i)}
                                 >
                                     {m.label}
@@ -101,6 +166,42 @@ function DeskPrototype() {
                             ))}
                         </div>
                         <div className="flex items-center gap-1">
+                            {canEnd ? (
+                                <BarButton onClick={() => setPhaseOver(true)}>
+                                    End the phase
+                                </BarButton>
+                            ) : null}
+                            <BarButton
+                                on={busy}
+                                onClick={() =>
+                                    set({ load: busy ? undefined : "busy" })
+                                }
+                            >
+                                Many cards
+                            </BarButton>
+                            <BarButton
+                                onClick={() =>
+                                    set({
+                                        budget: budgetOnTop
+                                            ? "desk"
+                                            : undefined,
+                                    })
+                                }
+                            >
+                                Budget:{" "}
+                                {budgetOnTop ? "at the top" : "on the desk"}
+                            </BarButton>
+                            <BarButton
+                                onClick={() =>
+                                    set({
+                                        loan: loanOnBudget
+                                            ? undefined
+                                            : "budget",
+                                    })
+                                }
+                            >
+                                Loan: {loanOnBudget ? "on budget" : "letter"}
+                            </BarButton>
                             <BarButton
                                 onClick={() =>
                                     setPhaseStart(

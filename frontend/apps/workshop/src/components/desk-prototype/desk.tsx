@@ -22,7 +22,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Clock, type ClockProps } from "@/components/desk-prototype/clock";
 import {
+    TopBudget,
+    BUSY_FLEET,
+    BUSY_HAND,
+    withExtraFacilities,
+} from "@/components/desk-prototype/facility-objects";
+import {
     ARCHIVE,
+    BAND,
+    type CardsVariant,
     deskPose,
     FLEET,
     INBOX,
@@ -30,6 +38,7 @@ import {
     type ObjectId,
     OBJECTS,
     OPEN_AREA,
+    openSize,
     type Pose,
     type Stage,
 } from "@/components/desk-prototype/model";
@@ -38,6 +47,7 @@ import {
     Contents,
     type Counts,
     Face,
+    type FacilityId,
     type Game,
     LOAN,
     panelClass,
@@ -68,6 +78,9 @@ ${NOW_PULSE_KEYFRAMES}
 @keyframes desk-boot { from { transform: scaleX(0); } }
 @keyframes desk-join { from { opacity: 0; transform: scale(0.9); } }
 @keyframes desk-join-fleet { 70% { opacity: 1; } to { opacity: 0; } }
+@keyframes desk-chrome { 0%, 60% { opacity: 0; } }
+[data-radix-popper-content-wrapper] { z-index: 600 !important; }
+[data-slot="dialog-overlay"], [data-slot="dialog-content"] { z-index: 600; }
 @keyframes desk-page { from { opacity: 0; transform: translateY(-60%) rotate(-5deg); } }
 @keyframes desk-news { from { opacity: 0; transform: translateY(-10px); } }
 @keyframes desk-ring {
@@ -83,7 +96,7 @@ ${NOW_PULSE_KEYFRAMES}
 @keyframes desk-nag { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(5px); } }`;
 
 const NEWS_FONTS =
-    "https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Playfair+Display:wght@900&display=swap";
+    "https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Playfair+Display:wght@900&family=Barlow+Condensed:wght@500;600;800&display=swap";
 
 const MARGIN = 12;
 /** Objects this narrow keep their width when two share the screen. */
@@ -95,17 +108,21 @@ function framesOf(
     active: OpenItem[],
     stage: Stage,
     portrait: boolean,
+    variant: CardsVariant,
 ): Partial<Record<ObjectId, Frame>> {
     const room = stage.height - OPEN_AREA.top - OPEN_AREA.bottom;
     const sizes = active.map(({ id }) => {
         const [width, height] =
-            id === "tablet" && portrait ? [540, 900] : OBJECTS[id].open;
+            id === "tablet" && portrait ? [540, 900] : openSize(id, variant);
         return {
             width: Math.min(width, stage.width - 2 * MARGIN),
             height: Math.min(height, room),
         };
     });
     const frames: Partial<Record<ObjectId, Frame>> = {};
+    const brochure = active.find((item) => item.id === "brochure");
+    if (brochure && active.some((item) => item.id === "cards"))
+        return pairFrames(stage, variant, brochure.side === "right");
     const put = (index: number, left: number, width: number) => {
         const height = sizes[index]!.height;
         frames[active[index]!.id] = {
@@ -145,17 +162,78 @@ function framesOf(
     return frames;
 }
 
+/** The brochure and the cards, open together. */
+function pairFrames(
+    stage: Stage,
+    variant: CardsVariant,
+    swapped: boolean,
+): Partial<Record<ObjectId, Frame>> {
+    const { top } = OPEN_AREA;
+    const height = Math.min(stage.height - top - OPEN_AREA.bottom, 760);
+    if (variant === "B") {
+        const width = Math.min(1256, stage.width - 2 * MARGIN);
+        const left = (stage.width - width) / 2;
+        return {
+            brochure: {
+                left,
+                top,
+                width,
+                height: stage.height - top - BAND - MARGIN,
+            },
+            cards: { left, top: stage.height - BAND, width, height: BAND },
+        };
+    }
+    // Two columns, one a page, so the brochure's fold runs between them.
+    const columns = 2;
+    const cards =
+        variant === "C"
+            ? 250
+            : Math.min(760, stage.width - 3 * MARGIN - columns * 256 - 52);
+    const brochure =
+        variant === "C"
+            ? Math.min(1000, stage.width - 3 * MARGIN - cards)
+            : columns * 256 + 52;
+    const start = (stage.width - brochure - cards - MARGIN) / 2;
+    return {
+        brochure: {
+            left: swapped ? start + cards + MARGIN : start,
+            top,
+            width: brochure,
+            height,
+        },
+        cards: {
+            left: swapped ? start : start + brochure + MARGIN,
+            top,
+            width: cards,
+            height,
+        },
+    };
+}
+
 export function Desk({
     moment,
     phaseStart,
     backdrop,
     reduced,
+    variant,
+    busy,
+    loanOnBudget,
+    budgetOnTop,
+    phaseOver,
 }: {
     moment: Moment;
     /** When the moment's (fake) timer started. */
     phaseStart: number;
     backdrop: Backdrop;
     reduced: boolean;
+    variant: CardsVariant;
+    /** A large fleet and hand, to test the overlapping. */
+    busy: boolean;
+    loanOnBudget: boolean;
+    /** The money is beside the clock, not a paper on the desk. */
+    budgetOnTop: boolean;
+    /** The timer just ended: the hand is bought, and flips. */
+    phaseOver: boolean;
 }) {
     const stageRef = useRef<HTMLDivElement>(null);
     const [stage, setStage] = useState<Stage | null>(null);
@@ -174,9 +252,10 @@ export function Desk({
 
     // The answered paper puts itself down once its stamp has been seen.
     const putDownLater = useRef<(id: ObjectId) => void>(() => {});
-    const game = useGame(moment, (id) =>
+    const base = useGame(moment, busy, loanOnBudget, (id) =>
         setTimeout(() => putDownLater.current(id), 900),
     );
+    const investing = moment.phase === "Investment";
     const late = useLate(phaseStart, moment);
 
     const [items, setItems] = useState<OpenItem[]>([]);
@@ -184,7 +263,23 @@ export function Desk({
     const [pointing, setPointing] = useState(false);
 
     const active = items.filter((item) => item.closing === null);
-    const frames = framesOf(active, stage ?? DEFAULT_STAGE, game.portrait);
+    const frames = framesOf(
+        active,
+        stage ?? DEFAULT_STAGE,
+        base.portrait,
+        variant,
+    );
+    const paired =
+        active.some((item) => item.id === "brochure") &&
+        active.some((item) => item.id === "cards");
+    const game: Game & { toggleReady: () => void } = {
+        ...base,
+        ready: base.ready || phaseOver,
+        variant,
+        paired,
+        reduced,
+        budgetOnTop,
+    };
     const aside = active.find((item) => item.aside);
     const compact = active.length > 0;
     /** The desk is dimmed, and a click on it puts everything down. */
@@ -242,6 +337,28 @@ export function Desk({
             setPointing(false);
         }
         if (active.some((item) => item.id === id)) return slide(id, null);
+        // While the player can buy, the brochure and the cards come together,
+        // unless something else is waiting at the side.
+        if (investing && !aside && (id === "brochure" || id === "cards")) {
+            const open = (one: "brochure" | "cards", side: Side): OpenItem => ({
+                id: one,
+                side,
+                aside: false,
+                closing: null,
+                from: items.find((i) => i.id === one)?.from ?? poseOf(one),
+            });
+            return setItems([
+                ...items
+                    .filter((i) => i.id !== "brochure" && i.id !== "cards")
+                    .map((i) => ({
+                        ...i,
+                        closing: i.closing ?? frames[i.id] ?? null,
+                    })),
+                // The same order as on the desk: cards left, inbox right.
+                open("cards", "left"),
+                open("brochure", "right"),
+            ]);
+        }
         // Next to the one slid aside, which comes back. From the keyboard, a
         // third object takes the second one's place, and without an object
         // slid aside the new one takes the old one's place.
@@ -367,7 +484,15 @@ export function Desk({
                               frame={frame}
                               stage={stage}
                               home={poseOf(item.id)}
-                              zIndex={item.closing ? 99 : 100}
+                              zIndex={
+                                  item.closing
+                                      ? 99
+                                      : item.id === "cards"
+                                        ? 101
+                                        : 100
+                              }
+                              bare={item.id === "cards"}
+                              headless={item.id === "cards" && paired}
                               reduced={reduced}
                               className={panelClass(item.id)}
                               face={<Face id={item.id} game={game} />}
@@ -407,6 +532,11 @@ export function Desk({
                 announcing={newsFor === moment.id}
                 onPoint={setPointing}
                 onDismissNews={() => setNewsFor(null)}
+                budget={
+                    budgetOnTop && moment.round !== null ? (
+                        <TopBudget game={game} />
+                    ) : null
+                }
             />
         </div>
     );
@@ -450,7 +580,7 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                         <p className={TRAY_NOTE}>
                             {investing
                                 ? "No facilities yet"
-                                : "The facilities you buy will appear here"}
+                                : "Wait for Round 1 to buy facilities"}
                         </p>
                     ) : null}
                 </div>
@@ -469,7 +599,7 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                                 "text-[#1d2f24] dark:text-white",
                             )}
                         >
-                            What you pick in the brochure appears here
+                            Open the brochure to add facilities
                         </p>
                     ) : null}
                 </div>
@@ -528,7 +658,9 @@ function DeskObject({
     const { name, key, face } = OBJECTS[id];
     const [width, height] = face;
     const answer = answerOf(game, id);
-    const waiting = (id === "loan" || id === "ballot") && answer === null;
+    const waiting =
+        ((id === "loan" || id === "ballot") && answer === null) ||
+        (id === "budget" && game.loanOnBudget && game.loan === null);
     return (
         <button
             type="button"
@@ -673,9 +805,14 @@ function useKeys(handler: (event: KeyboardEvent) => void) {
 /** Fake game state: the player's answers are kept here, never sent. */
 function useGame(
     moment: Moment,
+    busy: boolean,
+    loanOnBudget: boolean,
     onAnswered: (id: ObjectId) => void,
-): Game & { toggleReady: () => void } {
-    const facilities = useWorkshopFacilities().data ?? [];
+): Omit<Game, "variant" | "paired" | "reduced" | "budgetOnTop"> & {
+    toggleReady: () => void;
+} {
+    const catalog = useWorkshopFacilities().data ?? [];
+    const facilities = busy ? withExtraFacilities(catalog) : catalog;
     const owned = useWorkshopFleet().data ?? [];
     const selection = useWorkshopSelection().data;
 
@@ -686,7 +823,7 @@ function useGame(
     });
     const nav = useNavAt(position, setPosition);
 
-    const [hand, setHand] = useState<Counts>(startingHand(moment));
+    const [hand, setHand] = useState<Counts>(startingHand(moment, busy));
     const [loan, setLoan] = useState<Game["loan"]>(null);
     const [ballot, setBallot] = useState<Game["ballot"]>(null);
     const [ready, setReady] = useState(false);
@@ -702,6 +839,11 @@ function useGame(
         return () => clearTimeout(id);
     }, [joining]);
     const [portrait, setPortrait] = useState(false);
+    const [seenBusy, setSeenBusy] = useState(busy);
+    if (seenBusy !== busy) {
+        setSeenBusy(busy);
+        setHand(startingHand(moment, busy));
+    }
     const [seen, setSeen] = useState(moment.id);
     if (seen !== moment.id) {
         setSeen(moment.id);
@@ -712,7 +854,7 @@ function useGame(
             setBought({});
             setJoining({});
         }
-        setHand(startingHand(moment));
+        setHand(startingHand(moment, busy));
         setLoan(null);
         setBallot(null);
         setReady(false);
@@ -720,13 +862,22 @@ function useGame(
 
     const firstRound = moment.round === null || moment.round === 1;
     const fleet: Counts = {};
+    const lifetimes: Game["lifetimes"] = {};
+    const own = (id: FacilityId, left: number, n: number) => {
+        if (n <= 0) return;
+        fleet[id] = (fleet[id] ?? 0) + n;
+        (lifetimes[id] ??= []).push(...Array<number>(n).fill(left));
+    };
     if (!firstRound) {
-        for (const { facility } of owned)
-            fleet[facility] = (fleet[facility] ?? 0) + 1;
-        for (const [id, n] of Object.entries(bought)) {
-            const facility = id as keyof Counts;
-            if (n > 0) fleet[facility] = (fleet[facility] ?? 0) + n;
-        }
+        for (const { facility, rounds_left } of owned)
+            own(facility, rounds_left, 1);
+        if (busy) for (const [id, left, n] of BUSY_FLEET) own(id, left, n);
+        for (const [id, n] of Object.entries(bought))
+            own(
+                id as FacilityId,
+                facilities.find((f) => f.id === id)?.lifetime_rounds ?? 1,
+                n,
+            );
     }
 
     const priceOf = (id: string) =>
@@ -735,12 +886,18 @@ function useGame(
         (total, [id, n]) => total + priceOf(id) * n,
         0,
     );
-    const cash = firstRound ? 100_000_000 : (selection?.money ?? 0);
+    const cash = busy
+        ? 400_000_000
+        : firstRound
+          ? 100_000_000
+          : (selection?.money ?? 0);
 
     return {
         moment,
         facilities,
         fleet,
+        lifetimes,
+        loanOnBudget,
         hand,
         joining,
         changeHand: (id, delta) =>
@@ -755,7 +912,7 @@ function useGame(
         ballot,
         answerLoan: (answer) => {
             setLoan(answer);
-            onAnswered("loan");
+            if (!loanOnBudget) onAnswered("loan");
         },
         answerBallot: (answer) => {
             setBallot(answer);
@@ -773,7 +930,8 @@ function useGame(
 }
 
 /** Round 2 starts with a hand, so the desk is as busy as it gets. */
-function startingHand(moment: Moment): Counts {
+function startingHand(moment: Moment, busy: boolean): Counts {
+    if (busy && moment.phase === "Investment") return BUSY_HAND;
     return moment.id === "r2-invest" || moment.id === "r3-invest"
         ? { gas_burner: 1, onshore_wind_turbine: 1 }
         : {};

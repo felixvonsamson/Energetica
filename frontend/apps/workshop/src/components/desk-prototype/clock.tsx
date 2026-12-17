@@ -10,6 +10,7 @@
 
 import { cn } from "@energetica/ui/lib/utils";
 import { Check, X } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { Moment } from "@/components/desk-prototype/model";
 import { SEASON_ICONS } from "@/components/season-icons";
@@ -29,30 +30,35 @@ export interface ClockProps {
     /** The player points at the note, or stops. */
     onPoint: (pointing: boolean) => void;
     onDismissNews: () => void;
+    /** The money, beside the clock. */
+    budget?: ReactNode;
 }
 
 export function Clock(props: ClockProps) {
     const { compact, announcing, moment } = props;
     const late = props.elapsed !== null && props.remainingMs <= 30_000;
     return (
-        <div className="absolute top-2.5 right-4 z-[500]">
-            <div
-                key={moment.id}
-                className={
-                    announcing
-                        ? "motion-safe:animate-[desk-ring_700ms_ease-in-out]"
-                        : undefined
-                }
-            >
-                {compact ? (
-                    <ClockLine {...props} late={late} />
-                ) : (
-                    <DialClock {...props} late={late} />
-                )}
+        <div className="absolute top-2.5 right-4 z-[500] flex items-start gap-3">
+            {props.budget}
+            <div>
+                <div
+                    key={moment.id}
+                    className={
+                        announcing
+                            ? "motion-safe:animate-[desk-ring_700ms_ease-in-out]"
+                            : undefined
+                    }
+                >
+                    {compact ? (
+                        <ClockLine {...props} late={late} />
+                    ) : (
+                        <DialClock {...props} late={late} />
+                    )}
+                </div>
+                {announcing && moment.news ? (
+                    <News {...props} news={moment.news} />
+                ) : null}
             </div>
-            {announcing && moment.news ? (
-                <News {...props} news={moment.news} />
-            ) : null}
         </div>
     );
 }

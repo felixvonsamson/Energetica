@@ -13,6 +13,7 @@
 import { cn } from "@energetica/ui/lib/utils";
 import { PanelLeft, PanelRight, X } from "lucide-react";
 import {
+    createContext,
     type PointerEvent,
     type ReactNode,
     useLayoutEffect,
@@ -26,6 +27,12 @@ import {
     type Pose,
     type Stage,
 } from "@/components/desk-prototype/model";
+
+/**
+ * Whether the object is being put down. Bare objects, the cards, fly card by
+ * card rather than as one piece, so their contents need to know.
+ */
+export const ClosingContext = createContext(false);
 
 /** How much of an object slid aside stays in view. */
 export const PEEK = 76;
@@ -63,6 +70,8 @@ export function OpenObject({
     className,
     face,
     children,
+    bare = false,
+    headless = false,
     onSlide,
     onPutDown,
     onClosed,
@@ -78,6 +87,10 @@ export function OpenObject({
     className: string;
     face: ReactNode;
     children: ReactNode;
+    /** No panel behind it: the gaps between its cards are the desk. */
+    bare?: boolean;
+    /** Without its handle and buttons. */
+    headless?: boolean;
     /** To a side, or back to the middle. */
     onSlide: (side: Side | null) => void;
     onPutDown: () => void;
@@ -90,6 +103,8 @@ export function OpenObject({
     const name = OBJECTS[id].name;
     const [faceWidth, faceHeight] = OBJECTS[id].face;
     const folds = id === "newspaper" || id === "oldnews";
+    /** The brochure opens like a book: its cover is the right-hand page. */
+    const opens = id === "brochure";
 
     // While dragging, only this component renders, not the contents.
     const [dragLeft, setDragLeft] = useState<number | null>(null);
@@ -106,9 +121,13 @@ export function OpenObject({
     function transformAt(pose: Pose) {
         // A folded newspaper is only its top half.
         const openHeight = folds ? height / 2 : height;
-        const scaleX = (faceWidth * pose.scale) / width;
+        const openWidth = opens ? width / 2 : width;
+        const scaleX = (faceWidth * pose.scale) / openWidth;
         const scaleY = (faceHeight * pose.scale) / openHeight;
-        const x = pose.x - (restLeft + width / 2);
+        const x =
+            pose.x -
+            (restLeft + width / 2) -
+            (opens ? (width / 4) * scaleX : 0);
         const y =
             pose.y - (top + height / 2) + (folds ? (height / 4) * scaleY : 0);
         return `translate(${x}px, ${y}px) rotate(${pose.rotate}deg) scale(${scaleX}, ${scaleY})`;
@@ -136,7 +155,10 @@ export function OpenObject({
             part?.getAnimations().forEach((animation) => animation.cancel());
 
         let flight: Animation;
-        if (reduced) {
+        if (bare) {
+            // Only times the put-down: the cards fly on their own.
+            flight = element.animate({ opacity: [1, 1] }, options);
+        } else if (reduced) {
             cover.style.opacity = "0";
             flight = element.animate(
                 {
@@ -165,7 +187,7 @@ export function OpenObject({
                     fill: "both",
                 },
             );
-            if (folds) unfold(closing);
+            if (folds || opens) unfold(closing);
         }
         if (closing) flight.onfinish = onClosed;
         // Only a change of direction starts a flight.
@@ -174,8 +196,8 @@ export function OpenObject({
 
     /** The newspaper's lower half swings down, or back up, as it flies. */
     function unfold(folding: boolean) {
-        const half = "inset(0 0 50% 0)";
-        const whole = "inset(0 0 0% 0)";
+        const half = opens ? "inset(0 0 0 50%)" : "inset(0 0 50% 0)";
+        const whole = opens ? "inset(0 0 0 0%)" : "inset(0 0 0% 0)";
         const options = {
             duration: FLIGHT_MS,
             fill: "both" as const,
@@ -194,8 +216,9 @@ export function OpenObject({
                   ],
             options,
         );
-        const down = { transform: "rotateX(0deg)" };
-        const up = { transform: "rotateX(180deg)" };
+        const axis = opens ? "rotateY" : "rotateX";
+        const down = { transform: `${axis}(0deg)` };
+        const up = { transform: `${axis}(180deg)` };
         flap.current?.animate(
             folding
                 ? [
@@ -292,19 +315,29 @@ export function OpenObject({
                 tabIndex={-1}
                 className={cn(
                     "relative size-full outline-none perspective-[1800px]",
-                    closing ? null : "pointer-events-auto",
+                    closing || bare ? null : "pointer-events-auto",
                 )}
             >
                 <div
                     ref={sheet}
                     className={cn(
-                        "flex size-full flex-col shadow-[0_2px_4px_rgba(0,0,0,0.3),0_22px_50px_rgba(0,0,0,0.45)]",
+                        "flex size-full flex-col",
+                        bare
+                            ? null
+                            : "shadow-[0_2px_4px_rgba(0,0,0,0.3),0_22px_50px_rgba(0,0,0,0.45)]",
                         className,
                     )}
                 >
                     <div
                         {...dragHandlers}
-                        className="relative flex h-10 shrink-0 cursor-grab touch-none items-center justify-end gap-1 px-2 active:cursor-grabbing"
+                        className={cn(
+                            "relative flex h-10 shrink-0 cursor-grab touch-none items-center justify-end gap-1 px-2 active:cursor-grabbing",
+                            bare
+                                ? "pointer-events-auto mb-2 ml-auto w-52 rounded-full bg-[#23352a] text-[#f7f4ea]"
+                                : null,
+                            headless ? "hidden" : null,
+                            bare && closing ? "invisible" : null,
+                        )}
                     >
                         <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
                         <EdgeButton
@@ -329,13 +362,22 @@ export function OpenObject({
                     <div
                         className={cn(
                             "min-h-0 flex-1",
-                            id === "tablet" ? null : "overflow-auto",
+                            id === "tablet" || bare ? null : "overflow-auto",
                         )}
                     >
-                        {children}
+                        <ClosingContext.Provider value={closing}>
+                            {children}
+                        </ClosingContext.Provider>
                     </div>
                 </div>
 
+                {opens ? (
+                    <div
+                        ref={flap}
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 origin-right bg-[linear-gradient(90deg,#f6f5f0_75%,#dad6ca)] opacity-0"
+                    />
+                ) : null}
                 {folds ? (
                     <div
                         ref={flap}
@@ -346,13 +388,16 @@ export function OpenObject({
 
                 {/* The desk face, over the open object while it flies. */}
                 <div
+                    hidden={bare}
                     ref={faceRef}
                     aria-hidden
                     className="pointer-events-none absolute top-0 left-0 origin-top-left"
                     style={{
                         width: faceWidth,
                         height: faceHeight,
-                        transform: `scale(${width / faceWidth}, ${(folds ? height / 2 : height) / faceHeight})`,
+                        transform: opens
+                            ? `translateX(${width / 2}px) scale(${width / 2 / faceWidth}, ${height / faceHeight})`
+                            : `scale(${width / faceWidth}, ${(folds ? height / 2 : height) / faceHeight})`,
                     }}
                 >
                     {face}
@@ -368,7 +413,7 @@ export function OpenObject({
                             // Keyboard only: pointers are handled above.
                             if (event.detail === 0) onSlide(null);
                         }}
-                        className="absolute inset-0 cursor-pointer touch-none bg-black/0 hover:bg-white/10"
+                        className="pointer-events-auto absolute inset-0 cursor-pointer touch-none bg-black/0 hover:bg-white/10"
                     >
                         <span
                             className={cn(

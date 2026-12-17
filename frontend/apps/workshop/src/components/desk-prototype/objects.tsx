@@ -9,18 +9,18 @@ import { cardFrame } from "@energetica/facility-cards/components/facility-card";
 import { workshopFacilityImages } from "@energetica/facility-cards/lib/workshop-facilities";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
-import {
-    BarChart3,
-    Minus,
-    Plus,
-    RotateCw,
-    Scale,
-    Table2,
-    Users,
-} from "lucide-react";
+import { BarChart3, RotateCw, Scale, Table2, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
-import type { Moment, ObjectId } from "@/components/desk-prototype/model";
+import {
+    BrochureContents,
+    CardsContents,
+} from "@/components/desk-prototype/facility-objects";
+import type {
+    CardsVariant,
+    Moment,
+    ObjectId,
+} from "@/components/desk-prototype/model";
 import type { NavTab } from "@/components/nav-prototype/nav-model";
 import { TabContent } from "@/components/nav-prototype/tab-content";
 import type { Nav } from "@/components/nav-prototype/use-nav";
@@ -28,17 +28,19 @@ import { SliderRow } from "@/components/nav-prototype/variant-d";
 import { RecapForRound } from "@/components/recap-view";
 import type { ApiSchema } from "@/types/api-helpers";
 
-type Facility = ApiSchema<"WorkshopFacilityOut">;
-type FacilityId = Facility["id"];
+export type Facility = ApiSchema<"WorkshopFacilityOut">;
+export type FacilityId = Facility["id"];
 export type Counts = Partial<Record<FacilityId, number>>;
 
-export const LOAN = { amount: 30_000_000, payment: 12_000_000, count: 3 };
+export const LOAN = { amount: 50_000_000, payment: 35_000_000, count: 2 };
 
 /** Everything the objects read and change. Lives in the desk. */
 export interface Game {
     moment: Moment;
     facilities: Facility[];
     fleet: Counts;
+    /** The Rounds each copy in the fleet has left. */
+    lifetimes: Partial<Record<FacilityId, number[]>>;
     hand: Counts;
     /** The last phase's hand, while its cards move over to the fleet. */
     joining: Counts;
@@ -55,10 +57,17 @@ export interface Game {
     setPrice: (id: FacilityId, price: number) => void;
     nav: Nav | null;
     portrait: boolean;
+    variant: CardsVariant;
+    /** The brochure and the cards are open together. */
+    paired: boolean;
+    reduced: boolean;
+    /** The loan is a coupon on the budget, not a letter of its own. */
+    loanOnBudget: boolean;
+    budgetOnTop: boolean;
     turnTablet: () => void;
 }
 
-const entries = (counts: Counts) =>
+export const entries = (counts: Counts) =>
     Object.entries(counts).filter(([, n]) => n > 0) as [FacilityId, number][];
 const nameOf = (game: Game, id: FacilityId) =>
     game.facilities.find((facility) => facility.id === id)?.name ?? id;
@@ -124,24 +133,7 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
                 </div>
             );
         case "brochure":
-            return (
-                <div className="flex size-full flex-col rounded-[2px] bg-[#e8e2cf] text-[#23352a] shadow-[inset_7px_0_6px_-5px_rgba(0,0,0,0.35)]">
-                    <img
-                        src={workshopFacilityImages.onshore_wind_turbine}
-                        alt=""
-                        className="h-[58%] w-full object-cover"
-                    />
-                    <div className="px-3 pt-2">
-                        <p className="font-titles text-[17px] leading-tight font-semibold">
-                            Power plants and storage
-                        </p>
-                        <p className="mt-1 text-[12px] leading-tight">
-                            {game.facilities.filter((f) => f.for_sale).length}{" "}
-                            facilities for sale
-                        </p>
-                    </div>
-                </div>
-            );
+            return <BrochureCover game={game} />;
         case "cards":
             return <CardsFace game={game} />;
         case "budget":
@@ -205,6 +197,35 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
                 </Paper>
             );
     }
+}
+
+/** A supplier's catalogue: a yellow band, a photo and a heavy condensed title. */
+function BrochureCover({ game }: { game: Game }) {
+    const forSale = game.facilities.filter((f) => f.for_sale).length;
+    return (
+        <div className="flex size-full flex-col overflow-hidden rounded-r-[3px] bg-[#f6f5f0] text-[#1f2328] shadow-[inset_7px_0_6px_-5px_rgba(0,0,0,0.35)]">
+            <p className="flex items-baseline justify-between bg-[#f2b705] px-3 py-1.5 font-['Barlow_Condensed'] text-[17px] leading-none font-extrabold">
+                Gridworks
+                <span className="text-[13px] font-semibold">
+                    Round {game.moment.round ?? 1}
+                </span>
+            </p>
+            <img
+                src={workshopFacilityImages.onshore_wind_turbine}
+                alt=""
+                className="h-[44%] w-full object-cover"
+            />
+            <div className="px-3 pt-2">
+                <p className="font-['Barlow_Condensed'] text-[25px] leading-[0.92] font-extrabold">
+                    Power plants and storage
+                </p>
+                <p className="mt-1.5 text-[11px] leading-tight">
+                    {forSale} facilities, with this Round's prices
+                </p>
+            </div>
+            <div className="mt-auto h-2.5 bg-[#1f2328]" />
+        </div>
+    );
 }
 
 function Paper({
@@ -305,13 +326,15 @@ function TabletFace({ game }: { game: Game }) {
 }
 
 /** Where the fleet's cards and the hand's cards go in their halves. */
-const fleetSlot = (i: number, investing: boolean) => ({
-    left: 8 + i * (investing ? 36 : 62),
+const step = (n: number, room: number, most: number) =>
+    Math.min(most, (room - 88) / Math.max(1, n - 1));
+const fleetSlot = (i: number, n: number, investing: boolean) => ({
+    left: 8 + i * step(n, investing ? 186 : 400, investing ? 36 : 62),
     top: 16,
     rotate: `${i % 2 === 0 ? -3 : 2}deg`,
 });
-const handSlot = (i: number) => ({
-    left: 222 + i * 36,
+const handSlot = (i: number, n: number) => ({
+    left: 222 + i * step(n, 186, 36),
     top: 10,
     rotate: `${i % 2 === 0 ? 2 : -3}deg`,
 });
@@ -326,20 +349,22 @@ function CardsFace({ game }: { game: Game }) {
             {fleet.map(([id, n], i) => (
                 <MiniCard
                     key={id}
+                    mini={`fleet-${id}`}
                     id={id}
                     count={n}
-                    style={fleetSlot(i, investing)}
+                    style={fleetSlot(i, fleet.length, investing)}
                 />
             ))}
             {investing
-                ? entries(game.hand).map(([id, n], i) => (
+                ? entries(game.hand).map(([id, n], i, all) => (
                       <MiniCard
                           key={`hand-${id}`}
+                          mini={`hand-${id}`}
                           id={id}
                           count={n}
                           // Face down once it is bought.
                           faceDown={game.ready}
-                          style={handSlot(i)}
+                          style={handSlot(i, all.length)}
                       />
                   ))
                 : // Same keys as in the hand, so they move rather than appear.
@@ -351,6 +376,7 @@ function CardsFace({ game }: { game: Game }) {
                           leaving
                           style={fleetSlot(
                               fleet.findIndex(([owned]) => owned === id),
+                              fleet.length,
                               false,
                           )}
                       />
@@ -360,12 +386,15 @@ function CardsFace({ game }: { game: Game }) {
 }
 
 function MiniCard({
+    mini,
     id,
     count,
     faceDown = false,
     leaving = false,
     style,
 }: {
+    /** Which card it is when the cards are picked up. */
+    mini?: string;
     id: FacilityId;
     count: number;
     faceDown?: boolean;
@@ -375,6 +404,7 @@ function MiniCard({
 }) {
     return (
         <div
+            data-mini={mini}
             className={cn(
                 "absolute h-[124px] w-[88px] transition-[left,top,rotate] duration-500 ease-in-out",
                 leaving
@@ -539,15 +569,16 @@ export function panelClass(id: ObjectId): string {
         case "welcome":
             return "rounded-[4px] border-[10px] border-[#f7f4ea] bg-[#2f5d46] text-[#f7f4ea]";
         case "brochure":
-            return "rounded-[3px] bg-[#e8e2cf] text-[#23352a]";
+            return "rounded-[3px] bg-[#f6f5f0] text-[#1f2328]";
         case "cards":
-            return "rounded-2xl bg-[#28483a] text-[#f7f4ea]";
+            // No panel: the cards are the object.
+            return "";
         default:
             return PAPER;
     }
 }
 
-function Title({ children }: { children: ReactNode }) {
+export function Title({ children }: { children: ReactNode }) {
     return (
         <h2 className="font-titles text-[22px] leading-tight font-semibold">
             {children}
@@ -555,7 +586,7 @@ function Title({ children }: { children: ReactNode }) {
     );
 }
 
-const PAPER_BUTTON =
+export const PAPER_BUTTON =
     "cursor-pointer rounded-md border-2 border-[#2f5d46] px-3.5 py-1.5 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#2f5d46] focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-40";
 
 function Answers({
@@ -733,149 +764,7 @@ function Lobby() {
     );
 }
 
-/* ---- brochure, cards, budget, prices: rough */
-
-function BrochureContents({ game }: { game: Game }) {
-    const investing = game.moment.phase === "Investment" && !game.ready;
-    return (
-        <div className="px-6 pb-6">
-            <Title>Power plants and storage</Title>
-            {investing ? null : (
-                <p className="mt-1 text-[14px]">
-                    You can buy in the next Investment phase.
-                </p>
-            )}
-            <div className="mt-4 grid grid-cols-3 gap-x-4 gap-y-5">
-                {game.facilities
-                    .filter((facility) => facility.for_sale)
-                    .map((facility) => {
-                        const inHand = game.hand[facility.id] ?? 0;
-                        return (
-                            <div key={facility.id}>
-                                <img
-                                    src={workshopFacilityImages[facility.id]}
-                                    alt=""
-                                    className="aspect-[16/10] w-full object-cover"
-                                />
-                                <p className="mt-1.5 leading-tight font-semibold">
-                                    {facility.name}
-                                </p>
-                                <div className="mt-1 flex items-center justify-between gap-1 text-[14px]">
-                                    <Money amount={facility.price} />
-                                    {investing ? (
-                                        <button
-                                            type="button"
-                                            disabled={
-                                                facility.price > game.moneyLeft
-                                            }
-                                            onClick={() =>
-                                                game.changeHand(facility.id, 1)
-                                            }
-                                            className={cn(
-                                                PAPER_BUTTON,
-                                                "px-2 py-0.5 enabled:hover:bg-[#2f5d46]/10",
-                                            )}
-                                        >
-                                            {inHand > 0
-                                                ? `Add (${inHand} in hand)`
-                                                : "Add"}
-                                        </button>
-                                    ) : null}
-                                </div>
-                            </div>
-                        );
-                    })}
-            </div>
-        </div>
-    );
-}
-
-function CardsContents({ game }: { game: Game }) {
-    const row = (counts: Counts, controls: boolean) => (
-        <ul className="flex flex-wrap gap-3">
-            {entries(counts).map(([id, n]) => (
-                <li
-                    key={id}
-                    className="w-36 rounded-xl p-1.5 shadow-md"
-                    style={{ background: cardFrame({ id }) }}
-                >
-                    <div className="rounded-lg bg-[#fbfaf5] p-1.5 text-[#23352a]">
-                        <img
-                            src={workshopFacilityImages[id]}
-                            alt=""
-                            className="aspect-[16/10] w-full rounded object-cover"
-                        />
-                        <p className="mt-1 h-9 text-[14px] leading-tight font-semibold">
-                            {nameOf(game, id)}
-                        </p>
-                        <div className="flex items-center justify-center gap-2 text-[16px] font-bold">
-                            {controls ? (
-                                <HandButton
-                                    label="Remove one"
-                                    onClick={() => game.changeHand(id, -1)}
-                                >
-                                    <Minus className="size-4" />
-                                </HandButton>
-                            ) : null}
-                            ×{n}
-                            {controls ? (
-                                <HandButton
-                                    label="Add one"
-                                    onClick={() => game.changeHand(id, 1)}
-                                >
-                                    <Plus className="size-4" />
-                                </HandButton>
-                            ) : null}
-                        </div>
-                    </div>
-                </li>
-            ))}
-        </ul>
-    );
-    return (
-        <div className="space-y-5 px-6 pb-6">
-            {game.moment.phase === "Investment" ? (
-                <section className="space-y-2">
-                    <Title>{game.ready ? "Just bought" : "Your hand"}</Title>
-                    {entries(game.hand).length > 0 ? (
-                        row(game.hand, !game.ready)
-                    ) : (
-                        <p>Add facilities from the brochure.</p>
-                    )}
-                </section>
-            ) : null}
-            <section className="space-y-2">
-                <Title>Your fleet</Title>
-                {entries(game.fleet).length > 0 ? (
-                    row(game.fleet, false)
-                ) : (
-                    <p>You own no facilities yet.</p>
-                )}
-            </section>
-        </div>
-    );
-}
-
-function HandButton({
-    label,
-    onClick,
-    children,
-}: {
-    label: string;
-    onClick: () => void;
-    children: ReactNode;
-}) {
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            onClick={onClick}
-            className="cursor-pointer rounded p-1 hover:bg-[#2f5d46]/15"
-        >
-            {children}
-        </button>
-    );
-}
+/* ---- budget and prices; the brochure and cards are in facility-objects */
 
 function BudgetContents({ game }: { game: Game }) {
     const line = (label: string, amount: number, strong = false) => (
@@ -907,6 +796,40 @@ function BudgetContents({ game }: { game: Game }) {
                 )}
                 {line("Money left", game.moneyLeft, true)}
             </div>
+            {game.moneyLeft < 0 ? (
+                <p className="mt-2 font-semibold text-[#b3261e]">
+                    Your hand costs more than you have. Take something out of
+                    it.
+                </p>
+            ) : null}
+            {game.loanOnBudget ? (
+                // A coupon at the foot of the sheet.
+                <div className="-mx-7 mt-6 space-y-2 border-t-2 border-dashed border-[#23352a]/50 px-7 pt-4">
+                    <p className="text-[17px] font-semibold">
+                        Need more money?
+                    </p>
+                    <p className="leading-snug">
+                        Borrow <Money amount={LOAN.amount} /> now, and pay back{" "}
+                        <Money amount={LOAN.payment} /> at the start of each of
+                        the next {LOAN.count} Rounds. Once per game.
+                    </p>
+                    <Answers
+                        stamp={answerOf(game, "loan")}
+                        options={[
+                            {
+                                label: "Take the loan",
+                                chosen: game.loan === "taken",
+                                pick: () => game.answerLoan("taken"),
+                            },
+                            {
+                                label: "Decline",
+                                chosen: game.loan === "declined",
+                                pick: () => game.answerLoan("declined"),
+                            },
+                        ]}
+                    />
+                </div>
+            ) : null}
         </div>
     );
 }

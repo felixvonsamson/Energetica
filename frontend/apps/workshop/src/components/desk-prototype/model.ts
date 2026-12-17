@@ -57,7 +57,7 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
         open: [720, 700],
     },
     cards: { name: "Cards", key: "c", face: [420, 150], open: [720, 440] },
-    budget: { name: "Budget", key: "u", face: [150, 186], open: [340, 460] },
+    budget: { name: "Budget", key: "u", face: [150, 186], open: [380, 620] },
     loan: { name: "Loan offer", key: "l", face: [160, 200], open: [420, 410] },
     ballot: { name: "Ballot", key: "v", face: [160, 200], open: [440, 460] },
     prices: {
@@ -67,6 +67,37 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
         open: [376, 640],
     },
 };
+
+/**
+ * The three ways (#1573) to show the brochure, the hand and the fleet: A puts
+ * full cards side by side, B overlaps the catalog in columns and holds the hand
+ * at the bottom edge, C lists the catalog as a table.
+ */
+export type CardsVariant = "A" | "B" | "C";
+export const CARDS_VARIANTS: Record<CardsVariant, string> = {
+    A: "Side by side",
+    B: "Held hand",
+    C: "Table and card",
+};
+
+/** The real cards set the size of the objects that hold them. */
+const CARD_OBJECTS: Record<
+    CardsVariant,
+    Record<"brochure" | "cards", readonly [number, number]>
+> = {
+    A: { brochure: [564, 760], cards: [760, 700] },
+    B: { brochure: [1256, 760], cards: [960, 400] },
+    C: { brochure: [1000, 700], cards: [250, 700] },
+};
+
+export function openSize(id: ObjectId, variant: CardsVariant) {
+    return id === "brochure" || id === "cards"
+        ? CARD_OBJECTS[variant][id]
+        : OBJECTS[id].open;
+}
+
+/** How much of the hand shows along the bottom edge in variant B. */
+export const BAND = 132;
 
 export const OBJECT_IDS = Object.keys(OBJECTS) as ObjectId[];
 
