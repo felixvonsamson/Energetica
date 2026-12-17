@@ -5,7 +5,7 @@
  */
 
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import {
     findStop,
@@ -54,16 +54,43 @@ export interface Nav {
     goNow: () => void;
 }
 
+export interface NavPosition {
+    round: number;
+    season: Season;
+    tab: NavTab;
+}
+
+/** The navigation prototype's own: the path is the position. */
 export function useNav(): Nav | null {
     const params = useParams({ strict: false });
     const search = useSearch({ strict: false });
     const navigate = useNavigate();
+    return useNavAt(
+        {
+            round: Number(params.round),
+            season: params.season as Season,
+            tab: params.tab as NavTab,
+        },
+        (next) => {
+            // A new tab starts at its top; a new cursor keeps the scroll.
+            if (next.tab !== params.tab)
+                document.querySelector("main")?.scrollTo({ top: 0 });
+            void navigate({
+                to: NAV_ROUTE,
+                params: { ...next, round: String(next.round) },
+                search: search as never,
+                replace: true,
+            });
+        },
+    );
+}
+
+/** The same, with the position kept by the caller (the desk's tablet, #1575). */
+export function useNavAt(
+    { round, season, tab }: NavPosition,
+    onMove: (next: NavPosition) => void,
+): Nav | null {
     const { data: session } = useWorkshopSession();
-
-    const round = Number(params.round);
-    const season = params.season as Season;
-    const tab = params.tab as NavTab;
-
     const checkpoint = session?.checkpoint;
     const roundCount = session?.round_count ?? 1;
     const now = checkpoint
@@ -94,26 +121,12 @@ export function useNav(): Nav | null {
         [rounds, checkpoint, roundCount, nowSettled],
     );
 
-    const go = useCallback(
-        (target: { round?: number; season?: Season; tab?: NavTab }) => {
-            const nextTab = target.tab ?? tab;
-            if (nextTab !== tab) {
-                // A new tab starts at its top; a new cursor keeps the scroll.
-                document.querySelector("main")?.scrollTo({ top: 0 });
-            }
-            void navigate({
-                to: NAV_ROUTE,
-                params: {
-                    round: String(target.round ?? round),
-                    season: target.season ?? season,
-                    tab: nextTab,
-                },
-                search: search as never,
-                replace: true,
-            });
-        },
-        [navigate, round, season, tab, search],
-    );
+    const go = (target: Partial<NavPosition>) =>
+        onMove({
+            round: target.round ?? round,
+            season: target.season ?? season,
+            tab: target.tab ?? tab,
+        });
 
     const recapReached = (r: number) =>
         rounds.find((candidate) => candidate.round === r)?.recap !== "future";

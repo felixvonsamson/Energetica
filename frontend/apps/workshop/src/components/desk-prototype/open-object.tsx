@@ -1,0 +1,407 @@
+/**
+ * PROTOTYPE (#1458, #1575) — throwaway. An object that has been picked up: it
+ * flies from its place on the desk to its open size, can be slid sideways by
+ * its top edge, parks at a screen edge with a strip left in view, and flies
+ * back when put down.
+ *
+ * The flight is a transform on the open object, not a View Transition: it can
+ * be interrupted half way, and nothing else on the page freezes meanwhile. The
+ * desk face is stretched over the open object and fades out as it grows, so the
+ * flight starts and ends looking exactly like the object on the desk.
+ */
+
+import { cn } from "@energetica/ui/lib/utils";
+import { ArrowLeftToLine, ArrowRightToLine, X } from "lucide-react";
+import {
+    type PointerEvent,
+    type ReactNode,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
+
+import {
+    type ObjectId,
+    OBJECTS,
+    type Pose,
+    type Stage,
+} from "@/components/desk-prototype/model";
+
+/** How much of a parked object stays in view. */
+export const PEEK = 76;
+const FLIGHT_MS = 380;
+const EASE = "cubic-bezier(0.2, 0.85, 0.25, 1)";
+
+export type Side = "left" | "right";
+
+export interface OpenItem {
+    id: ObjectId;
+    /** Its left edge when not parked, in px on the desk. */
+    left: number;
+    parked: Side | null;
+    closing: boolean;
+    /** Where it was picked up from. */
+    from: Pose;
+}
+
+export function OpenObject({
+    item,
+    size,
+    top,
+    stage,
+    home,
+    zIndex,
+    reduced,
+    className,
+    face,
+    children,
+    onFront,
+    onPark,
+    onMove,
+    onPutDown,
+    onClosed,
+}: {
+    item: OpenItem;
+    size: Stage;
+    top: number;
+    stage: Stage;
+    /** Where it goes back to. */
+    home: Pose;
+    zIndex: number;
+    reduced: boolean;
+    /** The object's own material. */
+    className: string;
+    face: ReactNode;
+    children: ReactNode;
+    onFront: () => void;
+    onPark: (side: Side | null) => void;
+    onMove: (left: number) => void;
+    onPutDown: () => void;
+    onClosed: () => void;
+}) {
+    const { id, parked, closing } = item;
+    const { width, height } = size;
+    const name = OBJECTS[id].name;
+    const [faceWidth, faceHeight] = OBJECTS[id].face;
+    const folds = id === "newspaper";
+
+    // While dragging, only this component renders, not the contents.
+    const [dragLeft, setDragLeft] = useState<number | null>(null);
+    const grab = useRef<{ pointer: number; left: number } | null>(null);
+    const restLeft =
+        parked === "left"
+            ? PEEK - width
+            : parked === "right"
+              ? stage.width - PEEK
+              : // Never lost off the side after the window shrinks.
+                Math.max(PEEK - width, Math.min(item.left, stage.width - PEEK));
+    const left = dragLeft ?? restLeft;
+
+    const flier = useRef<HTMLDivElement>(null);
+    const faceRef = useRef<HTMLDivElement>(null);
+    const sheet = useRef<HTMLDivElement>(null);
+    const flap = useRef<HTMLDivElement>(null);
+    const started = useRef(false);
+
+    /** The transform that puts the open object exactly on its desk face. */
+    function transformAt(pose: Pose) {
+        // A folded newspaper is only its top half.
+        const openHeight = folds ? height / 2 : height;
+        const scaleX = (faceWidth * pose.scale) / width;
+        const scaleY = (faceHeight * pose.scale) / openHeight;
+        const x = pose.x - (restLeft + width / 2);
+        const y =
+            pose.y - (top + height / 2) + (folds ? (height / 4) * scaleY : 0);
+        return `translate(${x}px, ${y}px) rotate(${pose.rotate}deg) scale(${scaleX}, ${scaleY})`;
+    }
+
+    useLayoutEffect(() => {
+        const element = flier.current;
+        const cover = faceRef.current;
+        if (!element || !cover) return;
+        const first = !started.current;
+        started.current = true;
+        const options = {
+            duration: reduced ? 140 : FLIGHT_MS,
+            easing: EASE,
+            fill: "forwards" as const,
+        };
+        // Take over from a flight still under way, from where it is.
+        const style = getComputedStyle(element);
+        const now = {
+            transform: style.transform,
+            opacity: style.opacity,
+            cover: getComputedStyle(cover).opacity,
+        };
+        for (const part of [element, cover, sheet.current, flap.current])
+            part?.getAnimations().forEach((animation) => animation.cancel());
+
+        let flight: Animation;
+        if (reduced) {
+            cover.style.opacity = "0";
+            flight = element.animate(
+                {
+                    opacity: closing
+                        ? [Number(now.opacity), 0]
+                        : [first ? 0 : 1, 1],
+                },
+                options,
+            );
+        } else {
+            flight = element.animate(
+                {
+                    transform: [
+                        first ? transformAt(item.from) : now.transform,
+                        closing ? transformAt(home) : "none",
+                    ],
+                },
+                options,
+            );
+            cover.animate(
+                { opacity: [first ? 1 : Number(now.cover), closing ? 1 : 0] },
+                {
+                    ...options,
+                    duration: FLIGHT_MS * 0.55,
+                    delay: closing ? FLIGHT_MS * 0.2 : FLIGHT_MS * 0.1,
+                    fill: "both",
+                },
+            );
+            if (folds) unfold(closing);
+        }
+        if (closing) flight.onfinish = onClosed;
+        // Only a change of direction starts a flight.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [closing]);
+
+    /** The newspaper's lower half swings down once it has landed. */
+    function unfold(folding: boolean) {
+        const half = "inset(0 0 50% 0)";
+        if (folding) {
+            sheet.current?.animate(
+                { clipPath: [half, half] },
+                { duration: FLIGHT_MS, fill: "forwards" },
+            );
+            return;
+        }
+        const delay = FLIGHT_MS * 0.6;
+        const duration = 420;
+        sheet.current?.animate(
+            [
+                { clipPath: half },
+                { clipPath: half, offset: 0.75 },
+                { clipPath: "inset(0 0 0% 0)" },
+            ],
+            { delay, duration, fill: "both", easing: "ease-in-out" },
+        );
+        flap.current?.animate(
+            [
+                { transform: "rotateX(180deg)", opacity: 1 },
+                { transform: "rotateX(0deg)", opacity: 1, offset: 0.75 },
+                { transform: "rotateX(0deg)", opacity: 0 },
+            ],
+            { delay, duration, easing: "ease-in-out" },
+        );
+    }
+
+    // Turning the tablet: it rotates into its new proportions.
+    const turned = useRef(width > height);
+    useLayoutEffect(() => {
+        const wide = width > height;
+        if (id !== "tablet" || wide === turned.current) return;
+        turned.current = wide;
+        if (reduced) return;
+        flier.current?.animate(
+            {
+                transform: [
+                    `rotate(${wide ? 90 : -90}deg) scale(${height / width}, ${width / height})`,
+                    "none",
+                ],
+            },
+            { duration: FLIGHT_MS, easing: EASE },
+        );
+    }, [id, width, height, reduced]);
+
+    useLayoutEffect(() => {
+        flier.current?.focus({ preventScroll: true });
+    }, []);
+
+    const dragHandlers = {
+        onPointerDown: (event: PointerEvent<HTMLElement>) => {
+            if ((event.target as HTMLElement).closest("[data-no-drag]")) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            grab.current = { pointer: event.clientX, left };
+        },
+        onPointerMove: (event: PointerEvent<HTMLElement>) => {
+            if (!grab.current) return;
+            const moved = event.clientX - grab.current.pointer;
+            if (dragLeft === null && Math.abs(moved) < 4) return;
+            setDragLeft(
+                Math.max(
+                    PEEK - width,
+                    Math.min(grab.current.left + moved, stage.width - PEEK),
+                ),
+            );
+        },
+        onPointerUp: () => {
+            grab.current = null;
+            if (dragLeft === null) {
+                // A click on a parked object brings it back.
+                if (parked) onPark(null);
+                return;
+            }
+            const inView =
+                Math.min(dragLeft + width, stage.width) - Math.max(dragLeft, 0);
+            if (inView < width * 0.4) onPark(dragLeft < 0 ? "left" : "right");
+            else onMove(dragLeft);
+            setDragLeft(null);
+        },
+        onPointerCancel: () => {
+            grab.current = null;
+            setDragLeft(null);
+        },
+    };
+
+    return (
+        <div
+            className="pointer-events-none absolute left-0"
+            style={{
+                top,
+                width,
+                height,
+                zIndex,
+                transform: `translateX(${left}px)`,
+                transition:
+                    dragLeft !== null || reduced
+                        ? "none"
+                        : `transform 280ms ${EASE}`,
+            }}
+        >
+            <div
+                ref={flier}
+                role="dialog"
+                aria-label={name}
+                tabIndex={-1}
+                onPointerDownCapture={onFront}
+                className={cn(
+                    "relative size-full outline-none perspective-[1800px]",
+                    closing ? null : "pointer-events-auto",
+                )}
+            >
+                <div
+                    ref={sheet}
+                    className={cn(
+                        "flex size-full flex-col shadow-[0_2px_4px_rgba(0,0,0,0.3),0_22px_50px_rgba(0,0,0,0.45)]",
+                        className,
+                    )}
+                >
+                    <div
+                        {...dragHandlers}
+                        className="relative flex h-10 shrink-0 cursor-grab touch-none items-center justify-end gap-1 px-2 active:cursor-grabbing"
+                    >
+                        <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
+                        <EdgeButton
+                            label="Slide to the left (Shift ←)"
+                            onClick={() => onPark("left")}
+                        >
+                            <ArrowLeftToLine className="size-4.5" />
+                        </EdgeButton>
+                        <EdgeButton
+                            label="Slide to the right (Shift →)"
+                            onClick={() => onPark("right")}
+                        >
+                            <ArrowRightToLine className="size-4.5" />
+                        </EdgeButton>
+                        <EdgeButton
+                            label={`Put down (${OBJECTS[id].key.toUpperCase()})`}
+                            onClick={onPutDown}
+                        >
+                            <X className="size-5" />
+                        </EdgeButton>
+                    </div>
+                    <div
+                        className={cn(
+                            "min-h-0 flex-1",
+                            id === "tablet" ? null : "overflow-auto",
+                        )}
+                    >
+                        {children}
+                    </div>
+                </div>
+
+                {folds ? (
+                    <div
+                        ref={flap}
+                        aria-hidden
+                        className="pointer-events-none absolute inset-x-0 top-1/2 h-1/2 origin-top bg-[linear-gradient(#e4e2db,#f4f3ef_30%)] opacity-0"
+                    />
+                ) : null}
+
+                {/* The desk face, over the open object while it flies. */}
+                <div
+                    ref={faceRef}
+                    aria-hidden
+                    className="pointer-events-none absolute top-0 left-0 origin-top-left"
+                    style={{
+                        width: faceWidth,
+                        height: faceHeight,
+                        transform: `scale(${width / faceWidth}, ${(folds ? height / 2 : height) / faceHeight})`,
+                    }}
+                >
+                    {face}
+                </div>
+
+                {parked ? (
+                    // The whole object is one handle while it is parked.
+                    <button
+                        type="button"
+                        aria-label={`Bring back: ${name}`}
+                        {...dragHandlers}
+                        onClick={(event) => {
+                            // Keyboard only: pointers are handled above.
+                            if (event.detail === 0) onPark(null);
+                        }}
+                        className="absolute inset-0 cursor-pointer touch-none bg-black/0 hover:bg-white/10"
+                    >
+                        <span
+                            className={cn(
+                                "absolute top-1/2 flex w-[76px] -translate-y-1/2 justify-center",
+                                parked === "left" ? "right-0" : "left-0",
+                            )}
+                        >
+                            <span className="rounded-md bg-[#23352a] px-1.5 py-3 text-[15px] font-semibold text-[#f7f4ea] [writing-mode:vertical-rl]">
+                                {name}
+                            </span>
+                        </span>
+                    </button>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+function EdgeButton({
+    label,
+    onClick,
+    children,
+}: {
+    label: string;
+    onClick: () => void;
+    children: ReactNode;
+}) {
+    const tablet = "in-[[aria-label=Tablet]]:text-[#f7f4ea]";
+    return (
+        <button
+            type="button"
+            data-no-drag
+            aria-label={label}
+            title={label}
+            onClick={onClick}
+            className={cn(
+                "relative flex size-8 cursor-pointer items-center justify-center rounded-md outline-none hover:bg-current/15 focus-visible:ring-2 focus-visible:ring-current",
+                tablet,
+            )}
+        >
+            {children}
+        </button>
+    );
+}

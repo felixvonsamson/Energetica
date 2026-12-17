@@ -49,7 +49,7 @@ import { SEASON_LABELS } from "@/lib/workshop-timeline";
 export const name = "Iteration 3";
 
 /** The pulse behind "now". Reduced motion turns it off (see `NowPulse`). */
-const NOW_PULSE_KEYFRAMES = `
+export const NOW_PULSE_KEYFRAMES = `
 @keyframes nav-now-pulse {
     0% { transform: scale(1); opacity: 0.45; }
     70%, 100% { transform: scale(2); opacity: 0; }
@@ -279,14 +279,27 @@ type Point =
  * inside the rail it interrupts. Labels sit in the row above: "Intro", each
  * Round spanning its four seasons, "Scores".
  */
-function SliderRow({ nav }: { nav: Nav }) {
+export function SliderRow({
+    nav,
+    seasonsOnly = false,
+}: {
+    nav: Nav;
+    /** The desk's tablet (#1575): no Intro, Scores or Investment marker. */
+    seasonsOnly?: boolean;
+}) {
     const drag = useTrackDrag(nav);
     const lastSeason = nav.stops.at(-1);
-    const points: Point[] = [
-        { kind: "intro" },
-        ...nav.stops.map((stop) => ({ kind: "season" as const, stop })),
-        { kind: "scores", reached: !!lastSeason?.settled },
-    ];
+    const seasons = nav.stops.map((stop) => ({
+        kind: "season" as const,
+        stop,
+    }));
+    const points: Point[] = seasonsOnly
+        ? seasons
+        : [
+              { kind: "intro" },
+              ...seasons,
+              { kind: "scores", reached: !!lastSeason?.settled },
+          ];
     const column = (pointIndex: number) => 2 * pointIndex + 1;
     const columns = points
         .map((_, i) => (i === 0 ? "auto" : "minmax(0, 1fr) auto"))
@@ -305,13 +318,16 @@ function SliderRow({ nav }: { nav: Nav }) {
                 style={{ gridTemplateColumns: columns }}
                 className="grid touch-none grid-rows-[1rem_2.25rem] rounded-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-                <TrackLabel column={column(0)} span={1} reached>
-                    Intro
-                </TrackLabel>
+                {seasonsOnly ? null : (
+                    <TrackLabel column={column(0)} span={1} reached>
+                        Intro
+                    </TrackLabel>
+                )}
                 {nav.rounds.map((round) => {
                     // Point 0 is Intro, so a season's point is its stop + 1.
                     const first =
-                        nav.stops.findIndex((s) => s.round === round.round) + 1;
+                        nav.stops.findIndex((s) => s.round === round.round) +
+                        (seasonsOnly ? 0 : 1);
                     const roundStops = nav.stops.filter(
                         (s) => s.round === round.round,
                     );
@@ -336,17 +352,20 @@ function SliderRow({ nav }: { nav: Nav }) {
                         </TrackLabel>
                     );
                 })}
-                <TrackLabel
-                    column={column(points.length - 1)}
-                    span={1}
-                    reached={!!lastSeason?.settled}
-                >
-                    Scores
-                </TrackLabel>
+                {seasonsOnly ? null : (
+                    <TrackLabel
+                        column={column(points.length - 1)}
+                        span={1}
+                        reached={!!lastSeason?.settled}
+                    >
+                        Scores
+                    </TrackLabel>
+                )}
 
                 {points.map((point, i) => {
                     const previous = points[i - 1];
                     const investingHere =
+                        !seasonsOnly &&
                         point.kind === "season" &&
                         point.stop.season === "spring" &&
                         nav.investing === point.stop.round;

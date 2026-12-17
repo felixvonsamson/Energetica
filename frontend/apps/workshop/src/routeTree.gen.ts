@@ -14,6 +14,7 @@ import { Route as FacilitatorIndexRouteImport } from './routes/facilitator/index
 import { Route as JoinTokenRouteImport } from './routes/join/$token'
 import { Route as FacilitatorSlipsRouteImport } from './routes/facilitator/slips'
 import { Route as FacilitatorPlayersRouteImport } from './routes/facilitator/players'
+import { Route as EnteredDeskPrototypeRouteImport } from './routes/_entered/desk-prototype'
 import { Route as EnteredControlRoomRouteImport } from './routes/_entered/control-room'
 import { Route as EnteredShellRouteImport } from './routes/_entered/_shell'
 import { Route as EnteredShellIndexRouteImport } from './routes/_entered/_shell/index'
@@ -50,6 +51,11 @@ const FacilitatorPlayersRoute = FacilitatorPlayersRouteImport.update({
   id: '/facilitator/players',
   path: '/facilitator/players',
   getParentRoute: () => rootRouteImport,
+} as any)
+const EnteredDeskPrototypeRoute = EnteredDeskPrototypeRouteImport.update({
+  id: '/desk-prototype',
+  path: '/desk-prototype',
+  getParentRoute: () => EnteredRoute,
 } as any)
 const EnteredControlRoomRoute = EnteredControlRoomRouteImport.update({
   id: '/control-room',
@@ -117,6 +123,7 @@ const EnteredShellNavPrototypeRoundSeasonTabRoute =
 
 export interface FileRoutesByFullPath {
   '/control-room': typeof EnteredControlRoomRoute
+  '/desk-prototype': typeof EnteredDeskPrototypeRoute
   '/facilitator/players': typeof FacilitatorPlayersRoute
   '/facilitator/slips': typeof FacilitatorSlipsRoute
   '/join/$token': typeof JoinTokenRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/control-room': typeof EnteredControlRoomRoute
+  '/desk-prototype': typeof EnteredDeskPrototypeRoute
   '/facilitator/players': typeof FacilitatorPlayersRoute
   '/facilitator/slips': typeof FacilitatorSlipsRoute
   '/join/$token': typeof JoinTokenRoute
@@ -154,6 +162,7 @@ export interface FileRoutesById {
   '/_entered': typeof EnteredRouteWithChildren
   '/_entered/_shell': typeof EnteredShellRouteWithChildren
   '/_entered/control-room': typeof EnteredControlRoomRoute
+  '/_entered/desk-prototype': typeof EnteredDeskPrototypeRoute
   '/facilitator/players': typeof FacilitatorPlayersRoute
   '/facilitator/slips': typeof FacilitatorSlipsRoute
   '/join/$token': typeof JoinTokenRoute
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/control-room'
+    | '/desk-prototype'
     | '/facilitator/players'
     | '/facilitator/slips'
     | '/join/$token'
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/control-room'
+    | '/desk-prototype'
     | '/facilitator/players'
     | '/facilitator/slips'
     | '/join/$token'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/_entered'
     | '/_entered/_shell'
     | '/_entered/control-room'
+    | '/_entered/desk-prototype'
     | '/facilitator/players'
     | '/facilitator/slips'
     | '/join/$token'
@@ -269,6 +281,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/facilitator/players'
       preLoaderRoute: typeof FacilitatorPlayersRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_entered/desk-prototype': {
+      id: '/_entered/desk-prototype'
+      path: '/desk-prototype'
+      fullPath: '/desk-prototype'
+      preLoaderRoute: typeof EnteredDeskPrototypeRouteImport
+      parentRoute: typeof EnteredRoute
     }
     '/_entered/control-room': {
       id: '/_entered/control-room'
@@ -391,11 +410,13 @@ const EnteredShellRouteWithChildren = EnteredShellRoute._addFileChildren(
 interface EnteredRouteChildren {
   EnteredShellRoute: typeof EnteredShellRouteWithChildren
   EnteredControlRoomRoute: typeof EnteredControlRoomRoute
+  EnteredDeskPrototypeRoute: typeof EnteredDeskPrototypeRoute
 }
 
 const EnteredRouteChildren: EnteredRouteChildren = {
   EnteredShellRoute: EnteredShellRouteWithChildren,
   EnteredControlRoomRoute: EnteredControlRoomRoute,
+  EnteredDeskPrototypeRoute: EnteredDeskPrototypeRoute,
 }
 
 const EnteredRouteWithChildren =
