@@ -15,4 +15,4 @@ Energetica's domain vocabulary is split by context. Each context has its own `GL
 - **Run modes → Persistence & Replay**: the persistent world's state is saved and replayed as Persistence & Replay describes. A Workshop session is saved on its own terms.
 - **Run modes → Workshop Mode**: Workshop is a Run mode. Its game terms live in Workshop Mode.
 - **Persistence & Replay → Accounts & users, Workshop Mode**: **Migration** and **State version** are defined in Persistence & Replay but apply beyond the persistent world. A schema migration upgrades `lobby.db`, and a state migration upgrades a Workshop session.
-- **Accounts & users → Workshop Mode**: the **Facilitator** role is defined in Accounts & users, and Workshop Mode pins what a facilitator does at the console. A **Temporary account** exists for one workshop, and a **Team** groups accounts in a Workshop Run.
+- **Accounts & users → Workshop Mode**: the **Facilitator** role is defined in Accounts & users, and Workshop Mode pins what a facilitator does at the console. Workshop participants take a **Seat**, which belongs to one Workshop Run, rather than an account (ADR-0012). The facilitator keeps an account.
