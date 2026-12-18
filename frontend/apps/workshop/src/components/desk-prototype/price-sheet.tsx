@@ -22,8 +22,8 @@ import {
     workshopFacilityImages,
 } from "@energetica/facility-cards/lib/workshop-facilities";
 import { cn } from "@energetica/ui/lib/utils";
-import { RotateCw } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import type {
     Facility,
@@ -43,7 +43,7 @@ export const SHEET_VARIANTS: Record<SheetVariant, string> = {
 export const SHEET_SIZES: Record<SheetVariant, readonly [number, number]> = {
     A: [420, 680],
     B: [600, 680],
-    C: [460, 680],
+    C: [460, 720],
 };
 
 export const FLOOR = -25;
@@ -137,7 +137,6 @@ const FUELS: FakeFuel[] = [
 // The sheet keeps its own colours, like the other papers on the desk.
 const INK = "#23352a";
 const RULE = "border-[#23352a]/20";
-const PENCIL = "font-['Caveat',cursive] text-[#6b6f6a]";
 const FIELD =
     "rounded-[4px] border-2 border-[#2f5d46] bg-white text-right font-mono font-bold text-[#23352a] outline-none focus-visible:ring-2 focus-visible:ring-[#2f5d46] aria-invalid:border-[#b3261e] aria-invalid:ring-[#b3261e]/40";
 
@@ -184,9 +183,15 @@ export function PriceSheet({ game }: { game: Game }) {
 
 /* ---------------------------------------------------------- shared bits */
 
-function Header({ game, small = false }: { game: Game; small?: boolean }) {
+function Header({
+    small = false,
+    children,
+}: {
+    small?: boolean;
+    children?: ReactNode;
+}) {
     return (
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
             <h2
                 className={cn(
                     "font-titles leading-tight font-semibold",
@@ -195,10 +200,7 @@ function Header({ game, small = false }: { game: Game; small?: boolean }) {
             >
                 Your prices
             </h2>
-            <p className="text-[12px] whitespace-nowrap">
-                Round {game.moment.round ?? 2}, {game.moment.season ?? "spring"}{" "}
-                · per MWh, {FLOOR} to {CEILING}
-            </p>
+            {children}
         </div>
     );
 }
@@ -319,19 +321,21 @@ function Ledger({ game }: { game: Game }) {
     const hasStorage = rows.some((row) => row.storage);
     return (
         <div className="flex h-full flex-col px-5 pb-4">
-            <Header game={game} small />
+            <Header small />
             <div
                 className={cn(
                     "mt-2 grid items-center gap-x-2 border-b-2 pb-1 text-[11px] font-semibold tracking-wide uppercase",
                     hasStorage
-                        ? "grid-cols-[1fr_76px_76px]"
-                        : "grid-cols-[1fr_76px]",
+                        ? "grid-cols-[1fr_92px_92px]"
+                        : "grid-cols-[1fr_92px]",
                 )}
                 style={{ borderColor: INK }}
             >
                 <span>Facility</span>
-                <span className="text-right">Sell at</span>
-                {hasStorage ? <span className="text-right">Buy at</span> : null}
+                <span className="text-right">Sell at (/MWh)</span>
+                {hasStorage ? (
+                    <span className="text-right">Buy at (/MWh)</span>
+                ) : null}
             </div>
             <ul className="min-h-0">
                 {rows.map((row) => (
@@ -341,8 +345,8 @@ function Ledger({ game }: { game: Game }) {
                             "grid items-center gap-x-2 border-b py-[5px]",
                             RULE,
                             hasStorage
-                                ? "grid-cols-[1fr_76px_76px]"
-                                : "grid-cols-[1fr_76px]",
+                                ? "grid-cols-[1fr_92px_92px]"
+                                : "grid-cols-[1fr_92px]",
                         )}
                     >
                         <span className="flex min-w-0 items-center gap-2">
@@ -427,19 +431,6 @@ function Ledger({ game }: { game: Game }) {
                                 </span>
                             )}
                         </span>
-                        {burns(game, fuel.id) ? (
-                            <span
-                                className={cn(
-                                    "col-span-4 -mt-0.5 text-[15px] leading-none",
-                                    PENCIL,
-                                )}
-                            >
-                                last season used {fuel.lastUsed}, bought{" "}
-                                {fuel.lastBought}
-                                {fuel.ranOut ? " — ran out!" : ""} · full output
-                                burns {fuel.max} {fuel.unit}
-                            </span>
-                        ) : null}
                     </div>
                 ))}
             </div>
@@ -454,7 +445,7 @@ function Tags({ game }: { game: Game }) {
     return (
         <div className="flex h-full gap-3 pr-3 pb-4 pl-5">
             <div className="flex min-w-0 flex-1 flex-col">
-                <Header game={game} small />
+                <Header small />
                 <div className="mt-2 grid grid-flow-dense grid-cols-2 content-start gap-2">
                     {rows.map((row) => (
                         <Tag key={row.id} game={game} row={row} />
@@ -662,42 +653,101 @@ function fromAxis(share: number) {
     return knee + ((share - 0.8) / 0.2) * (CEILING - knee);
 }
 
-function Ladder({ game }: { game: Game }) {
-    const [back, setBack] = useState(false);
+/** A link on the sheet to another object, which opens beside it. */
+function SheetLink({
+    onClick,
+    children,
+}: {
+    onClick: () => void;
+    children: ReactNode;
+}) {
     return (
-        <div className="flex h-full flex-col px-5 pb-4">
-            <div className="flex items-center justify-between gap-2">
-                {back ? (
-                    <h2 className="font-titles text-[19px] leading-tight font-semibold">
-                        Fuel for {game.moment.season ?? "spring"}
-                    </h2>
-                ) : (
-                    <Header game={game} small />
-                )}
-                <button
-                    type="button"
-                    onClick={() => setBack((b) => !b)}
-                    className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold hover:bg-[#2f5d46]/10"
-                >
-                    <RotateCw className="size-3.5" />
-                    {back ? "Prices" : "Fuel"}
-                </button>
-            </div>
-            {back ? <LadderBack game={game} /> : <LadderFront game={game} />}
+        <button
+            type="button"
+            onClick={onClick}
+            className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1 text-[12px] font-semibold text-[#2f5d46] underline decoration-[#2f5d46]/40 underline-offset-2 hover:bg-[#2f5d46]/10 hover:decoration-[#2f5d46]"
+        >
+            {children}
+            <ArrowUpRight className="size-3" />
+        </button>
+    );
+}
+
+function Ladder({ game }: { game: Game }) {
+    const openTablet = () => {
+        game.nav?.go({ tab: "market-prices" });
+        game.openBeside("tablet", "prices");
+    };
+    return (
+        <div className="flex h-full flex-col px-5 pb-3">
+            <Header small>
+                <SheetLink onClick={openTablet}>Market Prices</SheetLink>
+            </Header>
+            <LadderPrices game={game} />
+            <FuelTape game={game} />
         </div>
     );
 }
 
-function LadderFront({ game }: { game: Game }) {
-    const rows = rowsOf(game);
-    const rail = useRef<HTMLDivElement>(null);
-    const [dragging, setDragging] = useState<{
-        id: FacilityId;
-        side: "sell" | "buy";
-    } | null>(null);
-    const [hover, setHover] = useState<FacilityId | null>(null);
+/**
+ * Animates each child that moved since the last render from where it was to
+ * where it is: measure, jump back with a transform, then let it go.
+ */
+function useFlip(list: React.RefObject<HTMLElement | null>, off: boolean) {
+    const before = useRef(new Map<string, number>());
+    useLayoutEffect(() => {
+        const element = list.current;
+        if (!element) return;
+        const now = new Map<string, number>();
+        for (const child of Array.from(element.children) as HTMLElement[]) {
+            const key = child.dataset.key;
+            if (!key) continue;
+            // offsetTop ignores transforms, so it is where the row really is.
+            const top = child.offsetTop;
+            now.set(key, top);
+            const was = before.current.get(key);
+            if (off || was === undefined || was === top) continue;
+            // A row still on its way starts again from where it is on screen.
+            const style = getComputedStyle(child).transform;
+            const shown = style === "none" ? 0 : new DOMMatrix(style).m42;
+            for (const running of child.getAnimations()) running.cancel();
+            child.animate(
+                [
+                    { transform: `translateY(${was - top + shown}px)` },
+                    { transform: "translateY(0)" },
+                ],
+                { duration: 220, easing: "cubic-bezier(0.2, 0.85, 0.25, 1)" },
+            );
+        }
+        before.current = now;
+    });
+}
 
-    // Every price is a marker on the rail; markers of one storage join up.
+/** Pointer handlers that follow a drag until the button is let go, anywhere. */
+function dragHandlers(
+    onMove: (event: React.PointerEvent, element: HTMLElement) => void,
+) {
+    return {
+        onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            onMove(event, event.currentTarget);
+        },
+        onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId))
+                onMove(event, event.currentTarget);
+        },
+        onPointerUp: (event: React.PointerEvent<HTMLElement>) =>
+            event.currentTarget.releasePointerCapture(event.pointerId),
+    };
+}
+
+function LadderPrices({ game }: { game: Game }) {
+    const rows = rowsOf(game);
+    const list = useRef<HTMLUListElement>(null);
+    const [hover, setHover] = useState<FacilityId | null>(null);
+    useFlip(list, game.reduced);
+
     const markers = rows.flatMap((row) => {
         const list: { row: Row; side: "sell" | "buy"; price: number }[] = [
             { row, side: "sell", price: sellOf(game, row.id) },
@@ -706,36 +756,19 @@ function LadderFront({ game }: { game: Game }) {
             list.push({ row, side: "buy", price: buyOf(game, row.id) });
         return list;
     });
-
-    const drag = (event: React.PointerEvent) => {
-        if (!dragging || !rail.current) return;
-        const box = rail.current.getBoundingClientRect();
-        const share = 1 - (event.clientY - box.top) / box.height;
-        const price = Math.round(fromAxis(Math.min(1, Math.max(0, share))));
-        if (dragging.side === "sell") game.setSell(dragging.id, price);
-        else game.setBuy(dragging.id, price);
-    };
+    const at = (price: number) =>
+        `calc(0.5rem + (100% - 1rem) * ${1 - axis(price)})`;
 
     return (
-        <div
-            className="mt-2 flex min-h-0 flex-1 gap-3"
-            onPointerMove={drag}
-            onPointerUp={() => setDragging(null)}
-            onPointerLeave={() => setDragging(null)}
-        >
+        <div className="mt-2 flex min-h-0 flex-1 gap-3">
             {/* The rail: cheap at the bottom, as a merit order stacks. */}
-            <div className="relative w-[118px] shrink-0 select-none">
-                <div
-                    ref={rail}
-                    className="absolute top-2 bottom-2 left-9 w-1.5 rounded-full bg-[#23352a]/15"
-                />
+            <div className="relative w-[64px] shrink-0 select-none">
+                <div className="absolute top-2 bottom-2 left-9 w-1.5 rounded-full bg-[#23352a]/15" />
                 {[FLOOR, 0, 50, 100, 150, 200, 500, CEILING].map((tick) => (
                     <span
                         key={tick}
                         className="absolute left-0 w-7 -translate-y-1/2 text-right text-[10px] opacity-60"
-                        style={{
-                            top: `calc(0.5rem + (100% - 1rem) * ${1 - axis(tick)})`,
-                        }}
+                        style={{ top: at(tick) }}
                     >
                         {tick}
                     </span>
@@ -743,15 +776,20 @@ function LadderFront({ game }: { game: Game }) {
                 {rows
                     .filter((row) => row.storage)
                     .map((row) => {
-                        const a = axis(sellOf(game, row.id));
-                        const b = axis(buyOf(game, row.id));
+                        const high = Math.max(
+                            sellOf(game, row.id),
+                            buyOf(game, row.id),
+                        );
+                        const span =
+                            axis(sellOf(game, row.id)) -
+                            axis(buyOf(game, row.id));
                         return (
                             <span
                                 key={row.id}
                                 className="absolute left-[33px] w-[3px] rounded"
                                 style={{
-                                    top: `calc(0.5rem + (100% - 1rem) * ${1 - Math.max(a, b)})`,
-                                    height: `calc((100% - 1rem) * ${Math.abs(a - b)})`,
+                                    top: at(high),
+                                    height: `calc((100% - 1rem) * ${Math.abs(span)})`,
                                     backgroundColor: workshopFacilityColor(
                                         row.id,
                                     ),
@@ -764,19 +802,29 @@ function LadderFront({ game }: { game: Game }) {
                         key={`${row.id}-${side}`}
                         type="button"
                         aria-label={`${row.name} ${side} price, drag to change`}
-                        onPointerDown={(event) => {
-                            event.preventDefault();
-                            setDragging({ id: row.id, side });
-                        }}
+                        {...dragHandlers((event, element) => {
+                            // The rail runs 0.5rem in from its column's ends.
+                            const column =
+                                element.parentElement!.getBoundingClientRect();
+                            const box = {
+                                top: column.top + 8,
+                                height: column.height - 16,
+                            };
+                            const share =
+                                1 - (event.clientY - box.top) / box.height;
+                            const next = Math.round(
+                                fromAxis(Math.min(1, Math.max(0, share))),
+                            );
+                            if (side === "sell") game.setSell(row.id, next);
+                            else game.setBuy(row.id, next);
+                        })}
                         onPointerEnter={() => setHover(row.id)}
                         onPointerLeave={() => setHover(null)}
                         className={cn(
-                            "absolute left-[30px] flex h-3.5 -translate-y-1/2 cursor-ns-resize items-center",
+                            "absolute left-[30px] flex h-3.5 -translate-y-1/2 cursor-ns-resize touch-none items-center",
                             hover === row.id && "z-10",
                         )}
-                        style={{
-                            top: `calc(0.5rem + (100% - 1rem) * ${1 - axis(price)})`,
-                        }}
+                        style={{ top: at(price) }}
                     >
                         <span
                             className={cn(
@@ -790,158 +838,183 @@ function LadderFront({ game }: { game: Game }) {
                                 backgroundColor: workshopFacilityColor(row.id),
                             }}
                         />
-                        {hover === row.id ? (
-                            <span className="ml-1 rounded bg-[#23352a] px-1 text-[10px] whitespace-nowrap text-white">
-                                {row.name}
-                                {row.storage ? ` (${side})` : ""}
-                            </span>
-                        ) : null}
                     </button>
                 ))}
             </div>
-            {/* The fields, in the order of the rail, cheapest at the bottom. */}
-            <ul className="flex min-w-0 flex-1 flex-col justify-end">
-                {[...rows]
-                    .sort((a, b) => sellOf(game, b.id) - sellOf(game, a.id))
-                    .map((row) => (
-                        <li
-                            key={row.id}
-                            onPointerEnter={() => setHover(row.id)}
-                            onPointerLeave={() => setHover(null)}
-                            className={cn(
-                                "flex items-center gap-1.5 border-b py-[5px] transition-colors",
-                                RULE,
-                                hover === row.id && "bg-[#2f5d46]/8",
-                            )}
-                        >
-                            <Swatch id={row.id} />
-                            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-                                {row.name}
-                            </span>
-                            {row.storage ? (
-                                <span className="flex flex-col items-end gap-0.5">
-                                    <span className="flex items-center gap-1 text-[10px]">
-                                        sell
-                                        <PriceInput
-                                            label={`${row.name}, sell at`}
-                                            value={sellOf(game, row.id)}
-                                            onChange={(p) =>
-                                                game.setSell(row.id, p)
-                                            }
-                                            className="h-6 w-14 px-1 text-[13px]"
-                                        />
-                                    </span>
-                                    <span className="flex items-center gap-1 text-[10px]">
-                                        buy
-                                        <PriceInput
-                                            label={`${row.name}, buy at`}
-                                            value={buyOf(game, row.id)}
-                                            onChange={(p) =>
-                                                game.setBuy(row.id, p)
-                                            }
-                                            className="h-6 w-14 px-1 text-[13px]"
-                                        />
-                                    </span>
+            {/* The fields, in the order of the rail, dearest at the top. */}
+            <div className="flex min-w-0 flex-1 flex-col justify-end">
+                <ul ref={list}>
+                    {[...rows]
+                        .sort((a, b) => sellOf(game, b.id) - sellOf(game, a.id))
+                        .map((row) => (
+                            <li
+                                key={row.id}
+                                data-key={row.id}
+                                onPointerEnter={() => setHover(row.id)}
+                                onPointerLeave={() => setHover(null)}
+                                className={cn(
+                                    "-mx-2 flex items-center gap-2 rounded-md border-b px-2.5 py-[5px] transition-colors",
+                                    RULE,
+                                    hover === row.id && "bg-[#2f5d46]/10",
+                                )}
+                            >
+                                <Swatch id={row.id} />
+                                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+                                    {row.name}
                                 </span>
-                            ) : (
-                                <PriceInput
-                                    label={`${row.name}, sell at`}
-                                    value={sellOf(game, row.id)}
-                                    onChange={(p) => game.setSell(row.id, p)}
-                                    className="h-7 w-14 px-1 text-[14px]"
-                                />
-                            )}
-                        </li>
-                    ))}
-            </ul>
+                                {row.storage ? (
+                                    <span className="flex flex-col items-end gap-0.5">
+                                        <span className="flex items-center gap-1 text-[10px]">
+                                            sell
+                                            <PriceInput
+                                                label={`${row.name}, sell at`}
+                                                value={sellOf(game, row.id)}
+                                                onChange={(p) =>
+                                                    game.setSell(row.id, p)
+                                                }
+                                                className="h-6 w-14 px-1 text-[13px]"
+                                            />
+                                        </span>
+                                        <span className="flex items-center gap-1 text-[10px]">
+                                            buy
+                                            <PriceInput
+                                                label={`${row.name}, buy at`}
+                                                value={buyOf(game, row.id)}
+                                                onChange={(p) =>
+                                                    game.setBuy(row.id, p)
+                                                }
+                                                className="h-6 w-14 px-1 text-[13px]"
+                                            />
+                                        </span>
+                                    </span>
+                                ) : (
+                                    <PriceInput
+                                        label={`${row.name}, sell at`}
+                                        value={sellOf(game, row.id)}
+                                        onChange={(p) =>
+                                            game.setSell(row.id, p)
+                                        }
+                                        className="h-7 w-14 px-1 text-[14px]"
+                                    />
+                                )}
+                            </li>
+                        ))}
+                </ul>
+                <div className="mt-1 flex items-baseline justify-between">
+                    <SheetLink
+                        onClick={() => game.openBeside("cards", "prices")}
+                    >
+                        Your fleet
+                    </SheetLink>
+                    <span className="text-[11px] opacity-70">per MWh</span>
+                </div>
+            </div>
         </div>
     );
 }
 
-function LadderBack({ game }: { game: Game }) {
+/**
+ * The fuel order, a strip of paper taped across the foot of the sheet. Each
+ * quantity is a bar: the stock in grey, the order in green, dragged sideways,
+ * and a red mark for what the fleet burns at full output.
+ */
+function FuelTape({ game }: { game: Game }) {
     return (
-        <div className="mt-2 flex flex-col gap-3">
-            <p className="text-[12px]">
-                Bought when the price-setting window closes. Last season is in
-                grey.
+        <div className="relative -mx-2 mt-3 rotate-[-0.6deg] bg-[#fff8dc] px-3 pt-3 pb-2 shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
+            {/* Two pieces of tape hold it on. */}
+            <span className="absolute -top-2 left-8 h-4 w-12 rotate-[-4deg] bg-[#e9e4d2]/80 shadow-sm" />
+            <span className="absolute -top-2 right-8 h-4 w-12 rotate-[5deg] bg-[#e9e4d2]/80 shadow-sm" />
+            <div className="flex items-baseline justify-between">
+                <p className="font-titles text-[16px] leading-tight font-semibold">
+                    Fuel order
+                </p>
+                <SheetLink
+                    onClick={() => game.openBeside("newspaper", "prices")}
+                >
+                    Last season in the newspaper
+                </SheetLink>
+            </div>
+            <ul className="mt-1">
+                {FUELS.map((fuel) => (
+                    <FuelLine key={fuel.id} game={game} fuel={fuel} />
+                ))}
+            </ul>
+            <p className="mt-1 text-right text-[11px] opacity-70">
+                Bought when the window closes
             </p>
-            {FUELS.map((fuel) => {
-                const burned = burns(game, fuel.id);
-                const order = game.sheet.fuel[fuel.id];
-                const scale =
-                    Math.max(fuel.max, fuel.lastUsed, fuel.stock + order) * 1.1;
-                const bar = (value: number) => `${(value / scale) * 100}%`;
-                return (
-                    <div key={fuel.id} className={cn("border-b pb-3", RULE)}>
-                        <div className="flex items-center gap-2">
-                            <img
-                                src={workshopFuelImages[fuel.id]}
-                                alt=""
-                                className="size-7 rounded object-cover"
-                            />
-                            <span className="text-[15px] font-semibold">
-                                {fuel.name}
-                            </span>
-                            <span className="text-[13px]">
-                                {fuel.price.toLocaleString("en")}
-                                {fuel.priceUnit}
-                            </span>
-                            <Change fuel={fuel} />
-                            <span className="ml-auto">
-                                {burned ? (
-                                    <FuelInput game={game} fuel={fuel} />
-                                ) : (
-                                    <span className="text-[11px] opacity-60">
-                                        You burn none
-                                    </span>
-                                )}
-                            </span>
-                        </div>
-                        {burned ? (
-                            <div className="mt-2 space-y-1 text-[10px]">
-                                {/* This season: stock, then the order on top. */}
-                                <div className="relative h-3 rounded-sm bg-[#23352a]/8">
-                                    <span
-                                        className="absolute inset-y-0 left-0 bg-[#23352a]/45"
-                                        style={{ width: bar(fuel.stock) }}
-                                    />
-                                    <span
-                                        className="absolute inset-y-0 bg-[#2f5d46]"
-                                        style={{
-                                            left: bar(fuel.stock),
-                                            width: bar(order),
-                                        }}
-                                    />
-                                    <span
-                                        className="absolute -inset-y-0.5 w-0.5 bg-[#b3261e]"
-                                        style={{ left: bar(fuel.max) }}
-                                        title="What full output burns"
-                                    />
-                                </div>
-                                <div className="relative h-2 rounded-sm bg-[#23352a]/5">
-                                    <span
-                                        className="absolute inset-y-0 left-0 bg-[#9aa09b]"
-                                        style={{ width: bar(fuel.lastUsed) }}
-                                    />
-                                </div>
-                                <p className="flex justify-between opacity-80">
-                                    <span>
-                                        stock {fuel.stock} + buying {order}{" "}
-                                        {fuel.unit}
-                                    </span>
-                                    <span className="text-[#b3261e]">
-                                        full output: {fuel.max}
-                                    </span>
-                                </p>
-                                <p className="opacity-70">
-                                    last season used {fuel.lastUsed}
-                                    {fuel.ranOut ? ", and ran out" : ""}
-                                </p>
-                            </div>
-                        ) : null}
-                    </div>
-                );
-            })}
         </div>
+    );
+}
+
+function FuelLine({ game, fuel }: { game: Game; fuel: FakeFuel }) {
+    const burned = burns(game, fuel.id);
+    const order = game.sheet.fuel[fuel.id];
+    const scale = Math.max(fuel.max * 1.6, fuel.stock + order);
+    const share = (value: number) => `${(value / scale) * 100}%`;
+    const setOrder = (value: number) =>
+        game.setSheet((sheet) => ({
+            ...sheet,
+            fuel: { ...sheet.fuel, [fuel.id]: value },
+        }));
+    const step = fuel.unit === "kg" ? 1 : 0.1;
+
+    return (
+        <li
+            className={cn(
+                "grid grid-cols-[86px_1fr_auto] items-center gap-x-2 border-b py-1 last:border-b-0",
+                RULE,
+            )}
+        >
+            <span className="flex min-w-0 flex-col leading-tight">
+                <span className="text-[13px] font-semibold">{fuel.name}</span>
+                <span className="text-[11px] whitespace-nowrap">
+                    {fuel.price.toLocaleString("en")}
+                    {fuel.priceUnit} <Change fuel={fuel} />
+                </span>
+            </span>
+            {burned ? (
+                <div
+                    role="slider"
+                    tabIndex={-1}
+                    aria-label={`${fuel.name} to buy`}
+                    aria-valuenow={order}
+                    {...dragHandlers((event, element) => {
+                        const box = element.getBoundingClientRect();
+                        const at =
+                            ((event.clientX - box.left) / box.width) * scale;
+                        const next = Math.max(0, at - fuel.stock);
+                        setOrder(Math.round(next / step) * step);
+                    })}
+                    className="relative h-4 cursor-ew-resize touch-none rounded-sm bg-[#23352a]/8"
+                    title={`Stock ${fuel.stock} ${fuel.unit}; full output burns ${fuel.max} ${fuel.unit}`}
+                >
+                    <span
+                        className="absolute inset-y-0 left-0 rounded-l-sm bg-[#23352a]/35"
+                        style={{ width: share(fuel.stock) }}
+                    />
+                    <span
+                        className="absolute inset-y-0 bg-[#2f5d46]"
+                        style={{
+                            left: share(fuel.stock),
+                            width: share(order),
+                        }}
+                    />
+                    {/* The handle, at the end of the order. */}
+                    <span
+                        className="absolute -inset-y-0.5 w-1.5 -translate-x-1/2 rounded-sm bg-[#23352a] shadow"
+                        style={{ left: share(fuel.stock + order) }}
+                    />
+                    <span
+                        className="absolute -inset-y-1 w-0.5 bg-[#b3261e]"
+                        style={{ left: share(fuel.max) }}
+                    />
+                </div>
+            ) : (
+                <span className="text-[11px] opacity-60">You burn none.</span>
+            )}
+            <span className="w-[84px] text-right">
+                {burned ? <FuelInput game={game} fuel={fuel} /> : null}
+            </span>
+        </li>
     );
 }

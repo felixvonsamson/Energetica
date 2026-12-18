@@ -63,6 +63,8 @@ export interface Game {
     setSheet: (change: (sheet: SheetState) => SheetState) => void;
     setSell: (id: FacilityId, price: number) => void;
     setBuy: (id: FacilityId, price: number) => void;
+    /** Opens one object beside another, as a link on the first does. */
+    openBeside: (id: ObjectId, from: ObjectId) => void;
     nav: Nav | null;
     portrait: boolean;
     variant: CardsVariant;

@@ -291,6 +291,7 @@ export function Desk({
         paired,
         reduced,
         budgetOnTop,
+        openBeside,
     };
     const aside = active.find((item) => item.aside);
     const compact = active.length > 0;
@@ -341,6 +342,34 @@ export function Desk({
                 return { ...item, closing: frames[item.id] ?? null };
             }),
         );
+    }
+
+    /**
+     * Opens `id` on the right of `from`, which moves left; anything else open
+     * is put down. A link on one object to another uses it.
+     */
+    function openBeside(id: ObjectId, from: ObjectId) {
+        if (active.some((item) => item.id === id)) return;
+        const source = items.find((item) => item.id === from);
+        const before = items.find((item) => item.id === id);
+        setItems([
+            ...items
+                .filter((item) => item.id !== id && item.id !== from)
+                .map((item) => ({
+                    ...item,
+                    closing: item.closing ?? frames[item.id] ?? null,
+                })),
+            ...(source
+                ? [{ ...source, side: "left" as const, aside: false }]
+                : []),
+            {
+                id,
+                side: source ? ("right" as const) : null,
+                aside: false,
+                closing: null,
+                from: before?.from ?? poseOf(id),
+            },
+        ]);
     }
 
     function pickUp(id: ObjectId) {
@@ -822,7 +851,12 @@ function useGame(
     onAnswered: (id: ObjectId) => void,
 ): Omit<
     Game,
-    "variant" | "paired" | "reduced" | "budgetOnTop" | "sheetVariant"
+    | "variant"
+    | "paired"
+    | "reduced"
+    | "budgetOnTop"
+    | "sheetVariant"
+    | "openBeside"
 > & {
     toggleReady: () => void;
 } {
