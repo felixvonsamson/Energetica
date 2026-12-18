@@ -59,6 +59,11 @@ import {
     PEEK,
     type Side,
 } from "@/components/desk-prototype/open-object";
+import {
+    type SheetState,
+    type SheetVariant,
+    START_SHEET,
+} from "@/components/desk-prototype/price-sheet";
 import { type NavPosition, useNavAt } from "@/components/nav-prototype/use-nav";
 import { NOW_PULSE_KEYFRAMES } from "@/components/nav-prototype/variant-d";
 import {
@@ -109,11 +114,14 @@ function framesOf(
     stage: Stage,
     portrait: boolean,
     variant: CardsVariant,
+    sheet: SheetVariant,
 ): Partial<Record<ObjectId, Frame>> {
     const room = stage.height - OPEN_AREA.top - OPEN_AREA.bottom;
     const sizes = active.map(({ id }) => {
         const [width, height] =
-            id === "tablet" && portrait ? [540, 900] : openSize(id, variant);
+            id === "tablet" && portrait
+                ? [540, 900]
+                : openSize(id, variant, sheet);
         return {
             width: Math.min(width, stage.width - 2 * MARGIN),
             height: Math.min(height, room),
@@ -216,6 +224,7 @@ export function Desk({
     backdrop,
     reduced,
     variant,
+    sheetVariant,
     busy,
     loanOnBudget,
     budgetOnTop,
@@ -227,6 +236,7 @@ export function Desk({
     backdrop: Backdrop;
     reduced: boolean;
     variant: CardsVariant;
+    sheetVariant: SheetVariant;
     /** A large fleet and hand, to test the overlapping. */
     busy: boolean;
     loanOnBudget: boolean;
@@ -268,6 +278,7 @@ export function Desk({
         stage ?? DEFAULT_STAGE,
         base.portrait,
         variant,
+        sheetVariant,
     );
     const paired =
         active.some((item) => item.id === "brochure") &&
@@ -276,6 +287,7 @@ export function Desk({
         ...base,
         ready: base.ready || phaseOver,
         variant,
+        sheetVariant,
         paired,
         reduced,
         budgetOnTop,
@@ -808,7 +820,10 @@ function useGame(
     busy: boolean,
     loanOnBudget: boolean,
     onAnswered: (id: ObjectId) => void,
-): Omit<Game, "variant" | "paired" | "reduced" | "budgetOnTop"> & {
+): Omit<
+    Game,
+    "variant" | "paired" | "reduced" | "budgetOnTop" | "sheetVariant"
+> & {
     toggleReady: () => void;
 } {
     const catalog = useWorkshopFacilities().data ?? [];
@@ -827,10 +842,7 @@ function useGame(
     const [loan, setLoan] = useState<Game["loan"]>(null);
     const [ballot, setBallot] = useState<Game["ballot"]>(null);
     const [ready, setReady] = useState(false);
-    const [prices, setPrices] = useState<Counts>({
-        gas_burner: 95,
-        onshore_wind_turbine: 12,
-    });
+    const [sheet, setSheet] = useState<SheetState>(START_SHEET);
     // The demo Run does not buy the hand, so the prototype adds it to the fleet.
     const [bought, setBought] = useState<Counts>({});
     const [joining, setJoining] = useState<Counts>({});
@@ -920,9 +932,18 @@ function useGame(
         },
         ready,
         toggleReady: () => setReady((current) => !current),
-        prices,
-        setPrice: (id, price) =>
-            setPrices((current) => ({ ...current, [id]: price })),
+        sheet,
+        setSheet,
+        setSell: (id, price) =>
+            setSheet((current) => ({
+                ...current,
+                sell: { ...current.sell, [id]: price },
+            })),
+        setBuy: (id, price) =>
+            setSheet((current) => ({
+                ...current,
+                buy: { ...current.buy, [id]: price },
+            })),
         nav,
         portrait,
         turnTablet: () => setPortrait((current) => !current),

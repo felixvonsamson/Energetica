@@ -6,6 +6,10 @@
  * the catalog and the fleet read the demo Run. Nothing is sent to the server.
  */
 
+import {
+    SHEET_SIZES,
+    type SheetVariant,
+} from "@/components/desk-prototype/price-sheet";
 import type { Season } from "@/lib/workshop-timeline";
 
 interface ObjectSpec {
@@ -90,7 +94,12 @@ const CARD_OBJECTS: Record<
     C: { brochure: [1000, 700], cards: [250, 700] },
 };
 
-export function openSize(id: ObjectId, variant: CardsVariant) {
+export function openSize(
+    id: ObjectId,
+    variant: CardsVariant,
+    sheet: SheetVariant,
+) {
+    if (id === "prices") return SHEET_SIZES[sheet];
     return id === "brochure" || id === "cards"
         ? CARD_OBJECTS[variant][id]
         : OBJECTS[id].open;

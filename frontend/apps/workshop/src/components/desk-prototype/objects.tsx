@@ -21,6 +21,11 @@ import type {
     Moment,
     ObjectId,
 } from "@/components/desk-prototype/model";
+import {
+    PriceSheet,
+    type SheetState,
+    type SheetVariant,
+} from "@/components/desk-prototype/price-sheet";
 import type { NavTab } from "@/components/nav-prototype/nav-model";
 import { TabContent } from "@/components/nav-prototype/tab-content";
 import type { Nav } from "@/components/nav-prototype/use-nav";
@@ -53,8 +58,11 @@ export interface Game {
     answerLoan: (answer: Game["loan"]) => void;
     answerBallot: (answer: Game["ballot"]) => void;
     ready: boolean;
-    prices: Counts;
-    setPrice: (id: FacilityId, price: number) => void;
+    sheetVariant: SheetVariant;
+    sheet: SheetState;
+    setSheet: (change: (sheet: SheetState) => SheetState) => void;
+    setSell: (id: FacilityId, price: number) => void;
+    setBuy: (id: FacilityId, price: number) => void;
     nav: Nav | null;
     portrait: boolean;
     variant: CardsVariant;
@@ -189,7 +197,7 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
                                     {nameOf(game, facility)}
                                 </span>
                                 <span className="font-bold">
-                                    {game.prices[facility] ?? 0}
+                                    {game.sheet.sell[facility] ?? 50}
                                 </span>
                             </li>
                         ))}
@@ -554,7 +562,7 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
                 </div>
             );
         case "prices":
-            return <PricesContents game={game} />;
+            return <PriceSheet game={game} />;
     }
 }
 
@@ -830,51 +838,6 @@ function BudgetContents({ game }: { game: Game }) {
                     />
                 </div>
             ) : null}
-        </div>
-    );
-}
-
-function PricesContents({ game }: { game: Game }) {
-    return (
-        <div className="px-6 pb-6">
-            <Title>Your prices</Title>
-            <p className="text-[14px]">Round 2, spring. Money per MWh.</p>
-            <ul className="mt-3">
-                {entries(game.fleet).map(([id, n]) => (
-                    <li
-                        key={id}
-                        className={cn(
-                            "flex items-center gap-3 border-b py-2.5",
-                            RULE,
-                        )}
-                    >
-                        <img
-                            src={workshopFacilityImages[id]}
-                            alt=""
-                            className="h-10 w-14 rounded object-cover"
-                        />
-                        <label
-                            htmlFor={`desk-price-${id}`}
-                            className="flex-1 leading-tight font-semibold"
-                        >
-                            {nameOf(game, id)} ×{n}
-                        </label>
-                        <input
-                            id={`desk-price-${id}`}
-                            type="number"
-                            value={game.prices[id] ?? 0}
-                            onChange={(event) =>
-                                game.setPrice(id, Number(event.target.value))
-                            }
-                            className="w-20 rounded-md border-2 border-[#2f5d46] bg-white px-2 py-1 text-right text-[16px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-[#2f5d46]"
-                        />
-                    </li>
-                ))}
-            </ul>
-            <p className="mt-4 text-[13px]">
-                Fuel prices and fuel orders go here too. Their layout is a
-                ticket of its own.
-            </p>
         </div>
     );
 }

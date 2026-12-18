@@ -1,8 +1,8 @@
 /**
- * PROTOTYPE (#1458, #1575) — throwaway. The desk as the Workshop's home screen,
- * screen. Variants A, B, C and E are in the branch's earlier commits. The bar
- * under the desk is the prototype's, not part of the design; the ` key hides
- * it.
+ * PROTOTYPE (#1458, #1575, #1571) — throwaway. The desk as the Workshop's home
+ * screen, screen. Variants A, B, C and E are in the branch's earlier commits.
+ * The bar under the desk is the prototype's, not part of the design; the ` key
+ * hides it.
  *
  * It renders outside the Workshop shell, since the desk replaces the top bar,
  * the timeline and the side panel.
@@ -23,6 +23,10 @@ import {
     type CardsVariant,
     MOMENTS,
 } from "@/components/desk-prototype/model";
+import {
+    SHEET_VARIANTS,
+    type SheetVariant,
+} from "@/components/desk-prototype/price-sheet";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
@@ -34,6 +38,7 @@ interface Search {
     load?: string;
     loan?: string;
     budget?: string;
+    sheet?: string;
 }
 
 const text = (value: unknown) =>
@@ -50,6 +55,7 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
         load: text(search.load),
         loan: text(search.loan),
         budget: text(search.budget),
+        sheet: text(search.sheet),
     }),
 });
 
@@ -76,6 +82,9 @@ function DeskPrototype() {
             ? search.variant
             : "A"
     ) as CardsVariant;
+    const sheet = (
+        search.sheet && search.sheet in SHEET_VARIANTS ? search.sheet : "A"
+    ) as SheetVariant;
     const busy = search.load === "busy";
     const budgetOnTop = search.budget !== "desk";
     // The loan can only be part of a budget that is a paper.
@@ -134,6 +143,7 @@ function DeskPrototype() {
                     backdrop={backdrop}
                     reduced={reduced}
                     variant={variant}
+                    sheetVariant={sheet}
                     busy={busy}
                     loanOnBudget={loanOnBudget}
                     budgetOnTop={budgetOnTop}
@@ -151,6 +161,20 @@ function DeskPrototype() {
                                     onClick={() => set({ variant: key })}
                                 >
                                     {key}: {CARDS_VARIANTS[key]}
+                                </BarButton>
+                            ))}
+                        </div>
+                        <div className="flex items-center gap-1">
+                            Sheet
+                            {(
+                                Object.keys(SHEET_VARIANTS) as SheetVariant[]
+                            ).map((key) => (
+                                <BarButton
+                                    key={key}
+                                    on={key === sheet}
+                                    onClick={() => set({ sheet: key })}
+                                >
+                                    {key}: {SHEET_VARIANTS[key]}
                                 </BarButton>
                             ))}
                         </div>
