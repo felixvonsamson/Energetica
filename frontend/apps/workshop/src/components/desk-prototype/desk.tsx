@@ -345,13 +345,15 @@ export function Desk({
     }
 
     /**
-     * Opens `id` on the right of `from`, which moves left; anything else open
-     * is put down. A link on one object to another uses it.
+     * Opens `id` beside `from`, on the side it lies on the desk, so the two
+     * keep their places relative to each other; anything else open is put down.
+     * A link on one object to another uses it.
      */
     function openBeside(id: ObjectId, from: ObjectId) {
         if (active.some((item) => item.id === id)) return;
         const source = items.find((item) => item.id === from);
         const before = items.find((item) => item.id === id);
+        const newSide: Side = poseOf(id).x < poseOf(from).x ? "left" : "right";
         setItems([
             ...items
                 .filter((item) => item.id !== id && item.id !== from)
@@ -360,11 +362,11 @@ export function Desk({
                     closing: item.closing ?? frames[item.id] ?? null,
                 })),
             ...(source
-                ? [{ ...source, side: "left" as const, aside: false }]
+                ? [{ ...source, side: opposite(newSide), aside: false }]
                 : []),
             {
                 id,
-                side: source ? ("right" as const) : null,
+                side: source ? newSide : null,
                 aside: false,
                 closing: null,
                 from: before?.from ?? poseOf(id),
@@ -582,6 +584,8 @@ export function Desk({
         </div>
     );
 }
+
+const opposite = (side: Side): Side => (side === "left" ? "right" : "left");
 
 const alone = (item: OpenItem): OpenItem => ({
     ...item,

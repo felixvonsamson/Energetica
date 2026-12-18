@@ -290,26 +290,46 @@ function burns(game: Game, fuel: FuelId) {
     );
 }
 
+/** Tonnes come in steps of 0.1 kt, uranium in whole kg. */
+const fuelStep = (fuel: FakeFuel) => (fuel.unit === "kg" ? 1 : 0.1);
+const fuelText = (value: number, fuel: FakeFuel) =>
+    fuel.unit === "kg" ? String(Math.round(value)) : value.toFixed(1);
+/** The most the bar can show, so the most that can be dragged to. */
+const fuelScale = (fuel: FakeFuel) =>
+    Math.max(fuel.max * 1.6, fuel.stock * 1.25);
+const snapFuel = (value: number, fuel: FakeFuel) => {
+    const most = fuelScale(fuel) - fuel.stock;
+    const clamped = Math.min(most, Math.max(0, value));
+    return Number(
+        (Math.round(clamped / fuelStep(fuel)) * fuelStep(fuel)).toFixed(1),
+    );
+};
+
 function FuelInput({ game, fuel }: { game: Game; fuel: FakeFuel }) {
+    const [draft, setDraft] = useState<string | null>(null);
     return (
         <span className="inline-flex items-center gap-1">
             <input
                 aria-label={`${fuel.name} to buy, in ${fuel.unit}`}
                 type="text"
                 inputMode="decimal"
-                value={game.sheet.fuel[fuel.id]}
-                onChange={(event) =>
-                    game.setSheet((sheet) => ({
-                        ...sheet,
-                        fuel: {
-                            ...sheet.fuel,
-                            [fuel.id]: Number(event.target.value) || 0,
-                        },
-                    }))
-                }
+                value={draft ?? fuelText(game.sheet.fuel[fuel.id], fuel)}
+                onChange={(event) => {
+                    setDraft(event.target.value);
+                    const typed = Number(event.target.value);
+                    if (Number.isFinite(typed) && typed >= 0)
+                        game.setSheet((sheet) => ({
+                            ...sheet,
+                            fuel: { ...sheet.fuel, [fuel.id]: typed },
+                        }));
+                }}
+                onBlur={() => setDraft(null)}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                }}
                 className={cn(FIELD, "h-7 w-14 px-1.5 text-[13px]")}
             />
-            <span className="text-[11px]">{fuel.unit}</span>
+            <span className="w-4 text-[11px]">{fuel.unit}</span>
         </span>
     );
 }
@@ -680,10 +700,8 @@ function Ladder({ game }: { game: Game }) {
     };
     return (
         <div className="flex h-full flex-col px-5 pb-3">
-            <Header small>
-                <SheetLink onClick={openTablet}>Market Prices</SheetLink>
-            </Header>
-            <LadderPrices game={game} />
+            <Header small />
+            <LadderPrices game={game} openTablet={openTablet} />
             <FuelTape game={game} />
         </div>
     );
@@ -742,7 +760,13 @@ function dragHandlers(
     };
 }
 
-function LadderPrices({ game }: { game: Game }) {
+function LadderPrices({
+    game,
+    openTablet,
+}: {
+    game: Game;
+    openTablet: () => void;
+}) {
     const rows = rowsOf(game);
     const list = useRef<HTMLUListElement>(null);
     const [hover, setHover] = useState<FacilityId | null>(null);
@@ -901,11 +925,16 @@ function LadderPrices({ game }: { game: Game }) {
                         ))}
                 </ul>
                 <div className="mt-1 flex items-baseline justify-between">
-                    <SheetLink
-                        onClick={() => game.openBeside("cards", "prices")}
-                    >
-                        Your fleet
-                    </SheetLink>
+                    <span className="flex gap-1">
+                        <SheetLink
+                            onClick={() => game.openBeside("cards", "prices")}
+                        >
+                            Your fleet
+                        </SheetLink>
+                        <SheetLink onClick={openTablet}>
+                            Market Prices
+                        </SheetLink>
+                    </span>
                     <span className="text-[11px] opacity-70">per MWh</span>
                 </div>
             </div>
@@ -934,14 +963,30 @@ function FuelTape({ game }: { game: Game }) {
                     Last season in the newspaper
                 </SheetLink>
             </div>
+            <p className="text-[12px] leading-tight">
+                Your order goes through when price setting closes.
+            </p>
             <ul className="mt-1">
                 {FUELS.map((fuel) => (
                     <FuelLine key={fuel.id} game={game} fuel={fuel} />
                 ))}
             </ul>
-            <p className="mt-1 text-right text-[11px] opacity-70">
-                Bought when the window closes
-            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <span className="flex items-center gap-2.5">
+                    <span className="flex items-center gap-1">
+                        <span className="h-2.5 w-3 rounded-[1px] bg-[#23352a]/35" />
+                        in stock
+                    </span>
+                    <span className="flex items-center gap-1">
+                        <span className="h-2.5 w-3 rounded-[1px] bg-[#2f5d46]" />
+                        buying
+                    </span>
+                    <span className="flex items-center gap-1">
+                        <span className="h-3 w-0.5 bg-[#b3261e]" />
+                        burned at full output
+                    </span>
+                </span>
+            </div>
         </div>
     );
 }
@@ -949,14 +994,13 @@ function FuelTape({ game }: { game: Game }) {
 function FuelLine({ game, fuel }: { game: Game; fuel: FakeFuel }) {
     const burned = burns(game, fuel.id);
     const order = game.sheet.fuel[fuel.id];
-    const scale = Math.max(fuel.max * 1.6, fuel.stock + order);
+    const scale = fuelScale(fuel);
     const share = (value: number) => `${(value / scale) * 100}%`;
     const setOrder = (value: number) =>
         game.setSheet((sheet) => ({
             ...sheet,
             fuel: { ...sheet.fuel, [fuel.id]: value },
         }));
-    const step = fuel.unit === "kg" ? 1 : 0.1;
 
     return (
         <li
@@ -982,11 +1026,10 @@ function FuelLine({ game, fuel }: { game: Game; fuel: FakeFuel }) {
                         const box = element.getBoundingClientRect();
                         const at =
                             ((event.clientX - box.left) / box.width) * scale;
-                        const next = Math.max(0, at - fuel.stock);
-                        setOrder(Math.round(next / step) * step);
+                        setOrder(snapFuel(at - fuel.stock, fuel));
                     })}
                     className="relative h-4 cursor-ew-resize touch-none rounded-sm bg-[#23352a]/8"
-                    title={`Stock ${fuel.stock} ${fuel.unit}; full output burns ${fuel.max} ${fuel.unit}`}
+                    title={`${fuelText(fuel.stock, fuel)} ${fuel.unit} in stock, buying ${fuelText(order, fuel)} ${fuel.unit}. Your fleet burns ${fuelText(fuel.max, fuel)} ${fuel.unit} at full output.`}
                 >
                     <span
                         className="absolute inset-y-0 left-0 rounded-l-sm bg-[#23352a]/35"
