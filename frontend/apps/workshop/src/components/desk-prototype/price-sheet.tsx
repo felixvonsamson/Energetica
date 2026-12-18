@@ -701,6 +701,9 @@ function Ladder({ game }: { game: Game }) {
     return (
         <div className="flex h-full flex-col px-5 pb-3">
             <Header small />
+            <p className="text-[12px] leading-tight">
+                Your prices are locked in when price setting closes.
+            </p>
             <LadderPrices game={game} openTablet={openTablet} />
             <FuelTape game={game} />
         </div>
@@ -983,7 +986,7 @@ function FuelTape({ game }: { game: Game }) {
                     </span>
                     <span className="flex items-center gap-1">
                         <span className="h-3 w-0.5 bg-[#b3261e]" />
-                        burned at full output
+                        max use
                     </span>
                 </span>
             </div>
