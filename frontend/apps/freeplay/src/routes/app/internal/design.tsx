@@ -210,7 +210,7 @@ function DesignPage() {
 
                     <SubSection
                         title="Base Palette — Bone (light/warm neutrals)"
-                        todo="These are private palette tokens. Components should never reference bone-* directly — always go through a semantic token."
+                        todo="Palette colours. Components should use a semantic token instead, unless something must look the same in both themes."
                     >
                         <Row>
                             <Swatch variable="--color-bone-50" />
@@ -225,7 +225,7 @@ function DesignPage() {
 
                     <SubSection
                         title="Base Palette — Pine (green brand scale)"
-                        todo="Same as bone: palette names are private. The dark theme takes its surfaces from 750 to 950."
+                        todo="Same as bone. The dark theme takes its surfaces from 750 to 950."
                     >
                         <Row>
                             <Swatch variable="--color-pine-100" />

@@ -75,7 +75,8 @@ area with `bg-primary`.
 
 ### Adding a token
 
-1. Add the value to both `:root` and `:root.dark` in `global.css`, as a palette colour.
+1. Add the value to both `:root` and `:root.dark` in `global.css`. For a surface, text, border or
+   brand colour, use a palette colour. Status, chart and asset colours may have their own values.
 2. Bridge it to Tailwind in the `@theme inline` block: `--color-<name>: var(--<name>);`.
 3. Add a swatch to the design page (`apps/freeplay/src/routes/app/internal/design.tsx`).
 

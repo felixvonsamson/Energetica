@@ -14,7 +14,8 @@
 /* 3. Theme: two layers
    ========================================================================
    Layer 1, the palette: the game's raw colours, `pine` (green) and `bone`
-   (sand). Every theme colour below is built from these.
+   (sand). The theme's surfaces, text and brand colours are built from
+   these. Status, chart, asset and link colours have their own values.
    Layer 2, semantic tokens: names for what a colour is for, such as
    `--card` or `--surface-brand`. The light and dark themes give each one a
    palette colour, in `:root` and `:root.dark`.
@@ -607,7 +608,8 @@
         margin: 0;
     }
 
-    /* Its colours are set below, with the other base rules. */
+    /* body's colours are set in the second @layer base block below, with
+       `@apply bg-background text-foreground`. */
     body {
         font-family: var(--font-main);
     }
