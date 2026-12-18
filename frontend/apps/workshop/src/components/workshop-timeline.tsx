@@ -242,7 +242,7 @@ function RoundBlock({
                                     "border-destructive text-destructive",
                                 status === "current" &&
                                     "not-data-[status=active]:border-border-highlight not-data-[status=active]:bg-surface-highlight not-data-[status=active]:text-fg-base",
-                                "data-[status=active]:border-brand data-[status=active]:bg-brand data-[status=active]:text-brand-fg",
+                                "data-[status=active]:border-brand data-[status=active]:bg-brand data-[status=active]:text-fg-on-brand",
                             )}
                         >
                             <Icon className="size-3.5" />

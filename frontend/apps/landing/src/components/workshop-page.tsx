@@ -347,18 +347,18 @@ export function WorkshopPage() {
 
                 {/* Pricing and contact */}
                 <section className="max-w-6xl mx-auto w-full">
-                    <div className="bg-primary rounded-4xl p-10 flex flex-col gap-4 items-center text-center shadow-md">
-                        <TypographyH2 className="text-primary-foreground">
+                    <div className="bg-surface-brand rounded-4xl p-10 flex flex-col gap-4 items-center text-center shadow-md">
+                        <TypographyH2 className="text-fg-on-brand">
                             Bring a Workshop to Your Group
                         </TypographyH2>
-                        <TypographyLead className="text-primary-foreground max-w-3xl">
+                        <TypographyLead className="text-fg-on-brand max-w-3xl">
                             Pricing depends on group size, location and how much
                             we adapt the session. Send us your date and group
                             size, and we'll send you a quote.
                         </TypographyLead>
                         <a
                             href={workshopEnquiryHref}
-                            className="mt-4 inline-block bg-primary-foreground text-primary font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
+                            className="mt-4 inline-block bg-fg-on-brand text-surface-brand font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
                         >
                             Ask about a workshop
                         </a>

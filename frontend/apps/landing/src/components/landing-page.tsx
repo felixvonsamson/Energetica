@@ -217,23 +217,23 @@ export function LandingPage() {
                 {/* Hero */}
                 <section className="flex flex-col gap-8">
                     <div className="relative">
-                        <div className="absolute inset-0 overflow-hidden rounded-4xl bg-primary shadow-md" />
+                        <div className="absolute inset-0 overflow-hidden rounded-4xl bg-surface-brand shadow-md" />
                         <div className="relative mx-8 pt-16 pb-8 sm:pt-20 sm:pb-10">
                             <div className="text-center flex flex-col gap-4">
-                                <TypographyH1 className="tracking-tight text-primary-foreground sm:text-6xl lg:text-7xl leading-tight">
+                                <TypographyH1 className="tracking-tight text-fg-on-brand sm:text-6xl lg:text-7xl leading-tight">
                                     Build Power Plants.
                                     <br />
                                     Trade Electricity.
                                     <br />
                                     Drive the Transition.
                                 </TypographyH1>
-                                <TypographyLead className="text-primary-foreground sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
+                                <TypographyLead className="text-fg-on-brand sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
                                     Energetica is a multiplayer strategy game
                                     where you manage a power grid, compete on
                                     electricity markets, and face the collective
                                     consequences of CO₂ emissions.
                                 </TypographyLead>
-                                <TypographyLead className="text-primary-foreground sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
+                                <TypographyLead className="text-fg-on-brand sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
                                     A powerful tool for understanding real
                                     energy trade-offs, already used in courses
                                     at <b>ETH Zürich</b> and <b>ZHAW</b>.

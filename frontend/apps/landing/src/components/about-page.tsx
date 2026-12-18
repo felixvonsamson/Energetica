@@ -95,17 +95,17 @@ export function AboutPage() {
 
                 {/* Open Source */}
                 <section className="max-w-6xl mx-auto w-full">
-                    <div className="bg-primary rounded-4xl p-10 flex flex-col gap-4 items-center text-center shadow-md">
-                        <TypographyH2 className="text-primary-foreground">
+                    <div className="bg-surface-brand rounded-4xl p-10 flex flex-col gap-4 items-center text-center shadow-md">
+                        <TypographyH2 className="text-fg-on-brand">
                             Open Source
                         </TypographyH2>
-                        <TypographyLead className="text-primary-foreground max-w-xl">
+                        <TypographyLead className="text-fg-on-brand max-w-xl">
                             Energetica is open source and developed in the open.
                             Contributions, feedback, and forks are welcome.
                         </TypographyLead>
                         <a
                             href="https://github.com/felixvonsamson/Energetica"
-                            className="mt-4 inline-block bg-primary-foreground text-primary font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
+                            className="mt-4 inline-block bg-fg-on-brand text-surface-brand font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
                         >
                             View on GitHub
                         </a>

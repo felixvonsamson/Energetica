@@ -172,6 +172,7 @@ function DesignPage() {
                             <Swatch variable="--topbar" />
                             <Swatch variable="--card" />
                             <Swatch variable="--card-foreground" />
+                            <Swatch variable="--surface-brand" />
                             <Swatch variable="--popover" />
                             <Swatch variable="--popover-foreground" />
                             <Swatch variable="--border" />
@@ -217,21 +218,25 @@ function DesignPage() {
                             <Swatch variable="--color-bone-150" />
                             <Swatch variable="--color-bone-300" />
                             <Swatch variable="--color-bone-600" />
+                            <Swatch variable="--color-bone-700" />
                             <Swatch variable="--color-bone-800" />
                         </Row>
                     </SubSection>
 
                     <SubSection
                         title="Base Palette — Pine (green brand scale)"
-                        todo="Same as bone: palette names are private. Consider adding a --color-brand semantic token (= pine-500) so progress fills, active indicators, and hover borders all use bg-brand instead of bg-pine-500 or the deleted bg-brand."
+                        todo="Same as bone: palette names are private. The dark theme takes its surfaces from 750 to 950."
                     >
                         <Row>
                             <Swatch variable="--color-pine-100" />
                             <Swatch variable="--color-pine-200" />
                             <Swatch variable="--color-pine-500" />
                             <Swatch variable="--color-pine-700" />
+                            <Swatch variable="--color-pine-750" />
                             <Swatch variable="--color-pine-800" />
+                            <Swatch variable="--color-pine-850" />
                             <Swatch variable="--color-pine-900" />
+                            <Swatch variable="--color-pine-950" />
                         </Row>
                     </SubSection>
 
