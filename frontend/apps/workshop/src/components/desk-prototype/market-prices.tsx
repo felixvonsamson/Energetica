@@ -729,10 +729,14 @@ function OpenedTile({
                     All
                 </button>
                 <TypePicker type={type} order={order} go={go} />
-                <span className="min-w-0 shrink truncate font-titles text-[18px] text-muted-foreground">
-                    · {slotName(slot)}
+                {/* The season sits at the right edge, so the Live mark
+                    coming and going beside it moves nothing. */}
+                <span className="ml-auto flex min-w-0 items-center gap-2">
+                    <LiveMark time={view.time} slot={slot} />
+                    <span className="truncate font-titles text-[18px] text-muted-foreground">
+                        {slotName(slot)}
+                    </span>
                 </span>
-                <LiveMark time={view.time} slot={slot} />
             </div>
             <History
                 view={view}
@@ -1176,8 +1180,41 @@ function Detail({
         const hi = tween(left ? "sHi" : "bHi");
         const y = (price: number) =>
             top + (1 - (price - lo) / (hi - lo)) * (height - top - bottom);
+        const ticksAt = rows.map((row) => ({
+            key: row.key,
+            at: y(tween(`${left ? "s" : "b"}:${row.key}`)),
+        }));
+        // Hovering a tick lights its row, as hovering the row lights the
+        // tick. One area per scale picks the tick nearest the pointer, so
+        // clustered ticks don't hide each other and a lone one is easy to hit.
+        const reach = Math.max(...rows.map((r) => tickLength(r.owner.mw)));
+        const pick = (event: React.PointerEvent<SVGRectElement>) => {
+            const box =
+                event.currentTarget.ownerSVGElement!.getBoundingClientRect();
+            const pointer = event.clientY - box.top;
+            let best: string | null = null;
+            let distance = 12;
+            for (const tick of ticksAt) {
+                const d = Math.abs(tick.at - pointer);
+                if (d <= distance) {
+                    best = tick.key;
+                    distance = d;
+                }
+            }
+            setHover(best);
+        };
         return (
             <g key={which}>
+                <rect
+                    x={left ? rail - 14 : rail - reach - 14}
+                    y={0}
+                    width={reach + 28}
+                    height={height}
+                    fill="transparent"
+                    pointerEvents="all"
+                    onPointerMove={pick}
+                    onPointerLeave={() => setHover(null)}
+                />
                 {storage ? (
                     <text
                         x={rail}
@@ -1245,18 +1282,6 @@ function Detail({
                                 y2={ty}
                                 stroke="currentColor"
                                 strokeWidth={owner.you ? 6 : lit ? 6 : 4}
-                            />
-                            {/* Hovering a tick lights its row, as hovering
-                                the row lights the tick. */}
-                            <rect
-                                x={Math.min(rail, x0) - 3}
-                                y={ty - 4}
-                                width={Math.abs(x0 - rail) + 6}
-                                height={8}
-                                fill="transparent"
-                                pointerEvents="all"
-                                onPointerEnter={() => setHover(key)}
-                                onPointerLeave={() => setHover(null)}
                             />
                             <path
                                 d={`M${x0},${ty} C${x0 + bend},${ty} ${edge - bend},${end} ${edge},${end}`}
