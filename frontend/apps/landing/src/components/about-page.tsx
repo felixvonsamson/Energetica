@@ -44,7 +44,7 @@ export function AboutPage() {
 
                 {/* Our Story */}
                 <section className="flex flex-col gap-6 max-w-3xl">
-                    <TypographyH2 className="text-primary">
+                    <TypographyH2 className="text-fg-brand">
                         Origins
                     </TypographyH2>
                     <div>
@@ -70,7 +70,7 @@ export function AboutPage() {
 
                 {/* Our Team */}
                 <section className="flex flex-col gap-6">
-                    <TypographyH2 className="text-primary">
+                    <TypographyH2 className="text-fg-brand">
                         The Team
                     </TypographyH2>
                     <div className="grid gap-6 md:grid-cols-3">

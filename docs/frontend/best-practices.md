@@ -24,7 +24,7 @@ For comprehensive styling guidelines, see:
 
 ### Quick Reference
 
-**Theme colors:** Use semantic tokens such as `bg-card` and `text-primary`, which follow light and dark mode
+**Theme colors:** Use semantic tokens such as `bg-card` and `text-fg-brand`, which follow light and dark mode
 **Icons:** Use `lucide-react` for all icons
 **Responsive:** Mobile-first with `md:` and `lg:` breakpoints
 **Dark mode:** Comes from the tokens; avoid `dark:` classes

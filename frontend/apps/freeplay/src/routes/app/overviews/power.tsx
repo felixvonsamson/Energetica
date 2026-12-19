@@ -183,7 +183,7 @@ function PowerOverviewContent() {
 
             <ChartCard
                 icon={Zap}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title={
                     chartType === "power-sources"
                         ? "Power Generation"

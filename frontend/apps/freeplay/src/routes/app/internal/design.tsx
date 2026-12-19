@@ -141,7 +141,7 @@ function DesignPage() {
             <header className="sticky top-0 z-50 bg-card border-b border-border shadow-sm">
                 <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
                     <div className="flex items-baseline gap-3">
-                        <TypographyBrand className="text-xl text-primary">
+                        <TypographyBrand className="text-xl text-fg-brand">
                             Energetica
                         </TypographyBrand>
                         <span className="text-muted-foreground text-sm">
@@ -173,6 +173,7 @@ function DesignPage() {
                             <Swatch variable="--card" />
                             <Swatch variable="--card-foreground" />
                             <Swatch variable="--surface-brand" />
+                            <Swatch variable="--fg-brand" />
                             <Swatch variable="--popover" />
                             <Swatch variable="--popover-foreground" />
                             <Swatch variable="--border" />
@@ -230,7 +231,9 @@ function DesignPage() {
                         <Row>
                             <Swatch variable="--color-pine-100" />
                             <Swatch variable="--color-pine-200" />
+                            <Swatch variable="--color-pine-400" />
                             <Swatch variable="--color-pine-500" />
+                            <Swatch variable="--color-pine-600" />
                             <Swatch variable="--color-pine-700" />
                             <Swatch variable="--color-pine-750" />
                             <Swatch variable="--color-pine-800" />
@@ -525,7 +528,7 @@ function DesignPage() {
                     <SubSection title="Special">
                         <div className="space-y-3">
                             <div>
-                                <TypographyBrand className="text-3xl text-primary">
+                                <TypographyBrand className="text-3xl text-fg-brand">
                                     Energetica
                                 </TypographyBrand>
                                 <TypographyMuted>

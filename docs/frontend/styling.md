@@ -33,13 +33,16 @@ same exception, add a token instead.
 Light mode is a sage page (`pine-200`), sand cards (`bone-100`) and deep pine text (`pine-700`).
 
 Dark mode is the same place at night. Surfaces come from the dark end of the pine ramp (`pine-950`
-page, `pine-850` cards), and text from the light end of the bone ramp (`bone-50`, a cream).
+page, `pine-850` cards), body text from the bone ramp (`bone-100`, a sand cream), and green titles
+and icons from the light end of the pine ramp (`pine-200`, the light-mode page sage).
 **Dark mode uses no neutral greys.** An earlier dark theme used plain greys and white, and it lost
 the game's look: it read as a generic dark template with a green accent. Keep new dark values
 inside the two ramps.
 
-The brand green itself, `pine-700`, is the same in both themes. It is the colour of
-`surface-brand`.
+**Keep the dark steps far apart in lightness.** Dark mode orders its colours from dark to light:
+page, card, `surface-brand`, button (`primary`), text. If neighbouring steps are close in
+lightness, the page looks flat even though it is green. A quick test is to view a screenshot in
+greyscale: the page, cards, green panels and buttons should each be clearly distinct.
 
 ## Which token to use
 
@@ -56,7 +59,7 @@ name you need; don't add a third name for a colour that already has one.
 | Popovers, menus                           | `popover`, `popover-foreground`                      | `bg-popover`                                 |
 | Quieter fills and secondary text          | `muted`, `muted-foreground`                          | `bg-muted text-muted-foreground`             |
 | Buttons, badges, other actions            | `primary`, `primary-foreground`                      | `bg-primary text-primary-foreground`         |
-| Green text and icons                      | `primary`                                            | `text-primary`                               |
+| Green text and icons, such as titles      | `fg-brand`                                           | `text-fg-brand`                              |
 | A large brand-green block, such as a hero | `surface-brand`, `fg-on-brand`                       | `bg-surface-brand text-fg-on-brand`          |
 | Default borders                           | `border`                                             | `border-border` (applied to every element)   |
 | Dividers                                  | `border-subtle`                                      | `border-border-subtle`                       |
@@ -65,13 +68,19 @@ name you need; don't add a third name for a colour that already has one.
 | Errors, deleting                          | `destructive`                                        | `bg-destructive text-destructive-foreground` |
 | Status                                    | `info`, `warning`, `success` and their `-foreground` | `bg-info text-info-foreground`               |
 
-### `primary` versus `surface-brand`
+### Three greens: `primary`, `surface-brand` and `fg-brand`
 
-`primary` is for actions. In dark mode it is a lighter green (`pine-500`), so that buttons stand
-out on the dark surfaces and `text-primary` stays readable. `surface-brand` is for large blocks of
-the brand green, such as the landing page's hero and its "call to action" panels. It stays the deep
-`pine-700` in both themes, so a big block anchors the page rather than glaring. Don't fill a large
-area with `bg-primary`.
+In light mode all three are `pine-700`. In dark mode they differ, because each has a different job
+on a dark background:
+
+- `primary` is for actions: buttons, badges, the slider. In dark mode it is a strong, light green
+  (`pine-400`) with dark text, so buttons stand out.
+- `surface-brand` is for large blocks of green, such as the landing page's hero and its "call to
+  action" panels. In dark mode it is `pine-600`, lighter than the cards but darker than the
+  buttons, so a big block stands out without outshining them. Don't fill a large area with
+  `bg-primary`.
+- `fg-brand` is for green text and icons. In dark mode it is the light sage `pine-200`, which reads
+  well as text. Don't use `text-primary` for green text: the button green is too strong for it.
 
 ### Adding a token
 
@@ -145,7 +154,7 @@ Use mobile-first approach:
 import { Home, Settings, User } from "lucide-react";
 
 <Home className="w-5 h-5" />
-<Settings className="w-5 h-5 text-primary" />
+<Settings className="w-5 h-5 text-fg-brand" />
 ```
 
 **Advantages:**

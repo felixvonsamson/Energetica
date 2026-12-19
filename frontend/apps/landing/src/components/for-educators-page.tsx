@@ -171,7 +171,7 @@ export function ForEducatorsPage() {
                 {/* Why it works */}
                 <section>
                     <div className="max-w-6xl mx-auto flex flex-col gap-10">
-                        <TypographyH2 className="text-primary">
+                        <TypographyH2 className="text-fg-brand">
                             Why It Works as a Teaching Tool
                         </TypographyH2>
                         <div className="grid gap-8 xl:grid-cols-2">
@@ -181,7 +181,7 @@ export function ForEducatorsPage() {
                                     className="flex flex-col gap-3 p-6 bg-card rounded-4xl shadow-md"
                                 >
                                     <div className="flex flex-row items-center gap-4">
-                                        <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary shadow-md">
+                                        <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-fg-brand shadow-md">
                                             {v.icon}
                                         </div>
                                         <TypographyH3 className="text-xl text-foreground">
@@ -201,7 +201,7 @@ export function ForEducatorsPage() {
                 <section>
                     <div className="max-w-6xl mx-auto flex flex-col gap-10">
                         <div className="flex flex-col gap-3">
-                            <TypographyH2 className="text-primary">
+                            <TypographyH2 className="text-fg-brand">
                                 Concepts You Teach, Mechanics They Play
                             </TypographyH2>
                         </div>
@@ -211,7 +211,7 @@ export function ForEducatorsPage() {
                                     key={c.term}
                                     className="flex flex-col gap-2 p-5 bg-card rounded-3xl shadow-sm"
                                 >
-                                    <span className="text-sm font-semibold text-primary bg-primary/10 px-3 py-1 rounded-full w-fit">
+                                    <span className="text-sm font-semibold text-fg-brand bg-primary/10 px-3 py-1 rounded-full w-fit">
                                         {c.term}
                                     </span>
                                     <p className="text-sm text-muted-foreground leading-relaxed">
@@ -225,7 +225,7 @@ export function ForEducatorsPage() {
 
                 {/* Testimonials */}
                 <section className="max-w-6xl mx-auto w-full">
-                    <TypographyH2 className="text-primary mb-8">
+                    <TypographyH2 className="text-fg-brand mb-8">
                         What Educators Say
                     </TypographyH2>
                     <div className="rounded-4xl p-8 flex flex-col gap-4 bg-card shadow-md">
@@ -265,7 +265,7 @@ export function ForEducatorsPage() {
 
                 {/* What we offer */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-6">
-                    <TypographyH2 className="text-primary">
+                    <TypographyH2 className="text-fg-brand">
                         What We Offer
                     </TypographyH2>
                     <TypographyP>
@@ -305,7 +305,7 @@ export function ForEducatorsPage() {
                                 key={item.title}
                                 className="flex flex-col sm:flex-row gap-4 sm:gap-8 py-6 items-center"
                             >
-                                <div className="flex items-center gap-3 sm:w-56 shrink-0 text-primary">
+                                <div className="flex items-center gap-3 sm:w-56 shrink-0 text-fg-brand">
                                     {item.icon}
                                     <TypographyH3 className="text-base font-semibold">
                                         {item.title}

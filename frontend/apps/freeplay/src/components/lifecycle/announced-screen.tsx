@@ -66,7 +66,7 @@ export function AnnouncedScreen({ startsAt }: { startsAt: string }) {
 
     return (
         <div className="flex min-h-svh w-full flex-col items-center justify-center gap-8 p-6 text-center">
-            <TypographyBrand className="text-primary text-4xl">
+            <TypographyBrand className="text-fg-brand text-4xl">
                 Energetica
             </TypographyBrand>
 
@@ -111,7 +111,7 @@ function CountdownUnit({
 }) {
     return (
         <div className="flex min-w-14 flex-col items-center gap-1 sm:min-w-20">
-            <span className="text-primary text-4xl font-bold tabular-nums sm:text-6xl">
+            <span className="text-fg-brand text-4xl font-bold tabular-nums sm:text-6xl">
                 {shouldPad ? pad(value) : value}
             </span>
             <span className="text-muted-foreground text-xs uppercase tracking-wide">

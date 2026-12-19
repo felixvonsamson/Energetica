@@ -270,7 +270,7 @@ function MarketsOverviewContent() {
             <PageCard>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <PlugZap className="w-6 h-6 text-primary" />
+                        <PlugZap className="w-6 h-6 text-fg-brand" />
                         {selectedMarket?.name ?? "Market"} - Overview
                     </CardTitle>
                     <CardAction>
@@ -329,7 +329,7 @@ function MarketsOverviewContent() {
             {/* Price Chart */}
             <ChartCard
                 icon={TrendingUp}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="Market Price"
             >
                 <MarketPriceChart
@@ -419,7 +419,7 @@ function MarketsOverviewContent() {
                           ? Users
                           : Layers
                 }
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title={clearingChartTitle}
             >
                 <MarketClearingVolumeChart
@@ -451,7 +451,7 @@ function MarketsOverviewContent() {
             {/* Merit Order & Market Clearing */}
             <ChartCard
                 icon={BarChart2}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="Merit Order & Market Clearing"
             >
                 <MeritOrderChart

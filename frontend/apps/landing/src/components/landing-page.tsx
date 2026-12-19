@@ -279,14 +279,14 @@ export function LandingPage() {
 
                 {/* Game element cards — one image per card, alternating layout */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-8">
-                    <TypographyH2 className="mb-6 text-primary text-center">
+                    <TypographyH2 className="mb-6 text-fg-brand text-center">
                         What You'll Experience
                     </TypographyH2>
                     {gameElements.map((el, index) => {
                         const card = (
                             <div className="flex flex-col gap-4 p-6 bg-card rounded-4xl shadow-md h-full">
                                 <div className="flex flex-row items-center gap-4">
-                                    <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary shadow-md">
+                                    <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-fg-brand shadow-md">
                                         {el.icon}
                                     </div>
                                     <TypographyH3 className="text-xl text-foreground">

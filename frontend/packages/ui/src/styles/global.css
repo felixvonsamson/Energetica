@@ -40,13 +40,15 @@
     --color-bone-800: oklch(36.036% 0.06427 88.546);
     --color-pine-100: oklch(80.969% 0.07509 125.632);
     --color-pine-200: oklch(76.562% 0.09465 125.832);
+    --color-pine-400: oklch(68% 0.15 140);
     --color-pine-500: oklch(59.425% 0.1041 137.727);
+    --color-pine-600: oklch(48% 0.095 143);
     --color-pine-700: oklch(40.389% 0.07737 148.111);
     --color-pine-750: oklch(35.5% 0.066 148);
     --color-pine-800: oklch(31.035% 0.05532 148.148);
-    --color-pine-850: oklch(26% 0.045 150);
+    --color-pine-850: oklch(27% 0.045 150);
     --color-pine-900: oklch(21.935% 0.03376 153.568);
-    --color-pine-950: oklch(19% 0.03 155);
+    --color-pine-950: oklch(17% 0.03 155);
 
     /* Semantic colors */
     --color-background: var(--background);
@@ -108,6 +110,7 @@
     --color-fg-muted: var(--fg-muted);
     --color-fg-subtle: var(--fg-subtle);
     --color-fg-on-brand: var(--fg-on-brand);
+    --color-fg-brand: var(--fg-brand);
     --color-hyperlink: var(--hyperlink);
 
     /* Borders */
@@ -203,6 +206,8 @@
         --fg-muted: var(--color-pine-500); /* secondary text, labels */
         --fg-subtle: var(--color-bone-600); /* disabled, placeholder */
         --fg-on-brand: var(--color-white); /* text on the brand green */
+        /* green text and icons, such as section titles */
+        --fg-brand: var(--color-pine-700);
         --hyperlink: var(--color-blue-600); /* links */
 
         /* Borders. --border, the default, is defined above. */
@@ -382,7 +387,9 @@
     /* ============================================
        Dark Mode
        The same place at night: deep pine surfaces in place of the sage
-       page and sand cards, and light bone (cream) text in place of white.
+       page and sand cards, and bone (sand) text in place of white. Keep the
+       steps well apart in lightness, page < card < brand surface < button
+       < text, or the page looks flat even though it is green.
        Build these from the palette only. A neutral grey here is what made
        the old dark mode look like a generic template.
        ============================================ */
@@ -391,21 +398,21 @@
         --topbar: var(--color-pine-900);
 
         --background: var(--color-pine-950);
-        --foreground: var(--color-bone-50);
+        --foreground: var(--color-bone-100);
 
         --card: var(--color-pine-850);
-        --card-foreground: var(--color-bone-50);
+        --card-foreground: var(--color-bone-100);
 
         --popover: var(--color-pine-850);
-        --popover-foreground: var(--color-bone-50);
+        --popover-foreground: var(--color-bone-100);
 
-        /* Lighter than in light mode, so it reads as text and stands out as
-           a button on the dark surfaces. */
-        --primary: var(--color-pine-500);
-        --primary-foreground: var(--color-white);
+        /* A stronger, lighter green than in light mode, so buttons stand out
+           on the dark surfaces. It is light, so the text on it is dark. */
+        --primary: var(--color-pine-400);
+        --primary-foreground: var(--color-pine-950);
 
         --secondary: var(--color-pine-700);
-        --secondary-foreground: var(--color-bone-50);
+        --secondary-foreground: var(--color-bone-100);
 
         --muted: var(--color-pine-800);
         --muted-foreground: var(--color-bone-300);
@@ -428,15 +435,17 @@
         --surface-sunken: var(--color-pine-900);
         --surface-topbar: var(--color-pine-900);
         --surface-highlight: var(--color-bone-800);
-        /* The same green as in light mode: deep enough to anchor the page
-           rather than glare. */
-        --surface-brand: var(--color-pine-700);
+        /* Between the cards and the buttons in lightness, so a large green
+           block stands out from the page without outshining the buttons. */
+        --surface-brand: var(--color-pine-600);
 
         /* Text */
-        --fg-base: var(--color-bone-50);
+        --fg-base: var(--color-bone-100);
         --fg-muted: var(--color-bone-300);
         --fg-subtle: var(--color-bone-700);
         --fg-on-brand: var(--color-white);
+        /* the light-mode page sage, so titles and icons stay green */
+        --fg-brand: var(--color-pine-200);
         --hyperlink: var(--color-blue-400);
 
         /* Borders */
@@ -475,13 +484,13 @@
 
         /* Sidebar colors (dark mode) */
         --sidebar: var(--color-pine-850);
-        --sidebar-foreground: var(--color-bone-50);
+        --sidebar-foreground: var(--color-bone-100);
         /* The menu rows: one quiet step from the sidebar, as in light mode,
            with the active row (--sidebar-accent) lighter still. */
         --sidebar-primary: var(--color-pine-800);
         --sidebar-primary-foreground: var(--color-white);
         --sidebar-accent: var(--color-pine-700);
-        --sidebar-accent-foreground: var(--color-bone-50);
+        --sidebar-accent-foreground: var(--color-bone-100);
         --sidebar-border: var(--color-pine-800);
         --sidebar-ring: var(--color-pine-500);
 

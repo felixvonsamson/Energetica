@@ -99,7 +99,7 @@ function BandPanel({
     const shown = collapsible && !expanded ? runs.slice(0, PAST_PREVIEW) : runs;
     return (
         <section className="flex flex-col gap-4">
-            <TypographyH2 className="text-primary">
+            <TypographyH2 className="text-fg-brand">
                 {RUN_BAND_TITLES[band]}
             </TypographyH2>
             <div
@@ -122,7 +122,7 @@ function BandPanel({
                         type="button"
                         onClick={() => setExpanded((x) => !x)}
                         aria-expanded={expanded}
-                        className="w-full flex flex-row items-center justify-center gap-1.5 py-3 text-sm text-muted-foreground hover:text-primary transition-colors"
+                        className="w-full flex flex-row items-center justify-center gap-1.5 py-3 text-sm text-muted-foreground hover:text-fg-brand transition-colors"
                     >
                         {expanded
                             ? "Show fewer"
@@ -201,7 +201,7 @@ function RunRow({
         <div>
             <div className="flex flex-row flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
                 <ModeIcon
-                    className="size-5 shrink-0 text-primary"
+                    className="size-5 shrink-0 text-fg-brand"
                     aria-label={run.mode === "workshop" ? "Workshop" : "Run"}
                 />
                 {/* The minimum width makes the actions wrap below the name on a

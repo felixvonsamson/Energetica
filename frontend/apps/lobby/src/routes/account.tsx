@@ -158,12 +158,12 @@ function ChangePasswordForm({ username }: { username: string }) {
         <div className="w-full max-w-md">
             {/* Branding */}
             <div className="text-center mb-8">
-                <TypographyBrand className="text-5xl text-primary mb-4 block">
+                <TypographyBrand className="text-5xl text-fg-brand mb-4 block">
                     Energetica
                 </TypographyBrand>
                 <Link
                     to="/"
-                    className="text-base text-primary hover:opacity-80 transition-opacity underline"
+                    className="text-base text-fg-brand hover:opacity-80 transition-opacity underline"
                 >
                     Back to your runs
                 </Link>

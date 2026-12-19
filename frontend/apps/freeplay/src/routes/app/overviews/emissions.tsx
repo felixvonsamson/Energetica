@@ -189,7 +189,7 @@ function EmissionsOverviewContent() {
             {/* CO2 in Atmosphere */}
             <ChartCard
                 icon={Globe}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="CO₂ in the Atmosphere"
                 subtitle="(affected by all players)"
             >
@@ -246,7 +246,7 @@ function EmissionsOverviewContent() {
             {/* Global Temperature */}
             <ChartCard
                 icon={Thermometer}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="Global Average Temperature"
             >
                 <TemperatureChart
@@ -278,7 +278,7 @@ function EmissionsOverviewContent() {
             {/* Personal Emissions */}
             <ChartCard
                 icon={Cloud}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="Your Emissions"
             >
                 <EmissionsChart

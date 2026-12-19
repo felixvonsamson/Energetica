@@ -46,7 +46,7 @@ function RootComponent() {
                 right-aligned row instead of overflowing. */}
             <header className="w-full max-w-3xl mx-auto flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4">
                 <Link to="/" className="flex flex-row items-center gap-2">
-                    <TypographyBrand className="text-2xl text-primary">
+                    <TypographyBrand className="text-2xl text-fg-brand">
                         Energetica
                     </TypographyBrand>
                     <span className="text-xs leading-none text-muted-foreground border border-border rounded-full px-2 py-1">
