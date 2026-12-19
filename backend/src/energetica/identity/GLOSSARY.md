@@ -38,8 +38,8 @@ A server-wide identity: a username and a password that work on every run on the 
 _Avoid_: user (see the flagged ambiguity below)
 
 **Temporary account** (#1383):
-An account with an expiry date, made by operator tooling for one workshop rather than by signing up. The lobby service deletes it, with its memberships, once that date has passed, which frees its username. It cannot join a persistent-world Run. An account with no expiry date is permanent.
-_Avoid_: guest account, workshop account (a permanent account can play a workshop too)
+An account with an expiry date, made by operator tooling for one workshop rather than by signing up. The lobby service deletes it, with its memberships, once that date has passed, which frees its username. It cannot join a persistent-world Run. An account with no expiry date is permanent. Being retired: workshop participants take a **seat** instead (ADR-0012).
+_Avoid_: guest account, workshop account
 
 **Server-wide session**:
 The single authenticated session a player gets from the lobby, carried to every run on the server. Distinct from the per-run **Player** it unlocks.
@@ -51,7 +51,7 @@ An account that has explicitly, deliberately joined a run: the lobby's two-click
 In the persistent world, an account that has picked a tile, so it has a **Player** in that run. A later, separate step from joining, and one only the run's engine records: the **lobby service** does not (ADR-0009). A Workshop Run has no settling.
 
 **Player**:
-An account's game state in one run. In the persistent world it exists once the account has **settled**, so an account can have joined a run without having a Player there. In a Workshop Run it is created when the account first enters the run. A **facilitator** never has one.
+An account's game state in one run. In the persistent world it exists once the account has **settled**, so an account can have joined a run without having a Player there. In a Workshop Run it belongs to a **seat** rather than an account, and is created when someone first enters the seat (ADR-0012). A **facilitator** never has one.
 
 **Facilitator**:
 The one elevated role an account can hold, granted for one run or for every run on the server (ADR-0004). A facilitator acts on a run but never plays in it.

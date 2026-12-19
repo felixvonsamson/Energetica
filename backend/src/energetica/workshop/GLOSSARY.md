@@ -78,8 +78,19 @@ _Avoid_: blackout reset (removed in #1286)
 A player's final score is their operating profit over the whole session, minus their **investments** (what they paid for every facility they bought, price shocks included, plus the cost of any **loan**), minus the carbon tax they paid less their shared payback, plus the residual value of the facilities they still own. Cash is not part of it, so the floor top-up and the blackout cost never change a score. A facility's residual value is its price for the session's length (see **session-length price**) times the share of its lifetime left once the session is over, counting only the Rounds after the last one. A facility still under construction keeps its whole lifetime, so it pays back its full price. The energy a storage facility holds is worth nothing. The **scoreboard** ranks every player by score, and everyone in the Run sees it all game (#1250). Mid-game it uses the same formula over the Rounds completed so far (a Round is completed once its Recap opens), with residual value counted from the Round after the last completed one. So it changes once per Round, and after the last Round it is the final score.
 _Avoid_: leaderboard, salvage value
 
-**Team** and **team score** (#1384):
-A fixed group of accounts, usually the computers at one table, set in the Run's configuration when the Run is provisioned. Teams are optional: a Run either has none, or puts every player on one, with the same number of accounts on each team. An account on no team cannot play in a Run with teams. A player's team is set when they first enter and never changes. The team score is the sum of its members' scores, even when a member never entered, times the team's **bonus multiplier**, and the **scoreboard** ranks teams above its ranking of players. Teams only label and score: teammates still trade as separate players.
+**Seat** (ADR-0012):
+A place in one Workshop Run, shared by however many people sit at it, usually the people at one computer. A participant takes a seat instead of logging in to an account. A seat is created through the **Run link** or by the facilitator in advance, and is entered with its **seat code**. It gets a Player when someone first enters it. Its name is the one shown on the scoreboard. The Run owns its seats, and they go with it.
+_Avoid_: station, desk (a seat moves with its people to another computer), workshop account
+
+**Seat code** (ADR-0012):
+The short code that enters a seat, such as `K7QF-2MXP`, used as a link or typed in. Several devices can use one code at once. The facilitator can change it, which signs out every device using the old one.
+
+**Run link** (ADR-0012):
+The link through which participants create seats as they arrive. The facilitator can open, close or replace it.
+_Avoid_: join link (an account's way into a private Run)
+
+**Team** and **team score** (#1384, ADR-0012):
+An optional group of seats, usually the computers at one table. The facilitator names the teams and participants pick one on arrival, so teams can be uneven. In a Run with teams, every seat is on one. The team score is the average of the scores of its seats that have a Player, times the team's **bonus multiplier**, and the **scoreboard** ranks teams above its ranking of players. A team with no Player ranks last. Teams only label and score: teammates still trade as separate players. Until ADR-0012 is implemented, teams are groups of accounts of equal size, set when the Run is provisioned, scored by their sum.
 _Avoid_: table (the room's furniture, not a game term), group
 
 **Bonus multiplier**:
