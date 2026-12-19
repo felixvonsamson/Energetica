@@ -311,7 +311,7 @@ export function NotificationPopup({ isOpen, onClose }: NotificationPopupProps) {
                                                             className={cn(
                                                                 "w-4 h-4",
                                                                 notification.flagged &&
-                                                                    "fill-current text-primary",
+                                                                    "fill-current text-fg-brand",
                                                             )}
                                                         />
                                                     </Button>

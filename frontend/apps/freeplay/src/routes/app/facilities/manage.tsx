@@ -407,7 +407,7 @@ function FacilityManagementContent() {
                                     }
                                     className={`px-4 py-2 rounded font-medium transition-colors ${
                                         selectedCategory === category
-                                            ? "bg-primary text-white"
+                                            ? "bg-primary text-primary-foreground"
                                             : "bg-muted hover:bg-tan-green/40 dark:hover:bg-card"
                                     }`}
                                 >

@@ -42,7 +42,7 @@ export function GameFeedback() {
         <Card>
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                    <MessageSquareHeart className="size-5 text-brand" />
+                    <MessageSquareHeart className="size-5 text-fg-brand" />
                     How was the game?
                 </CardTitle>
                 <CardDescription>
@@ -86,7 +86,7 @@ function DetailedFeedbackLink() {
                     href={DETAILED_FEEDBACK_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1 text-sm font-medium text-brand underline-offset-4 hover:underline sm:justify-start"
+                    className="inline-flex items-center justify-center gap-1 text-sm font-medium text-fg-brand underline-offset-4 hover:underline sm:justify-start"
                 >
                     Open the feedback form
                     <ExternalLink className="size-4" />

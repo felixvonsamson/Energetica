@@ -26,7 +26,7 @@ export function QuickLinkCard({
             className={cn(
                 "bg-card hover:bg-muted",
                 "p-6 rounded-lg text-center transition-colors block",
-                "border border-transparent hover:border-pine dark:hover:border-brand-green",
+                "border border-transparent hover:border-primary",
                 className,
             )}
         >

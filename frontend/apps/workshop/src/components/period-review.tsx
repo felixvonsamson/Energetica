@@ -742,7 +742,7 @@ function PlayerPowerCard({ days, labels, cpd, ...chart }: PowerCardProps) {
         <ChartCard
             actions={<MinimizeButton />}
             icon={Zap}
-            iconClassName="text-primary"
+            iconClassName="text-fg-brand"
             title={
                 view === "generation" ? "Your generation" : "Your consumption"
             }
@@ -806,7 +806,7 @@ function NetworkPowerCard({ days, labels, cpd, ...chart }: PowerCardProps) {
         <ChartCard
             actions={<MinimizeButton />}
             icon={grouping === "player" ? Activity : Layers}
-            iconClassName="text-primary"
+            iconClassName="text-fg-brand"
             title={`Market ${what} by ${grouping === "player" ? "player" : "type"}`}
             headerContent={
                 <div className="flex flex-wrap gap-6">
@@ -916,7 +916,7 @@ function SeasonMixCard({
         <ChartCard
             actions={<MinimizeButton />}
             icon={CalendarRange}
-            iconClassName="text-primary"
+            iconClassName="text-fg-brand"
             title="Daily energy mix and market prices"
             subtitle="Shaded: the days shown in detail below. Click a day to show it."
             headerContent={
@@ -991,7 +991,7 @@ function PlayerStorageCard({
         <ChartCard
             actions={<MinimizeButton />}
             icon={Battery}
-            iconClassName="text-primary"
+            iconClassName="text-fg-brand"
             title="Your storage"
             headerContent={
                 <Picker
@@ -1040,7 +1040,7 @@ function PriceCard({
         <ChartCard
             actions={<MinimizeButton />}
             icon={TrendingUp}
-            iconClassName="text-primary"
+            iconClassName="text-fg-brand"
             title="Market price"
         >
             <TimeSeriesChart data={rows} config={PRICE_CONFIG} {...chart} />
@@ -1079,7 +1079,7 @@ function MeritOrderCard({
         <ChartCard
             actions={<MinimizeButton />}
             icon={BarChart2}
-            iconClassName="text-primary"
+            iconClassName="text-fg-brand"
             title={title}
         >
             {down ? (

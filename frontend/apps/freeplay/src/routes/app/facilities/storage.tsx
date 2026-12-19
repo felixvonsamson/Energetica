@@ -152,7 +152,7 @@ function StorageFacilitiesContent() {
                             search: { compare: "" },
                         })
                     }
-                    className="px-4 py-2 rounded-lg bg-brand text-white font-semibold hover:bg-brand/80 transition-colors flex items-center gap-2"
+                    className="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/80 transition-colors flex items-center gap-2"
                 >
                     <GitCompareArrows className="w-5 h-5" />
                     Compare

@@ -129,7 +129,7 @@ function LoggedOutPicker({
         <div className="flex flex-col gap-14 pt-12">
             {/* Hero: the front door states its one job. */}
             <div className="text-center flex flex-col items-center gap-4">
-                <TypographyBrand className="text-5xl text-primary">
+                <TypographyBrand className="text-5xl text-fg-brand">
                     Energetica
                 </TypographyBrand>
                 <TypographyLead>

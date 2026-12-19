@@ -11,30 +11,44 @@
    cover this package. Scan this package's src explicitly. */
 @source "..";
 
-/* 3. Tailwind v4 Theme Configuration - Option A: Two-Layer Architecture
+/* 3. Theme: two layers
    ========================================================================
-   LAYER 1: Base palette (raw color values)
-   LAYER 2: Semantic tokens (reference :root variables for theming)
+   Layer 1, the palette: the game's raw colours, `pine` (green) and `bone`
+   (sand). The theme's surfaces, text and brand colours are built from
+   these. Status, chart, asset and link colours have their own values.
+   Layer 2, semantic tokens: names for what a colour is for, such as
+   `--card` or `--surface-brand`. The light and dark themes give each one a
+   palette colour, in `:root` and `:root.dark`.
 
-   See docs/frontend/tailwind-v4-theming.md for details.
+   See docs/frontend/styling.md for details.
    ======================================================================== */
 /* stylelint-disable-next-line at-rule-no-unknown */
 @theme inline {
     /* ============================================
-       Base Color Palette (Source of Truth)
+       Palette
+       Light mode lives at the light end of both ramps: a sage page, sand
+       cards and pine text. Dark mode uses the dark end of the pine ramp
+       for its surfaces and the light end of the bone ramp for text, so it
+       keeps the same green and sand in place of neutral greys.
        ============================================ */
     --color-bone-50: oklch(92.196% 0.0369 91.711);
     --color-bone-100: oklch(88.601% 0.04806 91.347);
     --color-bone-150: oklch(81.97% 0.07119 91.218);
     --color-bone-300: oklch(70.97% 0.07119 90);
     --color-bone-600: oklch(54.598% 0.09673 89.132);
+    --color-bone-700: oklch(45.3% 0.08 88.8);
     --color-bone-800: oklch(36.036% 0.06427 88.546);
     --color-pine-100: oklch(80.969% 0.07509 125.632);
     --color-pine-200: oklch(76.562% 0.09465 125.832);
+    --color-pine-400: oklch(68% 0.15 140);
     --color-pine-500: oklch(59.425% 0.1041 137.727);
+    --color-pine-600: oklch(48% 0.095 143);
     --color-pine-700: oklch(40.389% 0.07737 148.111);
+    --color-pine-750: oklch(35.5% 0.066 148);
     --color-pine-800: oklch(31.035% 0.05532 148.148);
+    --color-pine-850: oklch(27% 0.045 150);
     --color-pine-900: oklch(21.935% 0.03376 153.568);
+    --color-pine-950: oklch(17% 0.03 155);
 
     /* Semantic colors */
     --color-background: var(--background);
@@ -89,12 +103,14 @@
     --color-surface-sunken: var(--surface-sunken);
     --color-surface-topbar: var(--surface-topbar);
     --color-surface-highlight: var(--surface-highlight);
+    --color-surface-brand: var(--surface-brand);
 
     /* Text / foreground */
     --color-fg-base: var(--fg-base);
     --color-fg-muted: var(--fg-muted);
     --color-fg-subtle: var(--fg-subtle);
     --color-fg-on-brand: var(--fg-on-brand);
+    --color-fg-brand: var(--fg-brand);
     --color-hyperlink: var(--hyperlink);
 
     /* Borders */
@@ -103,16 +119,9 @@
     --color-border-highlight: var(--border-highlight);
 
     /* Brand */
-    --color-brand: var(--brand);
     --color-brand-secondary: var(--brand-secondary);
-    --color-brand-fg: var(--brand-fg);
 
-    /* Feedback (--color-info/warning/success already bridged above; adding new names) */
-    --color-error: var(--error);
-    --color-error-fg: var(--error-fg);
-    --color-warning-fg: var(--warning-fg);
-    --color-success-fg: var(--success-fg);
-    --color-info-fg: var(--info-fg);
+    /* Feedback (info, warning, success and destructive are bridged above) */
     --color-frozen: var(--frozen);
 
     /* Fonts */
@@ -173,60 +182,51 @@
 
         --border: #876d22;
 
-        /* ── New semantic tokens (light mode) ────────────────────────── */
+        /* ── Newer semantic tokens (light mode) ──────────────────────── */
 
-        /* Surfaces — lightest to darkest within the UI stack */
+        /* Surfaces, lightest to darkest within the UI stack */
         --surface-page: var(--color-pine-200); /* app background */
         --surface-card: var(--color-bone-100); /* cards, panels */
-        --surface-raised: var(
-            --color-bone-50
-        ); /* popovers, dropdowns (above card) */
-        --surface-overlay: var(
-            --color-bone-50
-        ); /* lightest bone surface, interactive elements */
-        --surface-sunken: var(
-            --color-bone-150
-        ); /* table rows, inset areas (below card) */
+        /* popovers and dropdowns, above a card */
+        --surface-raised: var(--color-bone-50);
+        /* the lightest surface, for interactive elements */
+        --surface-overlay: var(--color-bone-50);
+        /* table rows and inset areas, below a card */
+        --surface-sunken: var(--color-bone-150);
         --surface-topbar: var(--color-pine-100); /* top navigation bar */
-        --surface-highlight: var(
-            --color-bone-300
-        ); /* sand marker, e.g. the current step when another is selected */
+        /* sand marker, e.g. the current step when another is selected */
+        --surface-highlight: var(--color-bone-300);
+        /* a large block in the brand green, such as the landing page's hero.
+           Not a button: buttons use --primary. Text on it uses --fg-on-brand. */
+        --surface-brand: var(--color-pine-700);
 
         /* Text */
-        --fg-base: var(--color-pine-700); /* primary body text */
+        --fg-base: var(--color-pine-700); /* body text */
         --fg-muted: var(--color-pine-500); /* secondary text, labels */
-        --fg-subtle: var(
-            --color-bone-600
-        ); /* disabled, placeholder, tertiary */
-        --fg-on-brand: #ffffff; /* text on brand-coloured backgrounds */
+        --fg-subtle: var(--color-bone-600); /* disabled, placeholder */
+        --fg-on-brand: var(--color-white); /* text on the brand green */
+        /* green text and icons, such as section titles */
+        --fg-brand: var(--color-pine-700);
         --hyperlink: var(--color-blue-600); /* links */
 
-        /* Borders */
-        --border-subtle: var(
-            --color-bone-300
-        ); /* dividers, subtle separators */
-        --border-brand: var(
-            --color-pine-700
-        ); /* brand-coloured input/widget borders */
-        --border-highlight: var(
-            --color-bone-600
-        ); /* border of a surface-highlight element */
-        /* --border (default) is already defined above */
+        /* Borders. --border, the default, is defined above. */
+        --border-subtle: var(--color-bone-300); /* dividers */
+        /* brand-coloured input and widget borders */
+        --border-brand: var(--color-pine-700);
+        /* the border of a surface-highlight element */
+        --border-highlight: var(--color-bone-600);
 
-        /* Brand — the pine-green action colour */
-        --brand: var(--color-pine-700);
+        /* A second green, for fills that sit beside the primary green, such
+           as a progress bar's fill or a selected chat */
         --brand-secondary: var(--color-pine-500);
-        --brand-fg: #ffffff;
 
-        /* Feedback */
-        --error: var(--color-red-500);
-        --error-fg: #ffffff;
-        --warning: oklch(65.215% 0.17687 48.246);
-        --warning-fg: #000000;
-        --success: rgb(22, 163, 74);
-        --success-fg: #ffffff;
+        /* Feedback. Errors use --destructive, above. */
         --info: rgb(37, 99, 235);
-        --info-fg: #ffffff;
+        --info-foreground: var(--color-white);
+        --warning: oklch(65.215% 0.17687 48.246);
+        --warning-foreground: var(--color-black);
+        --success: rgb(22, 163, 74);
+        --success-foreground: var(--color-white);
         /* A frozen run's badge in run lists (Tailwind's sky-700) */
         --frozen: oklch(50% 0.134 242.749);
 
@@ -257,14 +257,6 @@
         --sidebar-accent-foreground: var(--color-pine-800);
         --sidebar-border: var(--color-pine-200);
         --sidebar-ring: var(--color-pine-700);
-
-        /* Status/Alert colors (light mode) */
-        --info: rgb(37, 99, 235);
-        --info-foreground: #ffffff;
-        --warning: oklch(65.215% 0.17687 48.246);
-        --warning-foreground: #000000;
-        --success: rgb(22, 163, 74);
-        --success-foreground: #ffffff;
 
         /* Asset colours - Power facilities (water) */
         --asset-color-watermill: rgb(0, 180, 216);
@@ -393,77 +385,82 @@
 
     /* ============================================
        Dark Mode
-       Swaps semantic token values for dark theme
+       The same place at night: deep pine surfaces in place of the sage
+       page and sand cards, and bone (sand) text in place of white. Keep the
+       steps well apart in lightness, page < card < brand surface < button
+       < text, or the page looks flat even though it is green.
+       Build these from the palette only. A neutral grey here is what made
+       the old dark mode look like a generic template.
        ============================================ */
     :root.dark {
         /* shadcn/ui semantic colors (dark mode) */
         --topbar: var(--color-pine-900);
 
-        --background: #0a0a0a;
-        --foreground: oklch(100% 0 0);
+        --background: var(--color-pine-950);
+        --foreground: var(--color-bone-100);
 
-        --card: #2d2d2d;
-        --card-foreground: #ffffff;
+        --card: var(--color-pine-850);
+        --card-foreground: var(--color-bone-100);
 
-        --popover: #2d2d2d;
-        --popover-foreground: #ffffff;
+        --popover: var(--color-pine-850);
+        --popover-foreground: var(--color-bone-100);
 
-        --primary: var(--color-pine-500);
-        --primary-foreground: var(--color-white);
+        /* A stronger, lighter green than in light mode, so buttons stand out
+           on the dark surfaces. It is light, so the text on it is dark. */
+        --primary: var(--color-pine-400);
+        --primary-foreground: var(--color-pine-950);
 
         --secondary: var(--color-pine-700);
-        --secondary-foreground: #e5e5e5;
+        --secondary-foreground: var(--color-bone-100);
 
-        --muted: #424242;
-        --muted-foreground: #b7b7b7;
+        --muted: var(--color-pine-800);
+        --muted-foreground: var(--color-bone-300);
 
         --accent: var(--color-pine-500);
-        --accent-foreground: #ffffff;
+        --accent-foreground: var(--color-white);
 
         --destructive: oklch(52.816% 0.21229 29.916);
-        --destructive-foreground: #ffffff;
+        --destructive-foreground: var(--color-white);
 
-        --border: #404040;
+        --border: var(--color-pine-750);
 
-        /* ── New semantic tokens (dark mode) ─────────────────────────── */
+        /* ── Newer semantic tokens (dark mode) ───────────────────────── */
 
         /* Surfaces */
-        --surface-page: #0a0a0a;
-        --surface-card: #2d2d2d;
-        --surface-raised: #383838; /* above card: popovers, dropdowns */
-        --surface-overlay: #454545; /* lightest surface, interactive elements */
-        --surface-sunken: #1e1e1e; /* below card: table rows, inset areas */
+        --surface-page: var(--color-pine-950);
+        --surface-card: var(--color-pine-850);
+        --surface-raised: var(--color-pine-800);
+        --surface-overlay: var(--color-pine-750);
+        --surface-sunken: var(--color-pine-900);
         --surface-topbar: var(--color-pine-900);
         --surface-highlight: var(--color-bone-800);
+        /* Between the cards and the buttons in lightness, so a large green
+           block stands out from the page without outshining the buttons. */
+        --surface-brand: var(--color-pine-600);
 
         /* Text */
-        --fg-base: oklch(100% 0 0); /* white */
-        --fg-muted: #b7b7b7;
-        --fg-subtle: #606060;
-        --fg-on-brand: #ffffff;
-        --hyperlink: var(--color-blue-400); /* links */
+        --fg-base: var(--color-bone-100);
+        --fg-muted: var(--color-bone-300);
+        --fg-subtle: var(--color-bone-700);
+        --fg-on-brand: var(--color-white);
+        /* the light-mode page sage, so titles and icons stay green */
+        --fg-brand: var(--color-pine-200);
+        --hyperlink: var(--color-blue-400);
 
         /* Borders */
-        --border-subtle: #525252;
-        --border-brand: var(
-            --color-pine-500
-        ); /* brand-coloured input/widget borders */
+        --border-subtle: var(--color-pine-800);
+        --border-brand: var(--color-pine-500);
         --border-highlight: var(--color-bone-600);
 
-        /* Brand */
-        --brand: var(--color-pine-500);
         --brand-secondary: var(--color-pine-700);
-        --brand-fg: #ffffff;
 
         /* Feedback */
-        --error: oklch(52.816% 0.21229 29.916);
-        --error-fg: #ffffff;
-        --warning: rgb(251, 191, 36);
-        --warning-fg: #000000;
-        --success: rgb(74, 222, 128);
-        --success-fg: #000000;
         --info: rgb(96, 165, 250);
-        --info-fg: #000000;
+        --info-foreground: var(--color-black);
+        --warning: rgb(251, 191, 36);
+        --warning-foreground: var(--color-black);
+        --success: rgb(74, 222, 128);
+        --success-foreground: var(--color-black);
         /* A frozen run's badge in run lists (Tailwind's sky-300) */
         --frozen: oklch(82.8% 0.111 230.318);
 
@@ -483,22 +480,16 @@
         --chart-teammates-to: oklch(0.9 0.1 122);
 
         /* Sidebar colors (dark mode) */
-        --sidebar: #2d2d2d;
-        --sidebar-foreground: #ffffff;
-        --sidebar-primary: var(--color-pine-500);
-        --sidebar-primary-foreground: #ffffff;
+        --sidebar: var(--color-pine-850);
+        --sidebar-foreground: var(--color-bone-100);
+        /* The menu rows: one quiet step from the sidebar, as in light mode,
+           with the active row (--sidebar-accent) lighter still. */
+        --sidebar-primary: var(--color-pine-800);
+        --sidebar-primary-foreground: var(--color-white);
         --sidebar-accent: var(--color-pine-700);
-        --sidebar-accent-foreground: #e5e5e5;
-        --sidebar-border: #404040;
+        --sidebar-accent-foreground: var(--color-bone-100);
+        --sidebar-border: var(--color-pine-800);
         --sidebar-ring: var(--color-pine-500);
-
-        /* Status/Alert colors (dark mode) */
-        --info: rgb(96, 165, 250);
-        --info-foreground: #000000;
-        --warning: rgb(251, 191, 36);
-        --warning-foreground: #000000;
-        --success: rgb(74, 222, 128);
-        --success-foreground: #000000;
 
         /* Asset colours - Power facilities (water) - adjusted for dark mode
            (OKLCH: lower lightness, higher chroma than light mode; variations step in lightness within a family) */
@@ -623,10 +614,10 @@
         margin: 0;
     }
 
+    /* body's colours are set in the second @layer base block below, with
+       `@apply bg-background text-foreground`. */
     body {
         font-family: var(--font-main);
-        color: var(--primary);
-        background-color: var(--background);
     }
 
     main {
@@ -644,28 +635,17 @@
     }
 }
 
-/* Prose (Typography) customization for wiki pages */
+/* Prose (Typography) customization for wiki pages. The colours are theme
+   tokens, so the dark theme needs no rules of its own. */
 .prose {
     --tw-prose-body: var(--foreground);
     --tw-prose-headings: var(--foreground) !important;
-    --tw-prose-links: rgb(37, 99, 235);
+    --tw-prose-links: var(--hyperlink);
     --tw-prose-bold: var(--foreground);
     --tw-prose-code: var(--foreground);
     --tw-prose-bullets: var(--foreground);
     --tw-prose-counters: var(--foreground);
-    --tw-prose-pre-bg: var(--color-bone-100);
-    /* --tw-prose-th-borders: #d1d5db; */
-    /* --tw-prose-td-borders: #d1d5db; */
-    /* --tw-prose-th-borders: #00000000;
-    --tw-prose-td-borders: #00000000; */
-    /* max-width: none; */
-}
-
-.dark .prose {
-    --tw-prose-links: rgb(96, 165, 250);
-    --tw-prose-pre-bg: #3a3a3a;
-    /* --tw-prose-th-borders: #4b5563; */
-    /* --tw-prose-td-borders: #4b5563; */
+    --tw-prose-pre-bg: var(--surface-card);
 }
 
 /* Custom prose element styling */
@@ -742,19 +722,11 @@
 }
 
 .prose tbody tr {
-    background-color: var(--color-bone-100);
+    background-color: var(--surface-card);
 }
 
 .prose tbody tr:nth-child(odd) {
-    background-color: #d6c79a;
-}
-
-.dark .prose tbody tr {
-    background-color: var(--color-dark-bg-secondary);
-}
-
-.dark .prose tbody tr:nth-child(odd) {
-    background-color: #3a3a3a;
+    background-color: var(--surface-sunken);
 }
 
 /* Configure dark mode selector */

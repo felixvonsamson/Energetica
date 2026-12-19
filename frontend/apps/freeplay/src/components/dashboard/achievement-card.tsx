@@ -54,9 +54,9 @@ export function AchievementCard(achievement: AchievementCardProps) {
             </div>
 
             {/* Progress bar */}
-            <div className="w-full sm:w-auto sm:flex-1 relative h-5 sm:h-7 bg-gray-200 dark:bg-gray-700 rounded-lg overflow-hidden">
+            <div className="w-full sm:w-auto sm:flex-1 relative h-5 sm:h-7 bg-muted rounded-lg overflow-hidden">
                 <div
-                    className="absolute inset-0 bg-brand-secondary dark:bg-brand-secondary transition-all duration-300 ease-out"
+                    className="absolute inset-0 bg-brand-secondary transition-all duration-300 ease-out"
                     style={{ width: `${progressPercent}%` }}
                 />
                 <div className="absolute inset-0 flex items-center justify-center text-xs font-medium text-foreground z-10 px-2">

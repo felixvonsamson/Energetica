@@ -362,7 +362,7 @@ function RevenuesOverviewContent() {
 
             <ChartCard
                 icon={DollarSign}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title={
                     revenueType === "revenues"
                         ? "Revenues"

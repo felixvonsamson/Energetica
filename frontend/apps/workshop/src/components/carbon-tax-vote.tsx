@@ -49,7 +49,7 @@ export function CarbonTaxBallot() {
     return (
         <section className="space-y-3 rounded-xl border border-border-brand bg-card p-4">
             <div className="flex items-center gap-2">
-                <Landmark className="size-5 text-brand" />
+                <Landmark className="size-5 text-fg-brand" />
                 <h3 className="font-semibold">Vote: carbon tax</h3>
             </div>
             <div className="space-y-2 text-sm">
@@ -185,8 +185,8 @@ export function CarbonTaxNotice() {
     if (since === null) return null;
 
     return (
-        <aside className="flex items-start gap-3 rounded-lg border border-brand/30 bg-brand/10 px-4 py-3 text-sm">
-            <Landmark className="mt-0.5 size-5 shrink-0 text-brand" />
+        <aside className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm">
+            <Landmark className="mt-0.5 size-5 shrink-0 text-fg-brand" />
             <p>
                 <span className="font-semibold">Carbon tax in force.</span>{" "}
                 {/* The rate comes with the vote, so it shows once that loads. */}

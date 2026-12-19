@@ -102,12 +102,12 @@ function SignUpForm({ returnSlug }: { returnSlug: string | undefined }) {
         <div className="w-full max-w-md">
             {/* Branding */}
             <div className="text-center mb-8">
-                <TypographyBrand className="text-5xl text-primary mb-4 block">
+                <TypographyBrand className="text-5xl text-fg-brand mb-4 block">
                     Energetica
                 </TypographyBrand>
                 <a
                     href={lobbyLandingHref("/")}
-                    className="text-base text-primary hover:opacity-80 transition-opacity underline"
+                    className="text-base text-fg-brand hover:opacity-80 transition-opacity underline"
                 >
                     Learn more about Energetica
                 </a>
@@ -207,12 +207,12 @@ function SignUpForm({ returnSlug }: { returnSlug: string | undefined }) {
 
                     {/* Login Link */}
                     <div className="mt-6 text-center">
-                        <p className="text-sm text-primary">
+                        <p className="text-sm text-fg-brand">
                             Already have an account?{" "}
                             <Link
                                 to="/login"
                                 search={{ return: returnSlug }}
-                                className="text-brand-green hover:opacity-80 transition-opacity font-medium underline"
+                                className="text-fg-brand hover:opacity-80 transition-opacity font-medium underline"
                             >
                                 Log in here
                             </Link>

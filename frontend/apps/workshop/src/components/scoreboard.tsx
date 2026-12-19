@@ -101,7 +101,7 @@ export function Scoreboard() {
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
                 <TypographyH1 className="flex items-center gap-3">
-                    <Trophy className="size-8 text-brand" />
+                    <Trophy className="size-8 text-fg-brand" />
                     {scoresTitle(scoreboard.data)}
                 </TypographyH1>
                 {scoreboard.data.final ? null : (
@@ -161,7 +161,7 @@ function TeamTable({
                         key={team.name}
                         className={cn(
                             "border-b border-border/30",
-                            mine && "bg-brand/10",
+                            mine && "bg-primary/10",
                         )}
                     >
                         <td className="py-2 px-4 text-right font-mono">
@@ -213,7 +213,7 @@ function PlayerTable({
                     key={row.account_id}
                     className={cn(
                         "border-b border-border/30",
-                        row.account_id === me && "bg-brand/10",
+                        row.account_id === me && "bg-primary/10",
                     )}
                 >
                     <td className="py-2 px-4 text-right font-mono">

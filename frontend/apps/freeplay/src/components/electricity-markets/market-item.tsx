@@ -30,16 +30,14 @@ export function MarketItem({ market, onClick }: MarketItemProps) {
             className={cn(
                 "cursor-pointer transition-all duration-200",
                 "flex flex-col h-full relative",
-                isFull
-                    ? "opacity-60"
-                    : "hover:border-brand-green hover:scale-105",
-                isCurrentMarket && "border-brand-green bg-muted",
+                isFull ? "opacity-60" : "hover:border-primary hover:scale-105",
+                isCurrentMarket && "border-primary bg-muted",
             )}
             onClick={onClick}
         >
             {/* Current market badge */}
             {isCurrentMarket && (
-                <div className="absolute top-2 right-2 bg-brand text-white rounded-full p-1">
+                <div className="absolute top-2 right-2 bg-primary text-primary-foreground rounded-full p-1">
                     <Check className="w-4 h-4" />
                 </div>
             )}
@@ -56,14 +54,14 @@ export function MarketItem({ market, onClick }: MarketItemProps) {
                 <div
                     className={cn(
                         "w-20 h-20 rounded-full flex items-center justify-center",
-                        isCurrentMarket ? "bg-brand/20" : "bg-muted/50",
+                        isCurrentMarket ? "bg-primary/20" : "bg-muted/50",
                     )}
                 >
                     <PlugZap
                         className={cn(
                             "w-10 h-10",
                             isCurrentMarket
-                                ? "text-brand-green"
+                                ? "text-fg-brand"
                                 : "text-muted-foreground",
                         )}
                     />

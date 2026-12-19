@@ -13,10 +13,10 @@ import { Link } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { useState } from "react";
 
+import { callToActionClass } from "@/lib/call-to-action";
 import { navLinks } from "@/lib/nav-links";
 
-const playButtonClass =
-    "bg-primary text-primary-foreground px-6 py-2 rounded-4xl text-sm font-semibold hover:bg-primary/90 active:scale-95 transition-all shadow-md hover:shadow-lg";
+const playButtonClass = callToActionClass({ size: "sm" });
 
 /** The links marked as the current page. The home page must match exactly. */
 function NavLink({
@@ -73,10 +73,7 @@ function MobileMenu() {
                         />
                     ))}
                 </nav>
-                <a
-                    href={lobbyHref("/")}
-                    className={`${playButtonClass} text-center`}
-                >
+                <a href={lobbyHref("/")} className={playButtonClass}>
                     Play
                 </a>
             </SheetContent>
@@ -120,7 +117,10 @@ export function Header() {
                         routes in the landing bundle — doesn't intercept the click. */}
                     <a
                         href={lobbyHref("/")}
-                        className={`${playButtonClass} hidden sm:block whitespace-nowrap`}
+                        className={callToActionClass({
+                            size: "sm",
+                            className: "hidden sm:inline-flex",
+                        })}
                     >
                         Play
                     </a>

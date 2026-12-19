@@ -28,6 +28,7 @@ import investmentStrategies from "@/assets/investment_strategies.webp";
 import renewableIntermittency from "@/assets/renewable_intermittency.webp";
 import resourcesManagement from "@/assets/resources_management.webp";
 import { HomeLayout } from "@/components/home-layout";
+import { callToActionClass } from "@/lib/call-to-action";
 
 type ImageTile =
     | { type: "real"; src: string; alt: string; shadow?: boolean }
@@ -217,23 +218,23 @@ export function LandingPage() {
                 {/* Hero */}
                 <section className="flex flex-col gap-8">
                     <div className="relative">
-                        <div className="absolute inset-0 overflow-hidden rounded-4xl bg-primary shadow-md" />
+                        <div className="absolute inset-0 overflow-hidden rounded-4xl bg-surface-brand shadow-md" />
                         <div className="relative mx-8 pt-16 pb-8 sm:pt-20 sm:pb-10">
                             <div className="text-center flex flex-col gap-4">
-                                <TypographyH1 className="tracking-tight text-primary-foreground sm:text-6xl lg:text-7xl leading-tight">
+                                <TypographyH1 className="tracking-tight text-fg-on-brand sm:text-6xl lg:text-7xl leading-tight">
                                     Build Power Plants.
                                     <br />
                                     Trade Electricity.
                                     <br />
                                     Drive the Transition.
                                 </TypographyH1>
-                                <TypographyLead className="text-primary-foreground sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
+                                <TypographyLead className="text-fg-on-brand sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
                                     Energetica is a multiplayer strategy game
                                     where you manage a power grid, compete on
                                     electricity markets, and face the collective
                                     consequences of CO₂ emissions.
                                 </TypographyLead>
-                                <TypographyLead className="text-primary-foreground sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
+                                <TypographyLead className="text-fg-on-brand sm:text-xl max-w-4xl mx-auto leading-relaxed text-pretty">
                                     A powerful tool for understanding real
                                     energy trade-offs, already used in courses
                                     at <b>ETH Zürich</b> and <b>ZHAW</b>.
@@ -255,23 +256,29 @@ export function LandingPage() {
                             picker is where a player logs in and chooses a run. */}
                         <a
                             href={lobbyHref("/")}
-                            className="md:col-span-2 bg-primary text-primary-foreground p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-primary/90 hover:shadow-xl active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                className: "md:col-span-2",
+                            })}
                         >
-                            <p className="text-xl font-semibold">Play now</p>
+                            <span>Play now</span>
                             <ChevronRight />
                         </a>
                         <Link
                             to="/workshop"
-                            className="bg-card text-foreground border border-border p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-muted hover:shadow-lg active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                intent: "secondary",
+                            })}
                         >
-                            <p className="text-lg">Run a workshop</p>
+                            <span>Run a workshop</span>
                             <ChevronRight />
                         </Link>
                         <Link
                             to="/for-educators"
-                            className="bg-card text-foreground border border-border p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-muted hover:shadow-lg active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                intent: "secondary",
+                            })}
                         >
-                            <p className="text-lg">Use it in a course</p>
+                            <span>Use it in a course</span>
                             <ChevronRight />
                         </Link>
                     </div>
@@ -279,14 +286,14 @@ export function LandingPage() {
 
                 {/* Game element cards — one image per card, alternating layout */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-8">
-                    <TypographyH2 className="mb-6 text-primary text-center">
+                    <TypographyH2 className="mb-6 text-fg-brand text-center">
                         What You'll Experience
                     </TypographyH2>
                     {gameElements.map((el, index) => {
                         const card = (
                             <div className="flex flex-col gap-4 p-6 bg-card rounded-4xl shadow-md h-full">
                                 <div className="flex flex-row items-center gap-4">
-                                    <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary shadow-md">
+                                    <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-fg-brand shadow-md">
                                         {el.icon}
                                     </div>
                                     <TypographyH3 className="text-xl text-foreground">
@@ -325,18 +332,22 @@ export function LandingPage() {
                             picker is where a player logs in and chooses a run. */}
                         <a
                             href={lobbyHref("/")}
-                            className="md:col-span-2 bg-primary text-primary-foreground p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-primary/90 hover:shadow-xl active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                className: "md:col-span-2",
+                            })}
                         >
-                            <p className="text-xl font-semibold">Play now</p>
+                            <span>Play now</span>
                             <ChevronRight />
                         </a>
                         {/* The landing has its own public wiki bundle — same-origin
                             TanStack route, not the app's auth-gated /app/wiki. */}
                         <Link
                             to="/wiki/introduction"
-                            className="bg-card text-foreground border border-border p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-muted hover:shadow-lg active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                intent: "secondary",
+                            })}
                         >
-                            <p className="text-lg">Explore the Wiki</p>
+                            <span>Explore the Wiki</span>
                             <ChevronRight />
                         </Link>
                     </div>

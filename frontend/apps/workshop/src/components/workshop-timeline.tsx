@@ -215,7 +215,7 @@ function RoundBlock({
         <div
             className={cn(
                 "flex shrink-0 flex-col items-center gap-2 rounded-xl border border-transparent px-4 py-2",
-                round.status === "current" && "border-brand/40 bg-brand/10",
+                round.status === "current" && "border-primary/40 bg-primary/10",
             )}
         >
             <TimelineNode
@@ -242,7 +242,7 @@ function RoundBlock({
                                     "border-destructive text-destructive",
                                 status === "current" &&
                                     "not-data-[status=active]:border-border-highlight not-data-[status=active]:bg-surface-highlight not-data-[status=active]:text-fg-base",
-                                "data-[status=active]:border-brand data-[status=active]:bg-brand data-[status=active]:text-brand-fg",
+                                "data-[status=active]:border-primary data-[status=active]:bg-primary data-[status=active]:text-primary-foreground",
                             )}
                         >
                             <Icon className="size-3.5" />
@@ -301,7 +301,7 @@ function TimelineNode({
             activeOptions={{ exact: true }}
             className={cn(
                 base,
-                status === "current" ? "text-brand" : "text-foreground",
+                status === "current" ? "text-fg-brand" : "text-foreground",
                 "hover:underline data-[status=active]:underline",
                 className,
             )}

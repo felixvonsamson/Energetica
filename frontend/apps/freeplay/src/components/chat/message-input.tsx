@@ -100,7 +100,7 @@ export function MessageInput({
                 placeholder="Type your message..."
                 disabled={isDisabled}
                 rows={1}
-                className="flex-1 px-3 py-2 rounded-lg border border-input bg-card focus:outline-none focus:ring-2 focus:ring-inset focus:ring-pine dark:focus:ring-brand-green disabled:opacity-50 min-w-0 resize-none max-h-32 overflow-y-auto"
+                className="flex-1 px-3 py-2 rounded-lg border border-input bg-card focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary disabled:opacity-50 min-w-0 resize-none max-h-32 overflow-y-auto"
             />
             <Button
                 onClick={() => void handleSend()}

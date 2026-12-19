@@ -242,7 +242,7 @@ function EmptyState() {
             <CardContent>
                 <CardAction>
                     <button
-                        className="inline-flex items-center gap-2 px-6 py-2 bg-pine dark:bg-brand text-white rounded-lg hover:opacity-80 transition-opacity"
+                        className="inline-flex items-center gap-2 px-6 py-2 bg-primary text-primary-foreground rounded-lg hover:opacity-80 transition-opacity"
                         onClick={() => {
                             navigate({ search: { createMarket: "" } });
                         }}

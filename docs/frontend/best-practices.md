@@ -24,10 +24,10 @@ For comprehensive styling guidelines, see:
 
 ### Quick Reference
 
-**Theme colors:** Use `bone`, `tan-green`, `brand-green`, `pine` from tailwind.config
+**Theme colors:** Use semantic tokens such as `bg-card` and `text-fg-brand`, which follow light and dark mode
 **Icons:** Use `lucide-react` for all icons
 **Responsive:** Mobile-first with `md:` and `lg:` breakpoints
-**Dark mode:** Always include `dark:` variants
+**Dark mode:** Comes from the tokens; avoid `dark:` classes
 **Animations:** Use `transition-colors duration-150` for hovers, see [animations.md](animations.md)
 
 ## State Management

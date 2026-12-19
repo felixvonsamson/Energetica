@@ -36,7 +36,7 @@ export function LoanOffer() {
     return (
         <section className="space-y-3 rounded-xl border border-border bg-card p-4">
             <div className="flex items-center gap-2">
-                <HandCoins className="size-5 text-brand" />
+                <HandCoins className="size-5 text-fg-brand" />
                 <h3 className="font-semibold">Loan</h3>
             </div>
             {loan.taken_round === null ? (

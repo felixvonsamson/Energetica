@@ -141,7 +141,7 @@ function DesignPage() {
             <header className="sticky top-0 z-50 bg-card border-b border-border shadow-sm">
                 <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
                     <div className="flex items-baseline gap-3">
-                        <TypographyBrand className="text-xl text-primary">
+                        <TypographyBrand className="text-xl text-fg-brand">
                             Energetica
                         </TypographyBrand>
                         <span className="text-muted-foreground text-sm">
@@ -172,6 +172,8 @@ function DesignPage() {
                             <Swatch variable="--topbar" />
                             <Swatch variable="--card" />
                             <Swatch variable="--card-foreground" />
+                            <Swatch variable="--surface-brand" />
+                            <Swatch variable="--fg-brand" />
                             <Swatch variable="--popover" />
                             <Swatch variable="--popover-foreground" />
                             <Swatch variable="--border" />
@@ -209,7 +211,7 @@ function DesignPage() {
 
                     <SubSection
                         title="Base Palette — Bone (light/warm neutrals)"
-                        todo="These are private palette tokens. Components should never reference bone-* directly — always go through a semantic token."
+                        todo="Palette colours. Components should use a semantic token instead, unless something must look the same in both themes."
                     >
                         <Row>
                             <Swatch variable="--color-bone-50" />
@@ -217,21 +219,27 @@ function DesignPage() {
                             <Swatch variable="--color-bone-150" />
                             <Swatch variable="--color-bone-300" />
                             <Swatch variable="--color-bone-600" />
+                            <Swatch variable="--color-bone-700" />
                             <Swatch variable="--color-bone-800" />
                         </Row>
                     </SubSection>
 
                     <SubSection
                         title="Base Palette — Pine (green brand scale)"
-                        todo="Same as bone: palette names are private. Consider adding a --color-brand semantic token (= pine-500) so progress fills, active indicators, and hover borders all use bg-brand instead of bg-pine-500 or the deleted bg-brand."
+                        todo="Same as bone. The dark theme takes its surfaces from 750 to 950."
                     >
                         <Row>
                             <Swatch variable="--color-pine-100" />
                             <Swatch variable="--color-pine-200" />
+                            <Swatch variable="--color-pine-400" />
                             <Swatch variable="--color-pine-500" />
+                            <Swatch variable="--color-pine-600" />
                             <Swatch variable="--color-pine-700" />
+                            <Swatch variable="--color-pine-750" />
                             <Swatch variable="--color-pine-800" />
+                            <Swatch variable="--color-pine-850" />
                             <Swatch variable="--color-pine-900" />
+                            <Swatch variable="--color-pine-950" />
                         </Row>
                     </SubSection>
 
@@ -520,7 +528,7 @@ function DesignPage() {
                     <SubSection title="Special">
                         <div className="space-y-3">
                             <div>
-                                <TypographyBrand className="text-3xl text-primary">
+                                <TypographyBrand className="text-3xl text-fg-brand">
                                     Energetica
                                 </TypographyBrand>
                                 <TypographyMuted>
@@ -729,10 +737,7 @@ function DesignPage() {
 
                 {/* ── Progress ────────────────────────────────────────────── */}
                 <Section id="progress" title="Progress & Gauges">
-                    <SubSection
-                        title="Progress Bar"
-                        todo="Uses bg-gray-200/dark:bg-gray-700 for track and bg-brand (deleted token) for fill. Replace track with bg-muted, fill with bg-accent (or a new bg-brand token)."
-                    >
+                    <SubSection title="Progress Bar">
                         <div className="space-y-4 max-w-md">
                             <ProgressBar
                                 label="Solar Farm construction"
@@ -757,10 +762,7 @@ function DesignPage() {
                         </div>
                     </SubSection>
 
-                    <SubSection
-                        title="Achievement Progress (inline bar)"
-                        todo="achievement-card.tsx uses bg-gray-200/dark:bg-gray-700 for track and bg-brand (deleted token) for fill — same fix as ProgressBar."
-                    >
+                    <SubSection title="Achievement Progress (inline bar)">
                         {/* Replicates AchievementCard layout without the API dependency */}
                         <div className="space-y-2 max-w-md">
                             {(
@@ -793,11 +795,9 @@ function DesignPage() {
                                     <div className="font-medium text-sm text-foreground min-w-35">
                                         {a.name}
                                     </div>
-                                    {/* TODO: bg-gray-200 dark:bg-gray-700 → bg-muted */}
-                                    {/* TODO: bg-brand dark:bg-brand → bg-accent (or bg-brand) */}
-                                    <div className="flex-1 relative h-7 bg-gray-200 dark:bg-gray-700 rounded-lg overflow-hidden">
+                                    <div className="flex-1 relative h-7 bg-muted rounded-lg overflow-hidden">
                                         <div
-                                            className="absolute inset-0 bg-brand-secondary dark:bg-brand-secondary transition-all duration-300"
+                                            className="absolute inset-0 bg-brand-secondary transition-all duration-300"
                                             style={{
                                                 width: `${Math.min(100, (a.value / a.max) * 100)}%`,
                                             }}
@@ -888,10 +888,7 @@ function DesignPage() {
                         </div>
                     </SubSection>
 
-                    <SubSection
-                        title="Quick Link Card"
-                        todo="quick-link-card.tsx uses hover:bg-tan-hover (undefined token) and hover:border-pine / dark:hover:border-brand-green (both undefined). Replace with hover:bg-muted and hover:border-accent."
-                    >
+                    <SubSection title="Quick Link Card">
                         {/* Inline replica — not using the real QuickLinkCard to avoid router dep */}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-xl">
                             {(
@@ -904,10 +901,7 @@ function DesignPage() {
                             ).map(({ icon: Icon, label }) => (
                                 <div
                                     key={label}
-                                    /* TODO: hover:bg-tan-hover → hover:bg-muted (tan-hover token doesn't exist) */
-                                    /* TODO: hover:border-pine → hover:border-accent (pine token doesn't exist as Tailwind utility) */
-                                    /* TODO: dark:hover:border-brand-green → hover:border-accent (brand-green was deleted) */
-                                    className="bg-card hover:bg-muted p-6 rounded-lg text-center transition-colors border border-transparent hover:border-accent cursor-pointer"
+                                    className="bg-card hover:bg-muted p-6 rounded-lg text-center transition-colors border border-transparent hover:border-primary cursor-pointer"
                                 >
                                     <Icon className="w-8 h-8 mx-auto mb-2 text-foreground" />
                                     <span className="text-sm font-semibold text-foreground">

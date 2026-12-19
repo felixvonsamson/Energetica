@@ -133,7 +133,7 @@ export function PeriodSeriesTable({
                                         onClick={() => onToggle(key)}
                                         className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                             visible
-                                                ? "bg-brand hover:bg-brand/80 text-white"
+                                                ? "bg-primary hover:bg-primary/80 text-primary-foreground"
                                                 : "bg-gray-300 hover:bg-gray-400 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-300"
                                         }`}
                                     >

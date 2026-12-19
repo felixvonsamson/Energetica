@@ -84,7 +84,7 @@ export function WorkshopTopBar({
             <div className="flex shrink-0 items-center gap-3">
                 <HomeLink />
                 {checkpoint && (
-                    <span className="hidden shrink-0 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-sm font-medium text-brand lg:inline">
+                    <span className="hidden shrink-0 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-fg-brand lg:inline">
                         {checkpointLabel(checkpoint)}
                     </span>
                 )}
@@ -304,7 +304,7 @@ export function PricesButton({
             {windowOpen && (
                 <span
                     aria-label="Price-setting window open"
-                    className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-brand text-fg-on-brand shadow-sm"
+                    className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm"
                 >
                     <Clock
                         className="block size-[13px] shrink-0"

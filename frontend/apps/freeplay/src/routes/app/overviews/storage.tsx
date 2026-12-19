@@ -175,7 +175,7 @@ function StorageOverviewContent() {
 
             <ChartCard
                 icon={Battery}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="Stored Energy"
             >
                 <StorageChart

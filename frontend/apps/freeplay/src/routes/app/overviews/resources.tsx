@@ -189,7 +189,7 @@ function ResourcesOverviewContent() {
 
             <ChartCard
                 icon={Package}
-                iconClassName="text-primary"
+                iconClassName="text-fg-brand"
                 title="Resource Stocks"
             >
                 <ResourcesChart

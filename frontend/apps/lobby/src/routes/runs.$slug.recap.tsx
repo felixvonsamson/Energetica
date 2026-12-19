@@ -100,7 +100,7 @@ function RecapPage() {
             <BackLink />
 
             <div className="flex flex-col gap-1">
-                <TypographyH1 className="text-primary">
+                <TypographyH1 className="text-fg-brand">
                     {data.name}
                 </TypographyH1>
                 <p className="text-foreground/80">
@@ -140,7 +140,7 @@ function RecapPage() {
 
             <section className="flex flex-col gap-3">
                 <div className="flex flex-col gap-0.5">
-                    <h2 className="text-lg font-semibold text-primary font-titles">
+                    <h2 className="text-lg font-semibold text-fg-brand font-titles">
                         Players
                     </h2>
                     <p className="text-sm text-foreground/70">
@@ -155,7 +155,7 @@ function RecapPage() {
             </section>
 
             <section className="flex flex-col gap-3">
-                <h2 className="text-lg font-semibold text-primary font-titles">
+                <h2 className="text-lg font-semibold text-fg-brand font-titles">
                     The map
                 </h2>
                 <Card>
@@ -172,7 +172,7 @@ function BackLink() {
     return (
         <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors w-fit"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-fg-brand transition-colors w-fit"
         >
             <ArrowLeft className="w-4 h-4" />
             Back to lobby
@@ -192,7 +192,7 @@ function StatCard({
     return (
         <Card className="py-4">
             <CardContent className="flex flex-row items-center gap-3">
-                <Icon className="w-6 h-6 text-primary shrink-0" />
+                <Icon className="w-6 h-6 text-fg-brand shrink-0" />
                 <div className="flex flex-col min-w-0">
                     <TypographyMuted className="text-xs">
                         {label}
@@ -400,8 +400,8 @@ function RecapTable({ rows }: { rows: RecapRow[] }) {
                             <button
                                 onClick={() => toggleSort(col.key)}
                                 className={cn(
-                                    "inline-flex items-center justify-center gap-1 hover:text-primary transition-colors",
-                                    sort.key === col.key && "text-primary",
+                                    "inline-flex items-center justify-center gap-1 hover:text-fg-brand transition-colors",
+                                    sort.key === col.key && "text-fg-brand",
                                 )}
                             >
                                 {col.label}

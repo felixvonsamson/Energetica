@@ -31,7 +31,7 @@ export interface ChartCardProps {
  *     ```tsx
  *     <ChartCard
  *       icon={Zap}
- *       iconClassName="text-primary"
+ *       iconClassName="text-fg-brand"
  *       title="Power Generation"
  *       subtitle="Last 24 hours"
  *     >

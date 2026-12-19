@@ -27,6 +27,7 @@ import megawattTimesExample from "@/assets/megawatt_times_example.webp";
 import { FacilityCardShowcase } from "@/components/facility-card-showcase";
 import { HomeLayout } from "@/components/home-layout";
 import { RoundLoopDiagram } from "@/components/round-loop-diagram";
+import { callToActionClass } from "@/lib/call-to-action";
 import { workshopEnquiryHref } from "@/lib/contact";
 
 const facts = [
@@ -196,7 +197,7 @@ export function WorkshopPage() {
                     </ul>
                     <a
                         href={workshopEnquiryHref}
-                        className="bg-primary text-primary-foreground font-bold text-lg px-10 py-4 rounded-4xl shadow-md hover:bg-primary/90 hover:shadow-xl active:scale-95 transition-all"
+                        className={callToActionClass()}
                     >
                         Ask about a workshop
                     </a>
@@ -204,7 +205,7 @@ export function WorkshopPage() {
 
                 {/* Outcomes */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-10">
-                    <TypographyH2 className="text-primary">
+                    <TypographyH2 className="text-fg-brand">
                         What Your Group Takes Away
                     </TypographyH2>
                     <div className="grid gap-8 xl:grid-cols-2">
@@ -214,7 +215,7 @@ export function WorkshopPage() {
                                 className="flex flex-col gap-3 p-6 bg-card rounded-4xl shadow-md"
                             >
                                 <div className="flex flex-row items-center gap-4">
-                                    <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary shadow-md">
+                                    <div className="shrink-0 size-10 rounded-xl bg-primary/15 flex items-center justify-center text-fg-brand shadow-md">
                                         <outcome.icon />
                                     </div>
                                     <TypographyH3 className="text-xl text-foreground">
@@ -232,7 +233,7 @@ export function WorkshopPage() {
                 {/* How a session runs */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-10">
                     <div className="flex flex-col gap-3">
-                        <TypographyH2 className="text-primary">
+                        <TypographyH2 className="text-fg-brand">
                             How a Session Runs
                         </TypographyH2>
                     </div>
@@ -259,7 +260,7 @@ export function WorkshopPage() {
                 {/* The Megawatt Times */}
                 <section className="max-w-6xl mx-auto w-full grid gap-8 xl:grid-cols-2 items-center">
                     <div className="flex flex-col gap-4">
-                        <TypographyH2 className="text-primary">
+                        <TypographyH2 className="text-fg-brand">
                             The News at the End of Every Year
                         </TypographyH2>
                         <TypographyP>
@@ -278,7 +279,7 @@ export function WorkshopPage() {
 
                 {/* Who it's for */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-6">
-                    <TypographyH2 className="text-primary">
+                    <TypographyH2 className="text-fg-brand">
                         Who It's For
                     </TypographyH2>
                     <TypographyP className="mt-0!">
@@ -294,7 +295,7 @@ export function WorkshopPage() {
                                 key={audience.label}
                                 className="flex items-center gap-3 p-5 bg-card rounded-3xl shadow-sm font-semibold"
                             >
-                                <audience.icon className="shrink-0 size-5 text-primary" />
+                                <audience.icon className="shrink-0 size-5 text-fg-brand" />
                                 {audience.label}
                             </li>
                         ))}
@@ -303,7 +304,7 @@ export function WorkshopPage() {
 
                 {/* Testimonial */}
                 <section className="max-w-6xl mx-auto w-full">
-                    <TypographyH2 className="text-primary mb-8">
+                    <TypographyH2 className="text-fg-brand mb-8">
                         What Our Clients Say
                     </TypographyH2>
                     <div className="rounded-4xl p-8 flex flex-col gap-4 bg-card shadow-md">
@@ -336,7 +337,7 @@ export function WorkshopPage() {
 
                 {/* Logistics */}
                 <section className="max-w-6xl mx-auto w-full flex flex-col gap-6">
-                    <TypographyH2 className="text-primary">
+                    <TypographyH2 className="text-fg-brand">
                         What It Takes
                     </TypographyH2>
                     <div className="grid gap-8 md:grid-cols-2">
@@ -347,18 +348,21 @@ export function WorkshopPage() {
 
                 {/* Pricing and contact */}
                 <section className="max-w-6xl mx-auto w-full">
-                    <div className="bg-primary rounded-4xl p-10 flex flex-col gap-4 items-center text-center shadow-md">
-                        <TypographyH2 className="text-primary-foreground">
+                    <div className="bg-surface-brand rounded-4xl p-10 flex flex-col gap-4 items-center text-center shadow-md">
+                        <TypographyH2 className="text-fg-on-brand">
                             Bring a Workshop to Your Group
                         </TypographyH2>
-                        <TypographyLead className="text-primary-foreground max-w-3xl">
+                        <TypographyLead className="text-fg-on-brand max-w-3xl">
                             Pricing depends on group size, location and how much
                             we adapt the session. Send us your date and group
                             size, and we'll send you a quote.
                         </TypographyLead>
                         <a
                             href={workshopEnquiryHref}
-                            className="mt-4 inline-block bg-primary-foreground text-primary font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
+                            className={callToActionClass({
+                                intent: "on-brand",
+                                className: "mt-4",
+                            })}
                         >
                             Ask about a workshop
                         </a>
