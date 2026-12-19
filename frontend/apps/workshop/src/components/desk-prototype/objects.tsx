@@ -16,6 +16,7 @@ import {
     BrochureContents,
     CardsContents,
 } from "@/components/desk-prototype/facility-objects";
+import { MarketPrices } from "@/components/desk-prototype/market-prices";
 import type {
     CardsVariant,
     Moment,
@@ -667,15 +668,24 @@ function TabletContents({ game }: { game: Game }) {
                 </div>
             ) : !nav ? null : (
                 <>
-                    <div className="border-b border-border-brand bg-surface-card">
-                        <SliderRow nav={nav} seasonsOnly />
-                    </div>
-                    <div className="@container min-h-0 flex-1 overflow-auto">
-                        {/* The pages were drawn for a full window. */}
-                        <div className="p-4 [zoom:0.8]">
-                            <TabContent nav={nav} />
+                    {nav.tab === "market-prices" ? (
+                        // Its own time control, in the opened tile (#1572).
+                        <div className="min-h-0 flex-1 overflow-hidden">
+                            <MarketPrices game={game} />
                         </div>
-                    </div>
+                    ) : (
+                        <>
+                            <div className="border-b border-border-brand bg-surface-card">
+                                <SliderRow nav={nav} seasonsOnly />
+                            </div>
+                            <div className="@container min-h-0 flex-1 overflow-auto">
+                                {/* The pages were drawn for a full window. */}
+                                <div className="p-4 [zoom:0.8]">
+                                    <TabContent nav={nav} />
+                                </div>
+                            </div>
+                        </>
+                    )}
                     <div className="flex items-center gap-1 border-t border-border-brand bg-surface-card px-2 py-1">
                         {APPS.map(({ id, label, icon: Icon }) => (
                             <button

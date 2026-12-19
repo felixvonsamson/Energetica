@@ -662,7 +662,7 @@ function FuelSlip({ game }: { game: Game }) {
  * The axis is squeezed above 200, where few prices sit, so the cheap end has
  * room: linear to 200 over 80% of the height, then linear to the ceiling.
  */
-function axis(price: number) {
+export function axis(price: number) {
     const knee = 200;
     if (price <= knee) return ((price - FLOOR) / (knee - FLOOR)) * 0.8;
     return 0.8 + ((price - knee) / (CEILING - knee)) * 0.2;

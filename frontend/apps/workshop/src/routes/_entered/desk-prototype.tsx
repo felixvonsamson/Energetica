@@ -1,8 +1,8 @@
 /**
- * PROTOTYPE (#1458, #1575, #1571) — throwaway. The desk as the Workshop's home
- * screen, screen. Variants A, B, C and E are in the branch's earlier commits.
- * The bar under the desk is the prototype's, not part of the design; the ` key
- * hides it.
+ * PROTOTYPE (#1458, #1575, #1571, #1588) — throwaway. The desk as the
+ * Workshop's home screen, screen. Variants A, B, C and E are in the branch's
+ * earlier commits. The bar under the desk is the prototype's, not part of the
+ * design; the ` key hides it.
  *
  * It renders outside the Workshop shell, since the desk replaces the top bar,
  * the timeline and the side panel.
@@ -18,6 +18,13 @@ import {
     Desk,
     PHASE_MS,
 } from "@/components/desk-prototype/desk";
+import {
+    MARKET_CASES,
+    type MarketCase,
+    MarketSettingsContext,
+    TICK_MODES,
+    type TickMode,
+} from "@/components/desk-prototype/market-prices";
 import {
     CARDS_VARIANTS,
     type CardsVariant,
@@ -39,6 +46,8 @@ interface Search {
     loan?: string;
     budget?: string;
     sheet?: string;
+    market?: string;
+    ticks?: string;
 }
 
 const text = (value: unknown) =>
@@ -56,6 +65,8 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
         loan: text(search.loan),
         budget: text(search.budget),
         sheet: text(search.sheet),
+        market: text(search.market),
+        ticks: text(search.ticks),
     }),
 });
 
@@ -83,8 +94,19 @@ function DeskPrototype() {
             : "A"
     ) as CardsVariant;
     const sheet = (
-        search.sheet && search.sheet in SHEET_VARIANTS ? search.sheet : "A"
+        search.sheet && search.sheet in SHEET_VARIANTS ? search.sheet : "C"
     ) as SheetVariant;
+    const market =
+        search.market && search.market in MARKET_CASES
+            ? (search.market as MarketCase)
+            : null;
+    const ticks = (
+        search.ticks && search.ticks in TICK_MODES ? search.ticks : "linear"
+    ) as TickMode;
+    const marketSettings = useMemo(
+        () => ({ case: market, ticks }),
+        [market, ticks],
+    );
     const busy = search.load === "busy";
     const budgetOnTop = search.budget !== "desk";
     // The loan can only be part of a budget that is a paper.
@@ -136,136 +158,182 @@ function DeskPrototype() {
 
     return (
         <PricePanelProvider value={noPanel}>
-            <div className="flex h-svh w-full flex-col overflow-hidden">
-                <Desk
-                    moment={moment}
-                    phaseStart={phaseStart}
-                    backdrop={backdrop}
-                    reduced={reduced}
-                    variant={variant}
-                    sheetVariant={sheet}
-                    busy={busy}
-                    loanOnBudget={loanOnBudget}
-                    budgetOnTop={budgetOnTop}
-                    phaseOver={phaseOver}
-                />
-                {barShown ? (
-                    <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto bg-black px-3 text-[13px] whitespace-nowrap text-white">
-                        <div className="flex items-center gap-1">
-                            {(
-                                Object.keys(CARDS_VARIANTS) as CardsVariant[]
-                            ).map((key) => (
+            <MarketSettingsContext.Provider value={marketSettings}>
+                <div className="flex h-svh w-full flex-col overflow-hidden">
+                    <Desk
+                        moment={moment}
+                        phaseStart={phaseStart}
+                        backdrop={backdrop}
+                        reduced={reduced}
+                        variant={variant}
+                        sheetVariant={sheet}
+                        busy={busy}
+                        loanOnBudget={loanOnBudget}
+                        budgetOnTop={budgetOnTop}
+                        phaseOver={phaseOver}
+                    />
+                    {barShown ? (
+                        <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto bg-black px-3 text-[13px] whitespace-nowrap text-white">
+                            <div className="flex items-center gap-1">
+                                {(
+                                    Object.keys(
+                                        CARDS_VARIANTS,
+                                    ) as CardsVariant[]
+                                ).map((key) => (
+                                    <BarButton
+                                        key={key}
+                                        on={key === variant}
+                                        onClick={() => set({ variant: key })}
+                                    >
+                                        {key}: {CARDS_VARIANTS[key]}
+                                    </BarButton>
+                                ))}
+                            </div>
+                            <div className="flex items-center gap-1">
+                                Sheet
+                                {(
+                                    Object.keys(
+                                        SHEET_VARIANTS,
+                                    ) as SheetVariant[]
+                                ).map((key) => (
+                                    <BarButton
+                                        key={key}
+                                        on={key === sheet}
+                                        onClick={() => set({ sheet: key })}
+                                    >
+                                        {key}: {SHEET_VARIANTS[key]}
+                                    </BarButton>
+                                ))}
+                            </div>
+                            <div className="flex items-center gap-1">
+                                Market
                                 <BarButton
-                                    key={key}
-                                    on={key === variant}
-                                    onClick={() => set({ variant: key })}
+                                    on={market === null}
+                                    onClick={() => set({ market: undefined })}
                                 >
-                                    {key}: {CARDS_VARIANTS[key]}
+                                    Follow desk
                                 </BarButton>
-                            ))}
-                        </div>
-                        <div className="flex items-center gap-1">
-                            Sheet
-                            {(
-                                Object.keys(SHEET_VARIANTS) as SheetVariant[]
-                            ).map((key) => (
+                                {(
+                                    Object.keys(MARKET_CASES) as MarketCase[]
+                                ).map((key) => (
+                                    <BarButton
+                                        key={key}
+                                        on={key === market}
+                                        onClick={() => set({ market: key })}
+                                    >
+                                        {MARKET_CASES[key]}
+                                    </BarButton>
+                                ))}
                                 <BarButton
-                                    key={key}
-                                    on={key === sheet}
-                                    onClick={() => set({ sheet: key })}
-                                >
-                                    {key}: {SHEET_VARIANTS[key]}
-                                </BarButton>
-                            ))}
-                        </div>
-                        <div className="flex items-center gap-1">
-                            {MOMENTS.map((m, i) => (
-                                <BarButton
-                                    key={m.id}
-                                    on={m.id === moment.id}
-                                    onClick={() => goTo(i)}
-                                >
-                                    {m.label}
-                                </BarButton>
-                            ))}
-                        </div>
-                        <div className="flex items-center gap-1">
-                            {canEnd ? (
-                                <BarButton onClick={() => setPhaseOver(true)}>
-                                    End the phase
-                                </BarButton>
-                            ) : null}
-                            <BarButton
-                                on={busy}
-                                onClick={() =>
-                                    set({ load: busy ? undefined : "busy" })
-                                }
-                            >
-                                Many cards
-                            </BarButton>
-                            <BarButton
-                                onClick={() =>
-                                    set({
-                                        budget: budgetOnTop
-                                            ? "desk"
-                                            : undefined,
-                                    })
-                                }
-                            >
-                                Budget:{" "}
-                                {budgetOnTop ? "at the top" : "on the desk"}
-                            </BarButton>
-                            <BarButton
-                                onClick={() =>
-                                    set({
-                                        loan: loanOnBudget
-                                            ? undefined
-                                            : "budget",
-                                    })
-                                }
-                            >
-                                Loan: {loanOnBudget ? "on budget" : "letter"}
-                            </BarButton>
-                            <BarButton
-                                onClick={() =>
-                                    setPhaseStart(
-                                        timestamp() - PHASE_MS + 32_000,
-                                    )
-                                }
-                            >
-                                Skip to last 30 s
-                            </BarButton>
-                            <BarButton
-                                onClick={() =>
-                                    set({
-                                        backdrop:
-                                            BACKDROPS[
-                                                (BACKDROPS.indexOf(backdrop) +
-                                                    1) %
-                                                    BACKDROPS.length
+                                    onClick={() => {
+                                        const modes = Object.keys(
+                                            TICK_MODES,
+                                        ) as TickMode[];
+                                        set({
+                                            ticks: modes[
+                                                (modes.indexOf(ticks) + 1) %
+                                                    modes.length
                                             ],
-                                    })
-                                }
-                            >
-                                Desk behind: {backdrop}
-                            </BarButton>
-                            <BarButton
-                                on={reduced}
-                                onClick={() =>
-                                    set({
-                                        motion:
-                                            search.motion === "reduced"
+                                        });
+                                    }}
+                                >
+                                    Ticks: {TICK_MODES[ticks]}
+                                </BarButton>
+                            </div>
+                            <div className="flex items-center gap-1">
+                                {MOMENTS.map((m, i) => (
+                                    <BarButton
+                                        key={m.id}
+                                        on={m.id === moment.id}
+                                        onClick={() => goTo(i)}
+                                    >
+                                        {m.label}
+                                    </BarButton>
+                                ))}
+                            </div>
+                            <div className="flex items-center gap-1">
+                                {canEnd ? (
+                                    <BarButton
+                                        onClick={() => setPhaseOver(true)}
+                                    >
+                                        End the phase
+                                    </BarButton>
+                                ) : null}
+                                <BarButton
+                                    on={busy}
+                                    onClick={() =>
+                                        set({ load: busy ? undefined : "busy" })
+                                    }
+                                >
+                                    Many cards
+                                </BarButton>
+                                <BarButton
+                                    onClick={() =>
+                                        set({
+                                            budget: budgetOnTop
+                                                ? "desk"
+                                                : undefined,
+                                        })
+                                    }
+                                >
+                                    Budget:{" "}
+                                    {budgetOnTop ? "at the top" : "on the desk"}
+                                </BarButton>
+                                <BarButton
+                                    onClick={() =>
+                                        set({
+                                            loan: loanOnBudget
                                                 ? undefined
-                                                : "reduced",
-                                    })
-                                }
-                            >
-                                Reduced motion
-                            </BarButton>
+                                                : "budget",
+                                        })
+                                    }
+                                >
+                                    Loan:{" "}
+                                    {loanOnBudget ? "on budget" : "letter"}
+                                </BarButton>
+                                <BarButton
+                                    onClick={() =>
+                                        setPhaseStart(
+                                            timestamp() - PHASE_MS + 32_000,
+                                        )
+                                    }
+                                >
+                                    Skip to last 30 s
+                                </BarButton>
+                                <BarButton
+                                    onClick={() =>
+                                        set({
+                                            backdrop:
+                                                BACKDROPS[
+                                                    (BACKDROPS.indexOf(
+                                                        backdrop,
+                                                    ) +
+                                                        1) %
+                                                        BACKDROPS.length
+                                                ],
+                                        })
+                                    }
+                                >
+                                    Desk behind: {backdrop}
+                                </BarButton>
+                                <BarButton
+                                    on={reduced}
+                                    onClick={() =>
+                                        set({
+                                            motion:
+                                                search.motion === "reduced"
+                                                    ? undefined
+                                                    : "reduced",
+                                        })
+                                    }
+                                >
+                                    Reduced motion
+                                </BarButton>
+                            </div>
                         </div>
-                    </div>
-                ) : null}
-            </div>
+                    ) : null}
+                </div>
+            </MarketSettingsContext.Provider>
             <Toaster position="top-center" richColors />
         </PricePanelProvider>
     );
