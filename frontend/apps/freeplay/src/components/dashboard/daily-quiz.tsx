@@ -70,7 +70,7 @@ function QuizPushToggle() {
             <div className="mt-4 pt-4 border-t border-border flex items-center gap-2 text-sm text-muted-foreground">
                 <Bell className="w-4 h-4 shrink-0" />
                 <span>
-                    Want a reminder when the quiz resets?{" "}
+                    Want a reminder when the next question is out?{" "}
                     <Link
                         to="/app/settings"
                         className="underline hover:text-foreground transition-colors"
