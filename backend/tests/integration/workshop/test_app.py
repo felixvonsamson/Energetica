@@ -1853,6 +1853,17 @@ def test_advancing_tells_every_open_page_to_reread_the_session(session_path: Pat
         assert socket.poll(client, facilitator_sid) == [invalidate]
 
 
+def test_a_seats_first_entry_tells_every_open_page_to_reread_the_session(session_path: Path) -> None:
+    with TestClient(create_workshop_app(load_instance_config(), session_path=session_path)) as client:
+        _facilitator(client)
+        facilitator_sid, _ = socket.connect(client)
+        _player(client, "alice")
+
+        assert client.post(ENTER_URL).status_code == 200
+        invalidate = ["invalidate", {"queries": [["workshop", "session"]]}]
+        assert socket.poll(client, facilitator_sid) == [invalidate]
+
+
 def test_setting_a_price_tells_every_open_page_to_reread_the_rooms_prices(session_path: Path, clock: _Clock) -> None:
     client, facilitator, alice = _trading(session_path, clock)
 

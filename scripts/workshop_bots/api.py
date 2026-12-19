@@ -261,13 +261,19 @@ class Facilitator(Api):
     def checkpoint(self) -> Checkpoint:
         return self.session().checkpoint
 
-    def seat_code(self, name: str) -> str:
-        """The code of the seat named ``name``, creating the seat the first time."""
+    def seat_code(self, name: str, team: str | None = None) -> str:
+        """The code of the seat named ``name``, creating it the first time, on ``team`` in a Run with teams."""
         seats = TypeAdapter(list[WorkshopSeatOut]).validate_json(self._send("GET", "/seats"))
         seat = next((seat for seat in seats if seat.name == name), None)
         if seat is None:
-            seat = WorkshopSeatOut.model_validate_json(self._send("POST", "/seats", WorkshopSeatIn(name=name)))
+            created = self._send("POST", "/seats", WorkshopSeatIn(name=name, team=team))
+            seat = WorkshopSeatOut.model_validate_json(created)
         return seat.code
+
+    def team_names(self) -> list[str] | None:
+        """The Run's team names, or None in a Run without teams."""
+        teams = self.session().teams
+        return None if teams is None else [team.name for team in teams]
 
     def advance(self) -> WorkshopSessionOut | None:
         """Advance once. None if the session refused, which it does while a period is being simulated."""

@@ -33,6 +33,7 @@ import {
     useCreateSeat,
     useWorkshopSeats,
     useWorkshopSession,
+    useWorkshopSocket,
 } from "@/hooks/use-workshop";
 import { getUserFriendlyError, isErrorType } from "@/lib/error-messages";
 
@@ -45,6 +46,8 @@ export const Route = createFileRoute("/facilitator/")({
 });
 
 function FacilitatorPage() {
+    // Each seat's first entry tells every open page, so the list shows who has arrived.
+    useWorkshopSocket();
     return (
         <div className="flex min-h-svh flex-col">
             <FacilitatorHeader />

@@ -738,7 +738,7 @@ class WorkshopSession:
         self.network = network
         self.session_id = uuid.uuid4().hex if session_id is None else session_id
         # The Run's seats by id, in the order they were created (ADR-0012). A seat gets a player in the network the
-        # first time someone enters it.
+        # first time someone enters it. Never changed in place, only replaced, so lookups can read it without the lock.
         self._seats: dict[int, Seat] = {} if seats is None else {seat.seat_id: seat for seat in seats}
         self._next_seat_id = next_seat_id
         # The Run's teams from its config (#1384), or None for a Run without teams. Read when the session opens. Only
@@ -963,13 +963,16 @@ class WorkshopSession:
             while code in codes:
                 code = new_code()
             seat = Seat(seat_id=self._next_seat_id, name=name, team=team, code=code, token=new_token())
-            self._seats[seat.seat_id] = seat
+            before = self._seats
+            # A new dictionary rather than a change to the one in place, so that a lookup reading the seats on another
+            # thread, without the lock, never sees the dictionary change size under it.
+            self._seats = {**before, seat.seat_id: seat}
             self._next_seat_id += 1
             try:
                 self._save(self.checkpoint, self.phase_timer)
             except BaseException:
                 # Undo the seat, so the session matches the file.
-                del self._seats[seat.seat_id]
+                self._seats = before
                 self._next_seat_id -= 1
                 raise
             return seat

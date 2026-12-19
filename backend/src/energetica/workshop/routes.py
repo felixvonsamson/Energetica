@@ -166,15 +166,21 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
     )
 
 
+# Async so it can send through Socket.IO directly. Joining waits on the session's lock and writes the session file,
+# so it runs on a worker thread.
 @router.post(":enter")
-def enter(entrant: Entered, session: Session) -> WorkshopEntryOut:
+async def enter(entrant: Entered, session: Session, request: Request) -> WorkshopEntryOut:
     """
     Enter the Run. A seat gets a player in the shared Network the first time someone enters it, and the same
-    player every time after. The facilitator runs the session rather than plays, so is placed nowhere.
+    player every time after. The facilitator runs the session rather than plays, so is placed nowhere. A seat's first
+    entry tells every open page, so the facilitator sees the new player arrive.
     """
     if entrant.seat is None:
         return WorkshopEntryOut(role="facilitator", player=None)
-    player = session.join(entrant.seat.seat_id)
+    is_new = session.player(entrant.seat.seat_id) is None
+    player = await run_in_threadpool(session.join, entrant.seat.seat_id)
+    if is_new:
+        await invalidate_session(request.app)
     return WorkshopEntryOut(
         role="player",
         player=WorkshopPlayerOut(

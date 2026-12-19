@@ -217,9 +217,20 @@ def load_plan(name: str | None) -> Plan | None:
 
 
 def make_bots(names: list[str], seed: int, facilitator: Facilitator, *, live: bool) -> list[Bot]:
-    """A bot for each of ``names``, each in a seat named after it, which ``facilitator`` creates the first time."""
+    """
+    A bot for each of ``names``, each in a seat named after it, which ``facilitator`` creates the first time. In a
+    Run with teams, the bots are dealt out over the teams in turn.
+    """
     strategies = {**PERSONAS, STAND_IN.name: STAND_IN}
-    return [Bot(strategies[name](seed=seed), code=facilitator.seat_code(name), live=live) for name in names]
+    teams = facilitator.team_names()
+    return [
+        Bot(
+            strategies[name](seed=seed),
+            code=facilitator.seat_code(name, None if teams is None else teams[index % len(teams)]),
+            live=live,
+        )
+        for index, name in enumerate(names)
+    ]
 
 
 def balance_summary(bots: list[Bot], round_count: int) -> None:
@@ -291,9 +302,9 @@ def live(args: argparse.Namespace) -> None:
         )
     bots = make_bots(args.bots.split(","), args.seed, facilitator, live=True)
     log(f"bots entered: {', '.join(bot.name for bot in bots)}")
-    log(
-        f"your seat, {args.player}, has the code {facilitator.seat_code(args.player)}: open /app/seat/<code> on the Run"
-    )
+    teams = facilitator.team_names()
+    code = facilitator.seat_code(args.player, None if teams is None else teams[0])
+    log(f"your seat, {args.player}, has the code {code}: open /app/seat/<code> on the Run")
     if plan is not None:
         # Once the session has started, some Rounds are locked and the server refuses the whole plan.
         if isinstance(facilitator.checkpoint(), NotStarted):
