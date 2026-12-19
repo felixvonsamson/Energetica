@@ -97,8 +97,8 @@ class PlayerQuotes(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    account_id: int
-    username: str
+    seat_id: int
+    name: str
     sell: dict[FacilityId, QuotedPrice] = Field(description="The sell price of each facility type they had operating")
     buy: dict[FacilityId, QuotedPrice] = Field(description="The buy price of each storage type they had operating")
 

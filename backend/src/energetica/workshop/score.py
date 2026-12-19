@@ -51,8 +51,8 @@ from energetica.workshop.player import WorkshopPlayer
 class Score(BaseModel):
     """One player's score after the Rounds completed so far, and what it adds up from."""
 
-    account_id: int
-    username: str
+    seat_id: int
+    name: str
     team: str | None = Field(description="The player's team, or None in a Run without teams")
     operating_profit: float = Field(description="Operating profit over the Rounds completed so far")
     investments: float = Field(
@@ -87,8 +87,8 @@ def score(player: WorkshopPlayer, *, completed_rounds: int, price_round_count: i
         if owned.built_round <= completed_rounds
     )
     return Score(
-        account_id=player.account_id,
-        username=player.username,
+        seat_id=player.seat_id,
+        name=player.name,
         team=player.team,
         operating_profit=operating_profit,
         investments=purchases + loan_cost,
@@ -108,7 +108,7 @@ class TeamScore(BaseModel):
     """
 
     name: str
-    account_ids: list[int] = Field(
+    seat_ids: list[int] = Field(
         description="The team's players, in the order they joined. "
         "A member who never entered has no player, so is left out"
     )
@@ -157,7 +157,7 @@ def ranked_teams(
         team_scores.append(
             TeamScore(
                 name=team.name,
-                account_ids=[member.account_id for member in members],
+                seat_ids=[member.seat_id for member in members],
                 bonus_multiplier=multiplier,
                 score=sum(member.score for member in members) * multiplier,
                 **sums,

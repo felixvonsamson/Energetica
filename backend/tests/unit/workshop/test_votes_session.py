@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.facilities import FacilityId
 from energetica.workshop.round_plan import LeverChanges, with_levers
@@ -24,6 +23,8 @@ from energetica.workshop.session import (
     WorkshopSession,
 )
 from energetica.workshop.votes import CARBON_TAX_RATE, VoteOutcome
+
+from ._seat_helpers import enter
 
 WORKSHOP_CONFIG = InstanceConfig.model_validate(
     {
@@ -53,9 +54,8 @@ def path(tmp_path: Path) -> Path:
 def _session(path: Path, *, round_count: int = 3, players: int = 3, clock: _Clock | None = None) -> WorkshopSession:
     """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=clock or _Clock())
-    for account_id in range(1, players + 1):
-        account = Account(account_id=account_id, username=f"p{account_id}")
-        session.join(account).money = 1_000_000_000.0
+    for seat_id in range(1, players + 1):
+        enter(session, f"p{seat_id}").money = 1_000_000_000.0
     return session
 
 
@@ -63,7 +63,7 @@ def _keep_the_lights_on(session: WorkshopSession) -> None:
     """In an Investment phase, have every player pick enough coal burners to meet the demand."""
     for player in session.network.players():
         for _ in range(6):
-            session.select(player.account_id, FacilityId.COAL_BURNER)
+            session.select(player.seat_id, FacilityId.COAL_BURNER)
 
 
 def _to_next(session: WorkshopSession, kind: type) -> None:
@@ -296,17 +296,17 @@ def test_a_passed_carbon_tax_is_settled_each_trading_period_and_shared_out(path:
     _keep_the_lights_on(session)
     _close_investment(session)
     players = session.network.players()
-    before = {player.account_id: player.money for player in players}
+    before = {player.seat_id: player.money for player in players}
 
     _settle_period(session)
 
-    results = {player.account_id: player.trading_results[-1] for player in players}
+    results = {player.seat_id: player.trading_results[-1] for player in players}
     for player in players:
-        result = results[player.account_id]
+        result = results[player.seat_id]
         assert result.carbon_tax_rate == CARBON_TAX_RATE
         # Only what the facilities emitted is taxed: building emits nothing (#1414).
         assert result.carbon_tax_paid == pytest.approx(result.emissions * CARBON_TAX_RATE)
-        assert player.money - before[player.account_id] == pytest.approx(result.operating_profit - result.carbon_tax)
+        assert player.money - before[player.seat_id] == pytest.approx(result.operating_profit - result.carbon_tax)
     # Everything paid comes back, shared out equally.
     assert sum(result.carbon_tax for result in results.values()) == pytest.approx(0.0, abs=1e-6)
     assert len({result.carbon_tax_share for result in results.values()}) == 1

@@ -11,12 +11,13 @@ from typing import Any
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop import network as network_module
 from energetica.workshop.network import WorkshopNetwork
 from energetica.workshop.player import WORKSHOP_STARTING_BUDGET, WorkshopPlayer
 from energetica.workshop.setup import NotAWorkshopRunError, open_workshop_run
+
+from ._seat_helpers import seat
 
 # The persistent world's per-network cap (`energetica.freeplay.constants`). Restated rather than
 # imported: this module tests Workshop, which may not import from the persistent world.
@@ -40,10 +41,6 @@ FREEPLAY_CONFIG = InstanceConfig.model_validate(
         "run": {"mode": "freeplay"},
     }
 )
-
-
-def _account(account_id: int, username: str) -> Account:
-    return Account(account_id=account_id, username=username)
 
 
 @pytest.fixture
@@ -70,8 +67,8 @@ def test_opening_a_workshop_run_gives_an_empty_shared_network() -> None:
 
 
 def test_multiple_players_joining_land_in_the_same_network(network: WorkshopNetwork) -> None:
-    alice = network.join(_account(1, "alice"))
-    bob = network.join(_account(2, "bob"))
+    alice = network.join(seat(1, "alice"))
+    bob = network.join(seat(2, "bob"))
 
     assert alice.network is network
     assert bob.network is network
@@ -82,8 +79,8 @@ def test_joining_twice_with_the_same_account_returns_the_existing_player(network
     """A retried join must not hand one account a second Run identity or a second shared-Network
     entry (review of #1048).
     """
-    first = network.join(_account(1, "alice"))
-    second = network.join(_account(1, "alice"))
+    first = network.join(seat(1, "alice"))
+    second = network.join(seat(1, "alice"))
 
     assert second is first
     assert network.players() == [first]
@@ -106,7 +103,7 @@ def test_concurrent_joins_with_the_same_account_return_one_player(
     lock = threading.Lock()
 
     def join() -> None:
-        player = network.join(_account(1, "alice"))
+        player = network.join(seat(1, "alice"))
         with lock:
             players.append(player)
 
@@ -126,7 +123,7 @@ def test_joining_does_not_count_against_the_persistent_network_member_limit(netw
     system-driven assignment path that the cap does not apply to (#990).
     """
     count = PERSISTENT_NETWORK_MEMBER_LIMIT + 5
-    players = [network.join(_account(i, f"player{i}")) for i in range(count)]
+    players = [network.join(seat(i, f"player{i}")) for i in range(1, count + 1)]
 
     assert len(players) == count
     assert len(network.players()) == count
@@ -135,12 +132,12 @@ def test_joining_does_not_count_against_the_persistent_network_member_limit(netw
 # --- player-identity object, not `Player` ---------------------------------------------------
 
 
-def test_workshop_player_carries_account_linkage_and_starting_budget(network: WorkshopNetwork) -> None:
-    player = network.join(_account(7, "carol"))
+def test_workshop_player_carries_its_seat_and_starting_budget(network: WorkshopNetwork) -> None:
+    player = network.join(seat(7, "carol"))
 
     assert isinstance(player, WorkshopPlayer)
-    assert player.account_id == 7
-    assert player.username == "carol"
+    assert player.seat_id == 7
+    assert player.name == "carol"
     assert player.money == WORKSHOP_STARTING_BUDGET
     assert player.owned_facilities == []
 
@@ -149,7 +146,7 @@ def test_workshop_player_has_none_of_the_persistent_world_only_state(network: Wo
     """The persistent-world-only pieces are dropped, not adapted (#992 §11): no tile (Workshop has
     no map), no `projects_by_priority`, no `achievements`.
     """
-    player = network.join(_account(1, "alice"))
+    player = network.join(seat(1, "alice"))
 
     assert not hasattr(player, "tile")
     assert not hasattr(player, "projects_by_priority")
@@ -158,6 +155,6 @@ def test_workshop_player_has_none_of_the_persistent_world_only_state(network: Wo
 
 def test_player_repr_does_not_recurse_through_the_network(network: WorkshopNetwork) -> None:
     """The network holds each player, and each player holds the network back."""
-    player = network.join(_account(1, "alice"))
+    player = network.join(seat(1, "alice"))
 
     assert repr(player) == "<WorkshopPlayer 1 'alice'>"

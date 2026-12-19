@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop import session as session_module
 from energetica.workshop.facilities import FacilityId, Fuel
@@ -25,6 +24,8 @@ from energetica.workshop.session import (
     TradingPeriod,
     WorkshopSession,
 )
+
+from ._seat_helpers import enter
 
 WORKSHOP_CONFIG = InstanceConfig.model_validate(
     {
@@ -62,10 +63,6 @@ def path(tmp_path: Path) -> Path:
     return tmp_path / "session.json"
 
 
-def _account(account_id: int, username: str) -> Account:
-    return Account(account_id=account_id, username=username)
-
-
 def _settle(session: WorkshopSession) -> None:
     job = session.start_settlement()
     assert job is not None
@@ -85,7 +82,7 @@ _FLEET = (GAS,) * 6
 def _trading(path: Path, *, manual: bool = True, facilities: tuple[FacilityId, ...] = _FLEET) -> WorkshopSession:
     """A session in Round 1's spring price-setting window, with Alice (account 1) owning ``facilities``."""
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=_Clock())
-    session.join(_account(1, "alice")).money = 10_000_000_000.0
+    enter(session, "alice").money = 10_000_000_000.0
     session.set_levers(1, LeverChanges(fuel_procurement="manual" if manual else "automatic"))
     session.advance()
     for facility in facilities:

@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop import session as session_module
 from energetica.workshop.blackout import Blackout
@@ -75,6 +74,8 @@ from energetica.workshop.trading import RATIONING, Bidder, TradingOutcome, deman
 from energetica.workshop.unlocks import Unlock
 from energetica.workshop.weather import representative_weather
 
+from ._seat_helpers import enter
+
 WORKSHOP_CONFIG = InstanceConfig.model_validate(
     {
         "name": "Workshop",
@@ -120,10 +121,6 @@ def _advance(session: WorkshopSession) -> Checkpoint:
     if isinstance(session.checkpoint, TradingPeriod):
         _settle(session)
     return session.advance()
-
-
-def _account(account_id: int, username: str) -> Account:
-    return Account(account_id=account_id, username=username)
 
 
 def _one_round(round_number: int) -> list[Checkpoint]:
@@ -184,7 +181,7 @@ def test_the_session_sits_at_its_checkpoint_until_advanced(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
     _advance(session)
 
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
 
     assert session.checkpoint == Investment(round=1)
 
@@ -212,8 +209,8 @@ def test_advancing_past_the_end_raises_and_leaves_the_session_finished(path: Pat
 def test_joins_land_in_the_one_shared_network(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
 
-    alice = session.join(_account(1, "alice"))
-    bob = session.join(_account(2, "bob"))
+    alice = enter(session, "alice")
+    bob = enter(session, "bob")
 
     assert session.network.players() == [alice, bob]
     assert alice.network is bob.network is session.network
@@ -240,27 +237,27 @@ def test_the_checkpoint_survives_a_restart(path: Path) -> None:
 
 def test_players_survive_a_restart(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    alice = session.join(_account(1, "alice"))
+    alice = enter(session, "alice")
     alice.money = 123.0
-    session.join(_account(2, "bob"))
+    enter(session, "bob")
     _advance(session)
 
     reopened = WorkshopSession.open(WORKSHOP_CONFIG, path)
 
     players = reopened.network.players()
-    assert [(p.account_id, p.username, p.money) for p in players] == [(1, "alice", 123.0), (2, "bob", 50_000_000.0)]
+    assert [(p.seat_id, p.name, p.money) for p in players] == [(1, "alice", 123.0), (2, "bob", 50_000_000.0)]
     assert all(player.network is reopened.network for player in players)
 
 
 def test_owned_facilities_survive_a_restart(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    alice = session.join(_account(1, "alice"))
+    alice = enter(session, "alice")
     owned = [
         OwnedFacility(facility=FacilityId.ONSHORE_WIND_TURBINE, built_round=1),
         OwnedFacility(facility=FacilityId.NUCLEAR_REACTOR, built_round=1),
     ]
     alice.owned_facilities.extend(owned)
-    session.join(_account(2, "bob"))
+    enter(session, "bob")
     _advance(session)
 
     reopened = WorkshopSession.open(WORKSHOP_CONFIG, path)
@@ -269,10 +266,10 @@ def test_owned_facilities_survive_a_restart(path: Path) -> None:
 
 
 def test_a_rejoin_after_a_restart_returns_the_saved_player(path: Path) -> None:
-    WorkshopSession.open(WORKSHOP_CONFIG, path).join(_account(1, "alice"))
+    enter(WorkshopSession.open(WORKSHOP_CONFIG, path), "alice")
 
     reopened = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    player = reopened.join(_account(1, "alice"))
+    player = enter(reopened, "alice")
 
     assert reopened.network.players() == [player]
 
@@ -312,7 +309,7 @@ def test_a_failed_save_undoes_the_join(path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(session_module, "write_atomically", _failing_write)
 
     with pytest.raises(OSError):
-        session.join(_account(1, "alice"))
+        enter(session, "alice")
 
     assert session.network.players() == []
 
@@ -458,7 +455,7 @@ def test_a_failed_save_leaves_the_phase_unextended(path: Path, clock: _Clock, mo
 def _investing(path: Path, clock: _Clock, *, money: float = 200_000_000.0) -> WorkshopSession:
     """A session in Round 1's Investment phase, with Alice (account 1) holding ``money``."""
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice")).money = money
+    enter(session, "alice").money = money
     _advance(session)
     return session
 
@@ -488,7 +485,7 @@ def test_selecting_after_the_investment_timer_runs_out_is_rejected(path: Path, c
 
 def test_selecting_before_the_session_starts_is_rejected(path: Path, clock: _Clock) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
 
     with pytest.raises(InvestmentClosedError):
         session.select(1, FacilityId.GAS_BURNER)
@@ -599,7 +596,7 @@ def test_dams_under_construction_count_towards_the_limit(path: Path, clock: _Clo
 def test_a_dam_can_be_bought_again_once_one_retires(path: Path, clock: _Clock) -> None:
     # A small dam works for 6 Rounds, so one built in Round -4 works in Round 1 and retires as Round 2 starts.
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    alice = session.join(_account(1, "alice"))
+    alice = enter(session, "alice")
     alice.owned_facilities.extend([OwnedFacility(facility=SMALL_DAM, built_round=-4)] * 3)
     _advance(session)
     with pytest.raises(FacilityLimitReachedError):
@@ -653,7 +650,7 @@ def test_removing_after_the_investment_timer_runs_out_is_rejected(path: Path, cl
 
 def test_every_players_selection_is_bought_once_the_investment_timer_runs_out(path: Path, clock: _Clock) -> None:
     session = _investing(path, clock)
-    session.join(_account(2, "bob")).money = 50_000_000.0
+    enter(session, "bob").money = 50_000_000.0
     session.select(1, FacilityId.GAS_BURNER)
     session.select(1, FacilityId.NUCLEAR_REACTOR)
     session.select(2, FacilityId.SMALL_WATER_DAM)
@@ -824,7 +821,7 @@ REACTOR = OwnedFacility(facility=FacilityId.NUCLEAR_REACTOR, built_round=1)
 def _owning_solar_and_reactor(path: Path) -> WorkshopSession:
     """A session at Round 2's Recap, with Alice (account 1) owning ``SOLAR`` and ``REACTOR``."""
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    session.join(_account(1, "alice")).owned_facilities.extend([SOLAR, REACTOR])
+    enter(session, "alice").owned_facilities.extend([SOLAR, REACTOR])
     while session.checkpoint != Recap(round=2):
         _advance(session)
     return session
@@ -877,7 +874,7 @@ def _batteries_retiring(path: Path, clock: _Clock) -> WorkshopSession:
     which held half their capacity when they retired.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    alice = session.join(_account(1, "alice"))
+    alice = enter(session, "alice")
     alice.owned_facilities.extend([OwnedFacility(facility=BATTERIES, built_round=1)] * 3)
     while session.checkpoint != Recap(round=1):
         _advance(session)
@@ -956,7 +953,7 @@ def _trading(path: Path, clock: _Clock) -> WorkshopSession:
     six gas burners, enough to keep the grid up, and batteries.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    alice = session.join(_account(1, "alice"))
+    alice = enter(session, "alice")
     alice.owned_facilities.extend(
         [OwnedFacility(facility=GAS, built_round=1)] * 6 + [OwnedFacility(facility=BATTERIES, built_round=1)]
     )
@@ -968,7 +965,7 @@ def _trading(path: Path, clock: _Clock) -> WorkshopSession:
 def test_a_player_starts_with_the_default_prices(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
 
-    assert session.join(_account(1, "alice")).prices == DEFAULT_PRICES
+    assert enter(session, "alice").prices == DEFAULT_PRICES
 
 
 def test_a_player_changes_prices_while_the_price_setting_window_is_open(path: Path, clock: _Clock) -> None:
@@ -1033,7 +1030,7 @@ def test_prices_are_locked_once_the_window_runs_out(path: Path, clock: _Clock) -
 
 def test_prices_cannot_be_set_outside_a_trading_period(path: Path, clock: _Clock) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
 
     with pytest.raises(PriceSettingClosedError):
         session.set_price(1, GAS, "sell", 80.0)
@@ -1074,9 +1071,7 @@ def test_the_next_window_starts_from_the_last_periods_prices(path: Path, clock: 
 
 def test_a_player_with_nothing_operating_keeps_no_prices_for_the_period(path: Path, clock: _Clock) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice")).owned_facilities.append(
-        OwnedFacility(facility=FacilityId.NUCLEAR_REACTOR, built_round=1)
-    )
+    enter(session, "alice").owned_facilities.append(OwnedFacility(facility=FacilityId.NUCLEAR_REACTOR, built_round=1))
     for _ in range(3):
         _advance(session)
 
@@ -1128,7 +1123,7 @@ def _quote(price: float, previous: float | None = None, *, default: float) -> Qu
 
 def test_the_room_sees_every_players_live_prices_for_the_types_they_have_operating(path: Path, clock: _Clock) -> None:
     session = _trading(path, clock)
-    session.join(_account(2, "bob"))
+    enter(session, "bob")
     session.set_price(1, GAS, "sell", 80.0)
 
     room = session.market_prices(TradingPeriod(round=1, season="spring"))
@@ -1136,18 +1131,18 @@ def test_the_room_sees_every_players_live_prices_for_the_types_they_have_operati
     assert room.live
     assert room.players == [
         PlayerQuotes(
-            account_id=1,
-            username="alice",
+            seat_id=1,
+            name="alice",
             sell={GAS: _quote(80.0, default=90.0), BATTERIES: _quote(150.0, default=150.0)},
             buy={BATTERIES: _quote(60.0, default=60.0)},
         ),
-        PlayerQuotes(account_id=2, username="bob", sell={}, buy={}),
+        PlayerQuotes(seat_id=2, name="bob", sell={}, buy={}),
     ]
 
 
 def test_the_room_lists_every_type_someone_has_a_price_for_in_catalog_order(path: Path, clock: _Clock) -> None:
     session = _trading(path, clock)
-    session.join(_account(2, "bob"))
+    enter(session, "bob")
     _advance(session)
 
     room = session.market_prices(TradingPeriod(round=1, season="spring"))
@@ -1224,7 +1219,7 @@ def _pricing(path: Path, clock: _Clock) -> WorkshopSession:
     ``FLEET`` and starts with a quarter of her batteries charged.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    alice = session.join(_account(1, "alice"))
+    alice = enter(session, "alice")
     alice.owned_facilities.extend(FLEET)
     alice.stored_energy = {BATTERIES: BATTERY_CAPACITY / 4}
     _advance(session)
@@ -1268,13 +1263,13 @@ def test_a_trading_period_settles_once_its_price_setting_window_runs_out(path: P
 
 def test_the_demand_scales_with_the_players_in_the_first_trading_period(path: Path, clock: _Clock) -> None:
     session = _pricing(path, clock)
-    session.join(_account(2, "bob"))
+    enter(session, "bob")
     clock.tick(minutes=5)
     _settle(session)
 
     assert session.demand_amplitude == pytest.approx(round_one_amplitude(PER_PLAYER_BASE_AMPLITUDE, headcount=2))
 
-    session.join(_account(3, "carol"))
+    enter(session, "carol")
     _advance(session)
     clock.tick(minutes=5)
     _settle(session)
@@ -1370,7 +1365,7 @@ def test_a_player_who_joins_during_the_simulation_gets_nothing_from_it(path: Pat
     job = session.start_settlement()
     assert job is not None
 
-    bob = session.join(_account(2, "bob"))
+    bob = enter(session, "bob")
     session.finish_settlement(job, session.run_settlement(job))
 
     assert (bob.money, bob.trading_results) == (WORKSHOP_STARTING_BUDGET, [])
@@ -1522,7 +1517,7 @@ def test_a_trading_period_settles_to_the_scaled_week_worked_out_by_hand(path: Pa
     # every hourly clearing sells 1.6 x nominal demand at 100.
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
     plants = [OwnedFacility(facility=FacilityId.COMBINED_CYCLE, built_round=1)] * 4
-    session.join(_account(1, "alice")).owned_facilities.extend(plants)
+    enter(session, "alice").owned_facilities.extend(plants)
     _advance(session)
     _advance(session)
     session.set_price(1, FacilityId.COMBINED_CYCLE, "sell", 100.0)
@@ -1656,7 +1651,7 @@ def test_hydrogen_storage_can_be_bought_only_in_a_round_allowing_every_storage_t
 
 def test_without_storage_no_battery_can_be_bought(path: Path, clock: _Clock) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
     _set_format(session, 1, storage="off")
     _advance(session)
 
@@ -1666,7 +1661,7 @@ def test_without_storage_no_battery_can_be_bought(path: Path, clock: _Clock) -> 
 
 def test_storage_built_in_a_full_season_keeps_running_after_switching_back(path: Path, clock: _Clock) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice")).owned_facilities.append(OwnedFacility(facility=HYDROGEN, built_round=1))
+    enter(session, "alice").owned_facilities.append(OwnedFacility(facility=HYDROGEN, built_round=1))
     _set_format(session, 1, **FULL_SEASON)
     _set_format(session, 3)
     while session.checkpoint != TradingPeriod(round=3, season="spring"):
@@ -1683,7 +1678,7 @@ def test_a_full_season_trading_period_simulates_every_day_of_its_season(path: Pa
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
     # Two combined cycles meet the must-serve demand of one player, so the grid never goes down.
     plants = [OwnedFacility(facility=FacilityId.COMBINED_CYCLE, built_round=1)] * 2
-    session.join(_account(1, "alice")).owned_facilities.extend(plants)
+    enter(session, "alice").owned_facilities.extend(plants)
     _set_format(session, 1, trading_format="full_season")
     _advance(session)
     _advance(session)
@@ -1719,7 +1714,7 @@ def _blacked_out(path: Path, clock: _Clock) -> WorkshopSession:
     again each time it restarts, a day later.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
     _advance(session)
     _advance(session)
     clock.tick(minutes=5)
@@ -1783,7 +1778,7 @@ def test_a_blackout_survives_a_restart(path: Path, clock: _Clock) -> None:
 
 def test_a_failed_save_records_no_blackout(path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
     _advance(session)
     _advance(session)
     clock.tick(minutes=5)
@@ -1809,8 +1804,8 @@ def _at_round_one_recap(path: Path) -> WorkshopSession:
     ``FLEET``, which keeps the grid up.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    for account_id, username in [(1, "alice"), (2, "bob")]:
-        session.join(_account(account_id, username)).owned_facilities.extend(FLEET)
+    for seat_id, name in [(1, "alice"), (2, "bob")]:
+        enter(session, name).owned_facilities.extend(FLEET)
     while session.checkpoint != Recap(round=1):
         _advance(session)
     assert session.blackouts == []
@@ -1883,7 +1878,7 @@ def test_an_advance_that_fails_to_save_tops_up_nobody(path: Path, monkeypatch: p
 
 def test_round_one_starts_with_the_cash_each_player_holds(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    session.join(_account(1, "alice")).money = 6_000_000.0
+    enter(session, "alice").money = 6_000_000.0
 
     _advance(session)
 
@@ -1907,8 +1902,8 @@ def _blacked_out_twice_in_winter(path: Path) -> WorkshopSession:
     ``FLEET``, and two blackouts recorded in it.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    for account_id, username in [(1, "alice"), (2, "bob")]:
-        session.join(_account(account_id, username)).owned_facilities.extend(FLEET)
+    for seat_id, name in [(1, "alice"), (2, "bob")]:
+        enter(session, name).owned_facilities.extend(FLEET)
     while session.checkpoint != TradingPeriod(round=1, season="winter"):
         _advance(session)
     session.advance()
@@ -1971,7 +1966,7 @@ def test_a_recap_that_fails_to_save_charges_no_blackout_cost(path: Path, monkeyp
 
 def test_a_blackout_no_longer_resets_anyones_cash(path: Path, clock: _Clock) -> None:
     session = _blacked_out(path, clock)
-    session.join(_account(2, "bob"))
+    enter(session, "bob")
     while session.checkpoint != Recap(round=1):
         _advance(session)
     session.network.members[1].money = 6_000_000.0
@@ -2005,8 +2000,8 @@ def test_a_round_is_completed_once_its_recap_opens(checkpoint: Checkpoint, compl
 
 def test_the_scoreboard_counts_the_rounds_completed_so_far(path: Path) -> None:
     session = WorkshopSession.open(WORKSHOP_CONFIG, path)
-    for account_id, username in [(1, "alice"), (2, "bob")]:
-        session.join(_account(account_id, username)).owned_facilities.extend(FLEET)
+    for seat_id, name in [(1, "alice"), (2, "bob")]:
+        enter(session, name).owned_facilities.extend(FLEET)
     players = session.network.players()
 
     board = session.scoreboard()

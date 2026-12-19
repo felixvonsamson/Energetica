@@ -83,14 +83,14 @@ A place in one Workshop Run, shared by however many people sit at it, usually th
 _Avoid_: station, desk (a seat moves with its people to another computer), workshop account
 
 **Seat code** (ADR-0012):
-The short code that enters a seat, such as `K7QF-2MXP`, used as a link or typed in. Several devices can use one code at once. The facilitator can change it, which signs out every device using the old one.
+The short code that enters a seat, such as `K7QF-2MXP`, used as a link (`/app/seat/K7QF-2MXP`) or typed in. Entering it sets the **seat cookie** for the Run's own hostname. Several devices can use one code at once. The facilitator can change it, which signs out every device using the old one.
 
 **Run link** (ADR-0012):
 The link through which participants create seats as they arrive. The facilitator can open, close or replace it.
 _Avoid_: join link (an account's way into a private Run)
 
 **Team** and **team score** (#1384, ADR-0012):
-An optional group of seats, usually the computers at one table. The facilitator names the teams and participants pick one on arrival, so teams can be uneven. In a Run with teams, every seat is on one. The team score is the average of the scores of its seats that have a Player, times the team's **bonus multiplier**, and the **scoreboard** ranks teams above its ranking of players. A team with no Player ranks last. Teams only label and score: teammates still trade as separate players. Until ADR-0012 is implemented, teams are groups of accounts of equal size, set when the Run is provisioned, scored by their sum.
+An optional group of seats, usually the computers at one table. The facilitator names the teams and participants pick one on arrival, so teams can be uneven. In a Run with teams, every seat is on one. The team score is the average of the scores of its seats that have a Player, times the team's **bonus multiplier**, and the **scoreboard** ranks teams above its ranking of players. A team with no Player ranks last. Teams only label and score: teammates still trade as separate players. Until #1581, the team names come from the Run's config, each seat is created on one of them, and a team scores the sum of its seats.
 _Avoid_: table (the room's furniture, not a game term), group
 
 **Bonus multiplier**:

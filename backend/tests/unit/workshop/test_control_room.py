@@ -114,10 +114,10 @@ def test_no_price_makes_no_box() -> None:
     assert price_box([]) is None
 
 
-def _quotes(account_id: int, sell: dict[FacilityId, float], buy: dict[FacilityId, float] | None = None) -> PlayerQuotes:
+def _quotes(seat_id: int, sell: dict[FacilityId, float], buy: dict[FacilityId, float] | None = None) -> PlayerQuotes:
     return PlayerQuotes(
-        account_id=account_id,
-        username=f"p{account_id}",
+        seat_id=seat_id,
+        name=f"p{seat_id}",
         sell={facility: QuotedPrice(price=price, previous=None, default=price) for facility, price in sell.items()},
         buy={
             facility: QuotedPrice(price=price, previous=None, default=price) for facility, price in (buy or {}).items()

@@ -1,7 +1,8 @@
 """Workshop's HTTP routes, under ``/api/v1/workshop``.
 
-Every route goes through the same entry gate as the persistent world
-(:func:`~energetica.identity.web.resolve_entry_account`), so a private Workshop Run admits the same accounts. Advancing
+Every route goes through the Workshop entry gate (:func:`~energetica.workshop.gate.get_entrant`), which admits the
+facilitator by their lobby account and players by their seat (ADR-0012). The facilitator creates seats and reads their
+codes, and anyone with a code enters its seat (:func:`enter_seat`). Advancing
 the session, extending its running phase, changing the phase timers and editing each Round's plan (#1190) are the
 facilitator's alone, and each tells every open page (#1140). So is reading how close each technology is to unlocking
 (#1011), and so are the events: planning them, and reading what fired (#1012). A player's investment selection (#999)
@@ -28,7 +29,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from energetica.identity.account import Account
 from energetica.identity.game_error import IdentityErrorCode
-from energetica.identity.web import Standing, get_facilitator, resolve_entry, resolve_entry_account
+from energetica.identity.web import get_facilitator
 from energetica.workshop.balance_sheet import BalanceSheet, balance_sheet
 from energetica.workshop.control_room import ControlRoom
 from energetica.workshop.credentials import WorkshopCredentials, read_credentials
@@ -41,6 +42,7 @@ from energetica.workshop.facilities import (
 from energetica.workshop.feedback import FeedbackNotOpenError, FeedbackStore, WorkshopFeedback
 from energetica.workshop.fuel import FUEL_NAMES, STOCKPILE_SEASONS, season_needs_by_facility
 from energetica.workshop.game_error import WorkshopErrorCode
+from energetica.workshop.gate import Entrant, get_entrant, get_workshop_session
 from energetica.workshop.loan import LOAN_AMOUNT, LOAN_PAYMENT, LOAN_PAYMENTS, payment_round
 from energetica.workshop.period_record import TradingPeriodRecord
 from energetica.workshop.player import WorkshopPlayer
@@ -77,6 +79,10 @@ from energetica.workshop.schemas import (
     WorkshopPricesOut,
     WorkshopRoundPlanOut,
     WorkshopSeasonOverviewOut,
+    WorkshopSeatCodeIn,
+    WorkshopSeatEnteredOut,
+    WorkshopSeatIn,
+    WorkshopSeatOut,
     WorkshopSelectionIn,
     WorkshopSelectionOut,
     WorkshopSessionOut,
@@ -88,10 +94,12 @@ from energetica.workshop.schemas import (
 )
 from energetica.workshop.score import Scoreboard
 from energetica.workshop.seasons import Season
+from energetica.workshop.seats import set_seat_cookie
 from energetica.workshop.session import (
     Finished,
     Investment,
     NoSuchRoundError,
+    NoSuchSeatError,
     PhaseTimers,
     TradingPeriod,
     WorkshopSession,
@@ -103,17 +111,18 @@ from energetica.workshop.votes import CARBON_TAX_RATE
 router = APIRouter(prefix="/workshop", tags=["Workshop"])
 
 
-def get_session(request: Request) -> WorkshopSession:
-    """The Run's session, which :func:`~energetica.workshop.app.create_workshop_app` opens."""
-    return request.app.state.workshop_session
+Session = Annotated[WorkshopSession, Depends(get_workshop_session)]
+Entered = Annotated[Entrant, Depends(get_entrant)]
 
 
-Session = Annotated[WorkshopSession, Depends(get_session)]
+def _own_player(entrant: Entrant, session: WorkshopSession) -> WorkshopPlayer | None:
+    """The calling seat's player, or None for the facilitator or a seat nobody has entered the Run from yet."""
+    return None if entrant.seat_id is None else session.player(entrant.seat_id)
 
 
-def get_player(account: Annotated[Account, Depends(resolve_entry_account)], session: Session) -> WorkshopPlayer:
-    """The calling account's player. A facilitator, or a player who has not entered yet, is refused."""
-    player = session.player(account.account_id)
+def get_player(entrant: Entered, session: Session) -> WorkshopPlayer:
+    """The calling seat's player. The facilitator, or a seat that has not entered the Run yet, is refused."""
+    player = _own_player(entrant, session)
     if player is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=IdentityErrorCode.USER_IS_NOT_A_PLAYER)
     return player
@@ -141,12 +150,15 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
         if phase_timer is None
         else WorkshopPhaseTimerOut(remaining_seconds=phase_timer.remaining(session.clock()).total_seconds()),
         players=[
-            WorkshopMemberOut(account_id=player.account_id, username=player.username, team=player.team)
+            WorkshopMemberOut(seat_id=player.seat_id, name=player.name, team=player.team)
             for player in session.network.players()
         ],
         teams=None
         if session.teams is None
-        else [WorkshopTeamOut(name=team.name, members=team.members) for team in session.teams],
+        else [
+            WorkshopTeamOut(name=team.name, members=[seat.name for seat in session.seats() if seat.team == team.name])
+            for team in session.teams
+        ],
         round_format=session.current_format(),
         settlement=None if settlement is None else WorkshopSettlementOut.from_progress(settlement),
         blackouts=session.blackouts,
@@ -155,24 +167,65 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
 
 
 @router.post(":enter")
-def enter(standing: Annotated[Standing, Depends(resolve_entry)], session: Session) -> WorkshopEntryOut:
-    """Enter the Run. A player is placed into its shared Network the first time and gets the same
-    player every time after. A facilitator runs the session rather than plays, so is placed nowhere. In a Run with
-    teams, an account on no team is refused (#1384).
+def enter(entrant: Entered, session: Session) -> WorkshopEntryOut:
     """
-    if standing.role == "facilitator":
+    Enter the Run. A seat gets a player in the shared Network the first time someone enters it, and the same
+    player every time after. The facilitator runs the session rather than plays, so is placed nowhere.
+    """
+    if entrant.seat is None:
         return WorkshopEntryOut(role="facilitator", player=None)
-    player = session.join(standing.account)
+    player = session.join(entrant.seat.seat_id)
     return WorkshopEntryOut(
         role="player",
         player=WorkshopPlayerOut(
-            account_id=player.account_id, username=player.username, team=player.team, money=player.money
+            seat_id=player.seat_id, name=player.name, team=player.team, money=player.money, code=entrant.seat.code
         ),
     )
 
 
+# Waits on the session's lock and writes the session file, so it runs on a worker thread.
+@router.post("/seats")
+def create_seat(
+    _: Annotated[Account, Depends(get_facilitator)], session: Session, seat: WorkshopSeatIn
+) -> WorkshopSeatOut:
+    """
+    Create a seat with a name and, in a Run with teams, a team. Nobody is in it until someone enters it with its
+    code. Facilitator only.
+    """
+    created = session.create_seat(seat.name, team=seat.team)
+    return WorkshopSeatOut.from_seat(created, entered=False)
+
+
+@router.get("/seats")
+def get_seats(
+    _: Annotated[Account, Depends(get_facilitator)], session: Session, response: Response
+) -> list[WorkshopSeatOut]:
+    """Every seat in the Run, in the order they were created, with its code. Facilitator only."""
+    # A code enters its seat, so it must not be kept by the browser or anything in between.
+    response.headers["Cache-Control"] = "no-store"
+    return [
+        WorkshopSeatOut.from_seat(seat, entered=session.player(seat.seat_id) is not None) for seat in session.seats()
+    ]
+
+
+@router.post("/seats:enter")
+def enter_seat(
+    session: Session, request: Request, response: Response, entry: WorkshopSeatCodeIn
+) -> WorkshopSeatEnteredOut:
+    """
+    Take the seat whose code this is, typed or from a link: set the seat cookie for this Run's hostname only. Open to
+    anyone, since the code is what lets them in. Any number of devices can take one seat. A code no seat has is
+    refused with a 404.
+    """
+    seat = session.seat_by_code(entry.code)
+    if seat is None:
+        raise NoSuchSeatError("no seat has this code")
+    set_seat_cookie(response, seat.token, request)
+    return WorkshopSeatEnteredOut(name=seat.name)
+
+
 @router.get("/session")
-def get_session_state(_: Annotated[Account, Depends(resolve_entry_account)], session: Session) -> WorkshopSessionOut:
+def get_session_state(_: Entered, session: Session) -> WorkshopSessionOut:
     """Where the session is."""
     return _session_out(session)
 
@@ -410,14 +463,12 @@ async def unplan_event(
 
 
 @router.get("/facilities")
-def get_facilities(
-    account: Annotated[Account, Depends(resolve_entry_account)], session: Session
-) -> list[WorkshopFacilityOut]:
+def get_facilities(entrant: Entered, session: Session) -> list[WorkshopFacilityOut]:
     """The facilities players can buy in the current Round, and any others the calling player owns, in
     catalog order, at the current Round's prices. One that is not yet unlocked is left out, not shown as locked.
     """
     for_sale = {facility.id for facility in session.offered_facilities()}
-    player = session.player(account.account_id)
+    player = _own_player(entrant, session)
     owned = {owned.facility for owned in player.owned_facilities} if player is not None else set()
     return [
         WorkshopFacilityOut.from_catalog(
@@ -433,13 +484,11 @@ def get_facilities(
 
 
 @router.get("/fleet")
-def get_fleet(
-    account: Annotated[Account, Depends(resolve_entry_account)], session: Session
-) -> list[WorkshopOwnedFacilityOut]:
+def get_fleet(entrant: Entered, session: Session) -> list[WorkshopOwnedFacilityOut]:
     """The facilities the calling player owns, in the order they were bought. Empty for a facilitator,
     who does not play.
     """
-    player = session.player(account.account_id)
+    player = _own_player(entrant, session)
     if player is None:
         return []
     current_round = session.current_round()
@@ -488,7 +537,7 @@ async def add_to_selection(
     """Add one facility to the calling player's selection, and tell the control room. Only while the Investment phase
     is open, and only if the player can pay for the whole selection.
     """
-    await run_in_threadpool(session.select, player.account_id, pick.facility)
+    await run_in_threadpool(session.select, player.seat_id, pick.facility)
     await invalidate_control_room(request.app)
     return _selection_out(player, session)
 
@@ -500,7 +549,7 @@ async def remove_from_selection(
     """Take one copy of ``facility`` out of the calling player's selection, and tell the control room. Only while the
     Investment phase is open.
     """
-    await run_in_threadpool(session.deselect, player.account_id, facility)
+    await run_in_threadpool(session.deselect, player.seat_id, facility)
     await invalidate_control_room(request.app)
     return _selection_out(player, session)
 
@@ -527,7 +576,7 @@ async def set_price(
     """Set the calling player's ``side`` price for ``facility``: what it sells at, or for storage, what
     it buys at to charge. Only while a Trading period's price-setting window is open.
     """
-    await run_in_threadpool(session.set_price, player.account_id, facility, side, new.price)
+    await run_in_threadpool(session.set_price, player.seat_id, facility, side, new.price)
     await invalidate_market_prices(request.app)
     return _prices_out(player)
 
@@ -590,7 +639,7 @@ async def set_fuel_order(player: Player, session: Session, fuel: Fuel, order: Wo
     procurement, while the window is open, and for a fuel their operating facilities burn. A quantity that would
     take their stock over the stockpile limit is cut down to fit.
     """
-    await run_in_threadpool(session.set_fuel_order, player.account_id, fuel, order.quantity)
+    await run_in_threadpool(session.set_fuel_order, player.seat_id, fuel, order.quantity)
     return _fuel_out(player, session)
 
 
@@ -604,17 +653,13 @@ def _period_record(session: WorkshopSession, round_number: int, season: Season) 
 
 # Reads the record from disk the first time, so these run on a worker thread.
 @router.get("/periods/{round_number}/{season}")
-def get_period(
-    _: Annotated[Account, Depends(resolve_entry_account)], session: Session, round_number: int, season: Season
-) -> WorkshopPeriodOut:
+def get_period(_: Entered, session: Session, round_number: int, season: Season) -> WorkshopPeriodOut:
     """A settled Trading period's simulated days and settlement points, for its review."""
     return WorkshopPeriodOut.from_record(_period_record(session, round_number, season))
 
 
 @router.get("/periods/{round_number}/{season}/prices")
-def get_market_prices(
-    _: Annotated[Account, Depends(resolve_entry_account)], session: Session, round_number: int, season: Season
-) -> MarketPrices:
+def get_market_prices(_: Entered, session: Session, round_number: int, season: Season) -> MarketPrices:
     """Every player's prices for a Trading period, the same for everyone in the Run (#1299): live while it is the
     current period, and the prices it ran at once settled.
     """
@@ -622,9 +667,7 @@ def get_market_prices(
 
 
 @router.get("/periods/{round_number}/{season}/overview")
-def get_season_overview(
-    _: Annotated[Account, Depends(resolve_entry_account)], session: Session, round_number: int, season: Season
-) -> WorkshopSeasonOverviewOut:
+def get_season_overview(_: Entered, session: Session, round_number: int, season: Season) -> WorkshopSeasonOverviewOut:
     """A whole settled Trading period at a low resolution: what each facility type generated, and the price. The
     review shows it to pick the days to look at closely (#1399).
     """
@@ -633,7 +676,7 @@ def get_season_overview(
 
 @router.get("/periods/{round_number}/{season}/days/{first_day}/{count}")
 def get_period_days(
-    _: Annotated[Account, Depends(resolve_entry_account)],
+    _: Entered,
     session: Session,
     round_number: int,
     season: Season,
@@ -651,7 +694,7 @@ def get_period_days(
 
 @router.get("/periods/{round_number}/{season}/points/{point}/merit-order")
 def get_merit_order(
-    _: Annotated[Account, Depends(resolve_entry_account)],
+    _: Entered,
     session: Session,
     round_number: int,
     season: Season,
@@ -690,9 +733,7 @@ def get_balance_sheet(player: Player, session: Session, round_number: int) -> Ba
 
 
 @router.get("/rounds/{round_number}/recap")
-def get_recap(
-    _: Annotated[Account, Depends(resolve_entry_account)], session: Session, round_number: int
-) -> WorkshopRecap:
+def get_recap(_: Entered, session: Session, round_number: int) -> WorkshopRecap:
     """The Recap that closes a Round: what happened in it, and what the next Round holds. The same for everyone in
     the Run, and refused until it opens, so that no headline is told before.
     """
@@ -700,7 +741,7 @@ def get_recap(
 
 
 @router.get("/scoreboard")
-def get_scoreboard(_: Annotated[Account, Depends(resolve_entry_account)], session: Session) -> Scoreboard:
+def get_scoreboard(_: Entered, session: Session) -> Scoreboard:
     """Every player's score after the Rounds completed so far, highest first, with what it adds up from. The same
     for everyone in the Run. Final once the session is over.
     """
@@ -734,7 +775,7 @@ FeedbackStoreDep = Annotated[FeedbackStore, Depends(get_feedback_store)]
 @router.get("/feedback")
 def get_feedback(player: Player, store: FeedbackStoreDep) -> WorkshopFeedback | None:
     """The feedback the calling player sent, or null if they have not sent any. Players only."""
-    return store.get(player.account_id)
+    return store.get(player.seat_id)
 
 
 # Writes the feedback database, so it runs on a worker thread.
@@ -748,18 +789,18 @@ def send_feedback(
     if not isinstance(session.checkpoint, Finished):
         raise FeedbackNotOpenError("the session is not finished")
     store.save(
-        account_id=player.account_id,
-        username=player.username,
+        seat_id=player.seat_id,
+        name=player.name,
         team=player.team,
         feedback=feedback,
         submitted_at=session.clock(),
     )
-    return store.get(player.account_id) or feedback
+    return store.get(player.seat_id) or feedback
 
 
 # Reads a settled period's record the first time it is asked for, so it runs on a worker thread.
 @router.get("/control-room")
-def get_control_room(_: Annotated[Account, Depends(resolve_entry_account)], session: Session) -> ControlRoom:
+def get_control_room(_: Entered, session: Session) -> ControlRoom:
     """Everything the control room dashboard shows the room, apart from where the session is: alarms, carbon, each
     settled season's prices and generation, the room's prices without names, and fuel prices. The same for everyone
     in the Run.
@@ -767,23 +808,23 @@ def get_control_room(_: Annotated[Account, Depends(resolve_entry_account)], sess
     return session.control_room()
 
 
-def _vote_out(session: WorkshopSession, account_id: int) -> WorkshopVoteOut:
+def _vote_out(session: WorkshopSession, seat_id: int | None) -> WorkshopVoteOut:
     round_number = session.current_round()
     return WorkshopVoteOut(
         round=round_number,
         held=session.vote_held(),
         tax_rate=CARBON_TAX_RATE,
-        ballot=session.ballot(account_id),
+        ballot=None if seat_id is None else session.ballot(seat_id),
         passed=session.vote_passed(round_number),
     )
 
 
 @router.get("/vote")
-def get_vote(account: Annotated[Account, Depends(resolve_entry_account)], session: Session) -> WorkshopVoteOut:
+def get_vote(entrant: Entered, session: Session) -> WorkshopVoteOut:
     """The current Round's carbon tax vote: whether it holds one, the caller's ballot, and once the Investment phase
     is over, whether it passed.
     """
-    return _vote_out(session, account.account_id)
+    return _vote_out(session, entrant.seat_id)
 
 
 # Waits on the session's lock and writes the session file, so it runs on a worker thread. It tells no other page,
@@ -793,8 +834,8 @@ async def cast_ballot(player: Player, session: Session, ballot: WorkshopBallotIn
     """Cast the calling player's ballot in the current Round's vote, in place of any they cast before. Only while the
     Investment phase is open, in a Round that holds a vote.
     """
-    await run_in_threadpool(session.cast_ballot, player.account_id, ballot.ballot)
-    return _vote_out(session, player.account_id)
+    await run_in_threadpool(session.cast_ballot, player.seat_id, ballot.ballot)
+    return _vote_out(session, player.seat_id)
 
 
 def _loan_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopLoanOut:
@@ -833,7 +874,7 @@ async def take_loan(player: Player, session: Session) -> WorkshopLoanOut:
     """Take the loan, adding its amount to the calling player's cash straight away. Only while the Investment phase is
     open, in any Round but the last, and once per session.
     """
-    await run_in_threadpool(session.take_loan, player.account_id)
+    await run_in_threadpool(session.take_loan, player.seat_id)
     return _loan_out(player, session)
 
 
@@ -842,5 +883,5 @@ async def cancel_loan(player: Player, session: Session) -> WorkshopLoanOut:
     """Cancel the loan the calling player took in this Investment phase. Only while it is open, and only if their
     selection still fits their cash without the loan.
     """
-    await run_in_threadpool(session.cancel_loan, player.account_id)
+    await run_in_threadpool(session.cancel_loan, player.seat_id)
     return _loan_out(player, session)

@@ -11,12 +11,10 @@ from typing import Any
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import Team, WorkshopRun, read_instance_config
 from energetica.identity.lobby_service_client import LobbyServiceClient, LobbyServiceUnavailable
 from energetica.identity.schemas.lobby_service import CreatedAccount, RunCreate
 from energetica.workshop.credentials import read_credentials
-from energetica.workshop.session import WorkshopSession
 from energetica.workshop.team_setup import (
     TeamSetup,
     generate_password,
@@ -233,19 +231,6 @@ def test_setting_up_puts_every_account_on_the_roster_and_writes_the_teams(
     assert config.run.teams == TEAMS
     # The rest of the file is left as it was.
     assert config.name == "Zurich workshop"
-
-
-def test_a_set_up_account_enters_the_run_on_its_team(
-    lobby_service: LobbyServiceClient, setup: TeamSetup, tmp_path: Path
-) -> None:
-    set_up_teams(lobby_service, setup, TEAMS, expires_at=NOW + timedelta(days=7))
-    account = lobby_service.get_account_by_username("Romanel")
-    assert account is not None
-
-    session = WorkshopSession.open(read_instance_config(setup.config_path), tmp_path / "workshop_session.json")
-    player = session.join(Account(account_id=account.account_id, username=account.username))
-
-    assert player.team == "Romande Energie"
 
 
 def test_a_failure_partway_keeps_the_passwords_of_the_accounts_already_created(

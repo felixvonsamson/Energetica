@@ -1,7 +1,7 @@
 """Workshop's own player-identity object (#992 §11, #993).
 
 Modeled on the persistent world's ``Player`` where the shape genuinely transfers to a moderated,
-mapless session: account linkage, cash, an owned-facility roster, and Network membership. It does
+mapless session: its seat (ADR-0012), cash, an owned-facility roster, and Network membership. It does
 not subclass or sit alongside ``Player``, whose required ``tile`` a Workshop Run has no map to
 supply. See :mod:`energetica.workshop.setup` for how one is created.
 
@@ -46,18 +46,20 @@ def round_start_money(money: float) -> float:
 # network holds each player and each player holds the network.
 @dataclass(eq=False)
 class WorkshopPlayer:
-    """A single account's identity within one Workshop Run.
+    """What a seat plays with in one Workshop Run: it gets one the first time someone enters it (ADR-0012).
 
     Created by :meth:`energetica.workshop.network.WorkshopNetwork.join`, or rebuilt by its
     :meth:`~energetica.workshop.network.WorkshopNetwork.restore` after a restart, never directly, so
     that every player is in the Run's shared Network from the moment it exists.
     """
 
-    account_id: int
-    username: str
+    # The seat's id, which identifies the player in the session, its ballots and its feedback.
+    seat_id: int
+    # The seat's name, which the scoreboard shows.
+    name: str
     network: WorkshopNetwork
 
-    # The team the player is on (#1384), or None in a Run without teams. Set when they first enter, and never changed.
+    # The seat's team (#1384), or None in a Run without teams. Set when the seat is first entered.
     team: str | None = None
 
     money: float = WORKSHOP_STARTING_BUDGET
@@ -113,8 +115,8 @@ class WorkshopPlayer:
 
     def bidder(self) -> Bidder:
         """What the Trading-period engine needs to know about this player (#1003)."""
-        return Bidder(self.account_id, self.owned_facilities, self.prices, self.stored_energy)
+        return Bidder(self.seat_id, self.owned_facilities, self.prices, self.stored_energy)
 
     def __repr__(self) -> str:
         """A short repr. The default one would recurse through ``network``, which holds this player."""
-        return f"<WorkshopPlayer {self.account_id} '{self.username}'>"
+        return f"<WorkshopPlayer {self.seat_id} '{self.name}'>"

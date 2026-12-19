@@ -20,7 +20,7 @@ from typing import Any
 import socketio
 from fastapi import FastAPI
 
-from energetica.identity.web import admit_socket_connection
+from energetica.workshop.gate import admit_socket
 from energetica.workshop.schemas import WorkshopSettlementOut
 from energetica.workshop.session import SettlementProgress
 
@@ -50,7 +50,7 @@ def setup_socketio(app: FastAPI) -> None:
     @sio.event
     def connect(sid: str, environ: dict[str, Any], auth: Any) -> None:
         """Admit a player or the facilitator through the Workshop entry gate."""
-        admit_socket_connection(environ)
+        admit_socket(environ, app.state.workshop_session)
 
 
 async def invalidate_session(app: FastAPI) -> None:
