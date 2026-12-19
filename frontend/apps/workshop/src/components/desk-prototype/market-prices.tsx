@@ -536,12 +536,6 @@ function Heading({ children }: { children: ReactNode }) {
     );
 }
 
-const ordinal = (n: number) => {
-    const teen = n % 100 >= 11 && n % 100 <= 13;
-    const end = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
-    return `${n}${end}`;
-};
-
 function median(sorted: number[]) {
     return quantile(sorted, 0.5);
 }
@@ -577,17 +571,6 @@ function TileFace({
     const present = view.present(type, view.time.current);
     const sells = present.map((p) => p.quote.sell).sort((a, b) => a - b);
     const mine = present.find((p) => p.owner.you);
-    const rank = mine
-        ? 1 + present.filter((p) => p.quote.sell < mine.quote.sell).length
-        : null;
-    const standing =
-        rank === null
-            ? null
-            : present.length === 1
-              ? "Only you own this type"
-              : rank === 1
-                ? `Yours is the cheapest of ${present.length}`
-                : `Yours is the ${ordinal(rank)} cheapest of ${present.length}`;
     const color = workshopFacilityColor(type.id);
 
     return (
@@ -613,12 +596,12 @@ function TileFace({
                     owner.you ? null : (
                         <span key={key}>
                             <span
-                                className="absolute left-[31px] h-[2px] w-[11px] -translate-y-1/2 bg-foreground/60 transition-[top] duration-500 ease-out"
+                                className="absolute left-[31px] h-[2px] w-[12px] -translate-y-1/2 bg-foreground transition-[top] duration-500 ease-out"
                                 style={{ top: onSheetScale(quote.sell) }}
                             />
                             {quote.buy !== null ? (
                                 <span
-                                    className="absolute left-[29px] h-px w-[5px] -translate-y-1/2 bg-foreground/40 transition-[top] duration-500 ease-out"
+                                    className="absolute left-[29px] h-[2px] w-[6px] -translate-y-1/2 bg-foreground/70 transition-[top] duration-500 ease-out"
                                     style={{ top: onSheetScale(quote.buy) }}
                                 />
                             ) : null}
@@ -645,16 +628,21 @@ function TileFace({
                     </span>
                 </span>
                 <span className="mt-0.5 text-[12px] text-muted-foreground">
-                    {present.length}{" "}
-                    {present.length === 1 ? "player owns" : "players own"} it
+                    {present.length} {present.length === 1 ? "owner" : "owners"}
                 </span>
                 <span className="mt-auto flex flex-col gap-0.5 text-[12px] tabular-nums">
-                    <Figure label="Highest price" value={sells.at(-1)!} />
+                    <Figure label="Median" value={Math.round(median(sells))} />
                     <Figure
-                        label="Middle price"
-                        value={Math.round(median(sells))}
+                        label="Low – high"
+                        value={`${sells[0]!} – ${sells.at(-1)!}`}
                     />
-                    <Figure label="Lowest price" value={sells[0]!} />
+                    {/* Quartiles say little with only a few owners. */}
+                    {sells.length >= 5 ? (
+                        <Figure
+                            label="Q1 – Q3"
+                            value={`${Math.round(quantile(sells, 0.25))} – ${Math.round(quantile(sells, 0.75))}`}
+                        />
+                    ) : null}
                     {mine ? (
                         <Figure
                             label="Your price"
@@ -663,11 +651,6 @@ function TileFace({
                         />
                     ) : null}
                 </span>
-                {standing ? (
-                    <span className="mt-1.5 text-[12px] leading-tight font-semibold">
-                        {standing}
-                    </span>
-                ) : null}
                 {type.storage ? (
                     <span className="mt-1.5 text-[11px] leading-tight text-muted-foreground">
                         Long ticks are selling prices, short ticks buying
@@ -688,7 +671,7 @@ function Figure({
     strong = false,
 }: {
     label: string;
-    value: number;
+    value: number | string;
     strong?: boolean;
 }) {
     return (
@@ -772,8 +755,8 @@ function OpenedTile({
                 reduced={reduced}
             />
             <p className="mt-1 mb-1 text-[12px] text-muted-foreground">
-                {count} {count === 1 ? "player owns" : "players own"} it ·
-                prices per MWh, dearest at the top
+                {count} {count === 1 ? "owner" : "owners"} · prices per MWh,
+                highest at the top
             </p>
             <Detail
                 view={view}
@@ -874,17 +857,15 @@ function History({
                 <svg width={width} height={CHART_H} className="block">
                     {Array.from({ length: ROUNDS }, (_, r) => (
                         <g key={r}>
+                            {/* Every Round gets the same panel; the gaps
+                                between panels tell Rounds apart. */}
                             <rect
-                                x={r * 4 * w}
+                                x={r * 4 * w + 3}
                                 y={top - 4}
-                                width={4 * w}
+                                width={4 * w - 6}
                                 height={CHART_H - top - bottom + 8}
-                                className={cn(
-                                    "fill-current",
-                                    r % 2
-                                        ? "text-foreground/[0.06]"
-                                        : "text-foreground/[0.02]",
-                                )}
+                                rx={6}
+                                className="fill-current text-foreground/[0.05]"
                             />
                             <text
                                 x={r * 4 * w + 4}
@@ -991,16 +972,6 @@ function History({
                             )}
                         </g>
                     ) : null}
-                    {Array.from({ length: ROUNDS - 1 }, (_, r) => (
-                        <line
-                            key={r}
-                            x1={(r + 1) * 4 * w}
-                            x2={(r + 1) * 4 * w}
-                            y1={top - 6}
-                            y2={CHART_H - 2}
-                            className="stroke-current text-foreground/30"
-                        />
-                    ))}
                     {time.live ? (
                         <text
                             x={x(time.current)}
@@ -1107,14 +1078,32 @@ function Detail({
     );
 
     // The table takes what it needs; the scales and their lines get the rest.
+    // Column widths in px; the player's name takes what is left, at least
+    // NAME. When the tablet runs out of width, the scales shrink first, then
+    // the change column goes.
+    const NAME = 72;
+    const GAP = 8;
+    const columnsOf = (compact: boolean) => [
+        ...(storage ? [44, 44] : [50]),
+        ...(compact ? [] : [52]),
+        70,
+    ];
+    const needOf = (list: number[]) =>
+        NAME + list.reduce((a, b) => a + b, 0) + GAP * list.length;
+    const minSides = storage ? 2 * 76 : 90;
+    const compact = width - needOf(columnsOf(false)) < minSides;
+    const widths = columnsOf(compact);
     const tableWidth = Math.max(
-        200,
-        Math.min(storage ? 400 : 360, width - (storage ? 220 : 130)),
+        needOf(widths),
+        Math.min(storage ? 420 : 360, width - (storage ? 220 : 130)),
     );
     const sideWidth = storage ? (width - tableWidth) / 2 : width - tableWidth;
     const tableLeft = sideWidth;
     const tableRight = tableLeft + tableWidth;
-    const maxTick = Math.max(24, Math.min(110, (sideWidth - LABELS) * 0.45));
+    const maxTick = Math.max(
+        10,
+        Math.min(110, (sideWidth - LABELS - 14) * 0.5),
+    );
 
     const top = storage ? 26 : 12;
     const bottom = 12;
@@ -1242,9 +1231,7 @@ function Detail({
         );
     };
 
-    const columns = storage
-        ? "minmax(0,1fr) 3rem 3rem 3.4rem 4.6rem"
-        : "minmax(0,1fr) 3.4rem 3.6rem 4.6rem";
+    const columns = `minmax(0,1fr) ${widths.map((w) => `${w}px`).join(" ")}`;
     const sortHeader = (which: Side, label: string) => (
         <button
             type="button"
@@ -1291,7 +1278,9 @@ function Detail({
                     ) : (
                         <span className="text-right">Price</span>
                     )}
-                    <span className="text-right">Change</span>
+                    {compact ? null : (
+                        <span className="text-right">Change</span>
+                    )}
                     <span className="pr-2 text-right">Capacity</span>
                 </div>
                 <div className="relative" style={{ height: rows.length * ROW }}>
@@ -1330,14 +1319,16 @@ function Detail({
                                         {quote.buy}
                                     </span>
                                 ) : null}
-                                <span className="text-right text-[12px] text-muted-foreground">
-                                    {changeText(
-                                        slot,
-                                        owner,
-                                        priceOf(row, side),
-                                        side,
-                                    )}
-                                </span>
+                                {compact ? null : (
+                                    <span className="text-right text-[12px] text-muted-foreground">
+                                        {changeText(
+                                            slot,
+                                            owner,
+                                            priceOf(row, side),
+                                            side,
+                                        )}
+                                    </span>
+                                )}
                                 <span className="pr-2 text-right text-[12px]">
                                     {owner.mwh === null ? (
                                         `${owner.mw} MW`
