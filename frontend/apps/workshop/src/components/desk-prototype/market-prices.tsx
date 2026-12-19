@@ -14,8 +14,16 @@ import {
     isStorage,
     workshopFacilityColor,
 } from "@energetica/facility-cards/lib/workshop-facilities";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@energetica/ui/components/dropdown-menu";
 import { cn } from "@energetica/ui/lib/utils";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown } from "lucide-react";
 import {
     createContext,
     type ReactNode,
@@ -707,9 +715,6 @@ function OpenedTile({
     ticks: TickMode;
     reduced: boolean;
 }) {
-    const index = order.indexOf(type);
-    const previous = order[index - 1];
-    const next = order[index + 1];
     const count = view.present(type, slot).length;
     return (
         <div className="flex min-h-0 flex-1 flex-col px-4 pt-3 pb-2">
@@ -723,29 +728,11 @@ function OpenedTile({
                     <ArrowLeft className="size-4" />
                     All
                 </button>
-                <Swatch id={type.id} className="size-3.5" />
-                <h2 className="min-w-0 truncate font-titles text-[18px] font-semibold">
-                    {type.name}
-                    <span className="font-normal text-muted-foreground">
-                        {" "}
-                        · {slotName(slot)}
-                    </span>
-                </h2>
-                <LiveMark time={view.time} slot={slot} />
-                <span className="ml-auto flex shrink-0 items-center">
-                    <StepButton
-                        label={previous?.name}
-                        onClick={() => previous && go(previous.id)}
-                    >
-                        <ChevronLeft className="size-4" />
-                    </StepButton>
-                    <StepButton
-                        label={next?.name}
-                        onClick={() => next && go(next.id)}
-                    >
-                        <ChevronRight className="size-4" />
-                    </StepButton>
+                <TypePicker type={type} order={order} go={go} />
+                <span className="min-w-0 shrink truncate font-titles text-[18px] text-muted-foreground">
+                    · {slotName(slot)}
                 </span>
+                <LiveMark time={view.time} slot={slot} />
             </div>
             <History
                 view={view}
@@ -769,26 +756,61 @@ function OpenedTile({
     );
 }
 
-function StepButton({
-    label,
-    onClick,
-    children,
+/**
+ * The type's name is also the way to another type. It looks like a title until
+ * hovered. Pressing on it, dragging to a type and letting go picks that type in
+ * one gesture, as in a macOS menu: Radix's menu items fire on pointer up.
+ */
+function TypePicker({
+    type,
+    order,
+    go,
 }: {
-    label: string | undefined;
-    onClick: () => void;
-    children: ReactNode;
+    type: TypeMarket;
+    order: TypeMarket[];
+    go: (id: FacilityId) => void;
 }) {
+    const owned = (t: TypeMarket) => t.owners.some((o) => o.you);
+    const groups = [
+        { title: "Facility types you own", types: order.filter(owned) },
+        {
+            title: "Facility types only other players own",
+            types: order.filter((t) => !owned(t)),
+        },
+    ].filter((g) => g.types.length > 0);
     return (
-        <button
-            type="button"
-            disabled={!label}
-            onClick={onClick}
-            title={label}
-            aria-label={label ? `Go to ${label}` : undefined}
-            className="flex cursor-pointer items-center rounded-md p-1.5 hover:bg-muted disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
-        >
-            {children}
-        </button>
+        <DropdownMenu>
+            <DropdownMenuTrigger className="group -mx-1 flex min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-border-highlight data-[state=open]:bg-foreground/10">
+                <Swatch id={type.id} className="size-3.5" />
+                <span className="truncate font-titles text-[18px] font-semibold">
+                    {type.name}
+                </span>
+                <ChevronDown className="-ml-1 size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 group-data-[state=open]:opacity-100" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-60">
+                {groups.map((group, i) => (
+                    <div key={group.title}>
+                        {i > 0 ? <DropdownMenuSeparator /> : null}
+                        <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+                            {group.title}
+                        </DropdownMenuLabel>
+                        {group.types.map((t) => (
+                            <DropdownMenuItem
+                                key={t.id}
+                                onSelect={() => go(t.id)}
+                                className="gap-2"
+                            >
+                                <Swatch id={t.id} />
+                                <span className="flex-1">{t.name}</span>
+                                {t.id === type.id ? (
+                                    <Check className="size-4" />
+                                ) : null}
+                            </DropdownMenuItem>
+                        ))}
+                    </div>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -836,8 +858,16 @@ function History({
     const bottom = 16;
     const y = (price: number) =>
         top + (1 - (price - lo) / (hi - lo)) * (CHART_H - top - bottom);
-    const w = width / SLOTS;
-    const x = (s: number) => (s + 0.5) * w;
+    // Each Round is a panel; the seasons inside are evenly spaced, and Rounds
+    // sit a little further apart. A season's box sits 4 px inside its panel
+    // on every side.
+    const PAD = 2;
+    const GAP = 10;
+    const panel = (width - (ROUNDS - 1) * GAP) / ROUNDS;
+    const w = (panel - 2 * PAD) / 4;
+    const panelX = (r: number) => r * (panel + GAP);
+    const left = (s: number) => panelX(Math.floor(s / 4)) + PAD + (s % 4) * w;
+    const x = (s: number) => left(s) + w / 2;
     const box = Math.min(14, w * 0.5);
 
     const own = seasons.map(
@@ -860,15 +890,15 @@ function History({
                             {/* Every Round gets the same panel; the gaps
                                 between panels tell Rounds apart. */}
                             <rect
-                                x={r * 4 * w + 3}
+                                x={panelX(r)}
                                 y={top - 4}
-                                width={4 * w - 6}
+                                width={panel}
                                 height={CHART_H - top - bottom + 8}
                                 rx={6}
                                 className="fill-current text-foreground/[0.05]"
                             />
                             <text
-                                x={r * 4 * w + 4}
+                                x={panelX(r) + 4}
                                 y={CHART_H - 3}
                                 className="fill-current text-[10px] text-muted-foreground"
                             >
@@ -878,9 +908,9 @@ function History({
                     ))}
                     {/* The selected season: a backdrop only. */}
                     <rect
-                        x={slot * w + 1}
+                        x={left(slot)}
                         y={top - 4}
-                        width={w - 2}
+                        width={w}
                         height={CHART_H - top - bottom + 8}
                         rx={4}
                         className="fill-current text-brand/25"
@@ -891,9 +921,9 @@ function History({
                             return (
                                 <rect
                                     key={s}
-                                    x={s * w + 3}
+                                    x={left(s) + 2}
                                     y={top}
-                                    width={Math.max(0, w - 6)}
+                                    width={Math.max(0, w - 4)}
                                     height={CHART_H - top - bottom}
                                     rx={3}
                                     strokeDasharray="2 3"
@@ -986,7 +1016,7 @@ function History({
                         seasons[s] ? (
                             <rect
                                 key={s}
-                                x={s * w}
+                                x={left(s)}
                                 y={0}
                                 width={w}
                                 height={CHART_H}
@@ -1214,7 +1244,19 @@ function Detail({
                                 y1={ty}
                                 y2={ty}
                                 stroke="currentColor"
-                                strokeWidth={owner.you ? 6 : 4}
+                                strokeWidth={owner.you ? 6 : lit ? 6 : 4}
+                            />
+                            {/* Hovering a tick lights its row, as hovering
+                                the row lights the tick. */}
+                            <rect
+                                x={Math.min(rail, x0) - 3}
+                                y={ty - 4}
+                                width={Math.abs(x0 - rail) + 6}
+                                height={8}
+                                fill="transparent"
+                                pointerEvents="all"
+                                onPointerEnter={() => setHover(key)}
+                                onPointerLeave={() => setHover(null)}
                             />
                             <path
                                 d={`M${x0},${ty} C${x0 + bend},${ty} ${edge - bend},${end} ${edge},${end}`}
