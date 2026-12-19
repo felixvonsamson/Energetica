@@ -25,6 +25,33 @@ export const workshopApi = {
         ),
 
     /**
+     * Take the seat whose code this is (ADR-0012): the backend sets the seat
+     * cookie for this Run's hostname. Open to anyone with the code. A code no
+     * seat has is refused with `WORKSHOP_NO_SUCH_SEAT`.
+     */
+    enterSeat: (code: string) =>
+        apiClient.post<ApiResponse<"/api/v1/workshop/seats:enter", "post">>(
+            "/workshop/seats:enter",
+            { code },
+        ),
+
+    /** Every seat in the Run, with its code. Facilitator only. */
+    getSeats: () =>
+        apiClient.get<ApiResponse<"/api/v1/workshop/seats", "get">>(
+            "/workshop/seats",
+        ),
+
+    /**
+     * Create a seat with a name and, in a Run with teams, a team. Facilitator
+     * only.
+     */
+    createSeat: (seat: ApiSchema<"WorkshopSeatIn">) =>
+        apiClient.post<ApiResponse<"/api/v1/workshop/seats", "post">>(
+            "/workshop/seats",
+            seat,
+        ),
+
+    /**
      * Move the session to its next checkpoint. Facilitator only. Returns the
      * session after the move.
      */

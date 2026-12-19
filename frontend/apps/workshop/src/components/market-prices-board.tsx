@@ -92,7 +92,7 @@ export function MarketPricesBoard({
     // Facility types in column order, each with its sell and buy columns.
     const groups = Map.groupBy(columns, (column) => column.facility);
     const hasBuy = columns.some((column) => column.side === "buy");
-    const me = entry?.player?.account_id;
+    const me = entry?.player?.seat_id;
 
     function handleOwnRowClick() {
         const click = ownRowClick(windowOpen);
@@ -150,11 +150,11 @@ export function MarketPricesBoard({
                     <tbody>
                         {room.data.players.map((player) => (
                             <BoardRow
-                                key={player.account_id}
+                                key={player.seat_id}
                                 player={player}
-                                team={teamOf(player.account_id)}
+                                team={teamOf(player.seat_id)}
                                 columns={columns}
-                                isMe={player.account_id === me}
+                                isMe={player.seat_id === me}
                                 onOwnRowClick={handleOwnRowClick}
                             />
                         ))}
@@ -227,10 +227,10 @@ function BoardRow({
                         aria-label="Change your prices"
                         className="rounded-sm"
                     >
-                        <PlayerName username={player.username} team={team} />
+                        <PlayerName name={player.name} team={team} />
                     </button>
                 ) : (
-                    <PlayerName username={player.username} team={team} />
+                    <PlayerName name={player.name} team={team} />
                 )}
                 {isMe && (
                     <span className="ml-1 font-normal text-muted-foreground">

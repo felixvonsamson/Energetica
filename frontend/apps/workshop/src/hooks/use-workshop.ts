@@ -26,7 +26,6 @@ import { toast } from "sonner";
 
 import { workshopApi } from "@/lib/api/workshop";
 import {
-    isErrorType,
     formatLeverChangeError,
     resolveErrorMessage,
 } from "@/lib/error-messages";
@@ -49,16 +48,14 @@ interface InvalidateMessage {
 }
 
 /**
- * Enter the Run, or `null` when the visitor may not: they have no session
- * (401), or this private Run has not admitted their account (403), the same two
- * cases `fetchCurrentUser` reads as `null` in the persistent world.
+ * Enter the Run, or `null` when the visitor may not (401): they are in no seat
+ * and are not the facilitator (ADR-0012).
  */
 async function enterWorkshop(): Promise<WorkshopEntry | null> {
     try {
         return await workshopApi.enter();
     } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) return null;
-        if (isErrorType(err, "INSTANCE_ACCESS_DENIED")) return null;
         throw err;
     }
 }
@@ -106,7 +103,7 @@ export function useWorkshopTeams() {
 
     return useMemo(() => {
         const teams = new Map(
-            (players ?? []).map((player) => [player.account_id, player.team]),
+            (players ?? []).map((player) => [player.seat_id, player.team]),
         );
         const myTeam = me?.team ?? null;
         const teammateIds =
@@ -116,12 +113,12 @@ export function useWorkshopTeams() {
                       .filter(
                           (player) =>
                               player.team === myTeam &&
-                              player.account_id !== me?.account_id,
+                              player.seat_id !== me?.seat_id,
                       )
-                      .map((player) => player.account_id);
+                      .map((player) => player.seat_id);
         return {
-            teamOf: (accountId: number): string | null =>
-                teams.get(accountId) ?? null,
+            teamOf: (seatId: number): string | null =>
+                teams.get(seatId) ?? null,
             teammateIds,
         };
     }, [players, me]);
@@ -139,11 +136,11 @@ export function useWorkshopPlayerColors(): (playerId: number) => string {
     const { teammateIds } = useWorkshopTeams();
     const players = session?.players;
     const playerIds = useMemo(
-        () => (players ?? []).map((player) => player.account_id),
+        () => (players ?? []).map((player) => player.seat_id),
         [players],
     );
     return usePlayerColors(
-        entry?.player?.account_id ?? null,
+        entry?.player?.seat_id ?? null,
         playerIds,
         teammateIds,
     );
@@ -440,6 +437,41 @@ export function useWorkshopFuel() {
     return useQuery({
         queryKey: queryKeys.workshop.fuel,
         queryFn: workshopApi.getFuel,
+    });
+}
+
+/** Every seat in the Run, with its code (ADR-0012). Facilitator only. */
+export function useWorkshopSeats() {
+    return useQuery({
+        queryKey: queryKeys.workshop.seats,
+        queryFn: workshopApi.getSeats,
+        // The codes enter their seats, so they are not kept once the page is gone.
+        gcTime: 0,
+    });
+}
+
+/** The facilitator creating a seat (ADR-0012). The list of seats re-reads it. */
+export function useCreateSeat() {
+    return useMutation({
+        mutationFn: workshopApi.createSeat,
+        onSuccess: () =>
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.workshop.seats,
+            }),
+    });
+}
+
+/**
+ * Take a seat by its code (ADR-0012). Once the backend has set the seat cookie,
+ * entering the Run again lets the visitor in as that seat's player.
+ */
+export function useEnterSeat() {
+    return useMutation({
+        mutationFn: workshopApi.enterSeat,
+        onSuccess: () =>
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.workshop.entry,
+            }),
     });
 }
 

@@ -10,8 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as EnteredRouteImport } from './routes/_entered'
+import { Route as SeatIndexRouteImport } from './routes/seat/index'
 import { Route as FacilitatorIndexRouteImport } from './routes/facilitator/index'
-import { Route as JoinTokenRouteImport } from './routes/join/$token'
+import { Route as SeatCodeRouteImport } from './routes/seat/$code'
 import { Route as FacilitatorSlipsRouteImport } from './routes/facilitator/slips'
 import { Route as FacilitatorPlayersRouteImport } from './routes/facilitator/players'
 import { Route as EnteredControlRoomRouteImport } from './routes/_entered/control-room'
@@ -29,14 +30,19 @@ const EnteredRoute = EnteredRouteImport.update({
   id: '/_entered',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SeatIndexRoute = SeatIndexRouteImport.update({
+  id: '/seat/',
+  path: '/seat/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FacilitatorIndexRoute = FacilitatorIndexRouteImport.update({
   id: '/facilitator/',
   path: '/facilitator/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const JoinTokenRoute = JoinTokenRouteImport.update({
-  id: '/join/$token',
-  path: '/join/$token',
+const SeatCodeRoute = SeatCodeRouteImport.update({
+  id: '/seat/$code',
+  path: '/seat/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FacilitatorSlipsRoute = FacilitatorSlipsRouteImport.update({
@@ -105,8 +111,9 @@ export interface FileRoutesByFullPath {
   '/control-room': typeof EnteredControlRoomRoute
   '/facilitator/players': typeof FacilitatorPlayersRoute
   '/facilitator/slips': typeof FacilitatorSlipsRoute
-  '/join/$token': typeof JoinTokenRoute
+  '/seat/$code': typeof SeatCodeRoute
   '/facilitator': typeof FacilitatorIndexRoute
+  '/seat': typeof SeatIndexRoute
   '/console': typeof EnteredShellConsoleRoute
   '/facilities': typeof EnteredShellFacilitiesRoute
   '/intro': typeof EnteredShellIntroRoute
@@ -120,8 +127,9 @@ export interface FileRoutesByTo {
   '/control-room': typeof EnteredControlRoomRoute
   '/facilitator/players': typeof FacilitatorPlayersRoute
   '/facilitator/slips': typeof FacilitatorSlipsRoute
-  '/join/$token': typeof JoinTokenRoute
+  '/seat/$code': typeof SeatCodeRoute
   '/facilitator': typeof FacilitatorIndexRoute
+  '/seat': typeof SeatIndexRoute
   '/console': typeof EnteredShellConsoleRoute
   '/facilities': typeof EnteredShellFacilitiesRoute
   '/intro': typeof EnteredShellIntroRoute
@@ -138,8 +146,9 @@ export interface FileRoutesById {
   '/_entered/control-room': typeof EnteredControlRoomRoute
   '/facilitator/players': typeof FacilitatorPlayersRoute
   '/facilitator/slips': typeof FacilitatorSlipsRoute
-  '/join/$token': typeof JoinTokenRoute
+  '/seat/$code': typeof SeatCodeRoute
   '/facilitator/': typeof FacilitatorIndexRoute
+  '/seat/': typeof SeatIndexRoute
   '/_entered/_shell/console': typeof EnteredShellConsoleRoute
   '/_entered/_shell/facilities': typeof EnteredShellFacilitiesRoute
   '/_entered/_shell/intro': typeof EnteredShellIntroRoute
@@ -155,8 +164,9 @@ export interface FileRouteTypes {
     | '/control-room'
     | '/facilitator/players'
     | '/facilitator/slips'
-    | '/join/$token'
+    | '/seat/$code'
     | '/facilitator'
+    | '/seat'
     | '/console'
     | '/facilities'
     | '/intro'
@@ -170,8 +180,9 @@ export interface FileRouteTypes {
     | '/control-room'
     | '/facilitator/players'
     | '/facilitator/slips'
-    | '/join/$token'
+    | '/seat/$code'
     | '/facilitator'
+    | '/seat'
     | '/console'
     | '/facilities'
     | '/intro'
@@ -187,8 +198,9 @@ export interface FileRouteTypes {
     | '/_entered/control-room'
     | '/facilitator/players'
     | '/facilitator/slips'
-    | '/join/$token'
+    | '/seat/$code'
     | '/facilitator/'
+    | '/seat/'
     | '/_entered/_shell/console'
     | '/_entered/_shell/facilities'
     | '/_entered/_shell/intro'
@@ -203,8 +215,9 @@ export interface RootRouteChildren {
   EnteredRoute: typeof EnteredRouteWithChildren
   FacilitatorPlayersRoute: typeof FacilitatorPlayersRoute
   FacilitatorSlipsRoute: typeof FacilitatorSlipsRoute
-  JoinTokenRoute: typeof JoinTokenRoute
+  SeatCodeRoute: typeof SeatCodeRoute
   FacilitatorIndexRoute: typeof FacilitatorIndexRoute
+  SeatIndexRoute: typeof SeatIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -216,6 +229,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EnteredRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/seat/': {
+      id: '/seat/'
+      path: '/seat'
+      fullPath: '/seat'
+      preLoaderRoute: typeof SeatIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/facilitator/': {
       id: '/facilitator/'
       path: '/facilitator'
@@ -223,11 +243,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FacilitatorIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/join/$token': {
-      id: '/join/$token'
-      path: '/join/$token'
-      fullPath: '/join/$token'
-      preLoaderRoute: typeof JoinTokenRouteImport
+    '/seat/$code': {
+      id: '/seat/$code'
+      path: '/seat/$code'
+      fullPath: '/seat/$code'
+      preLoaderRoute: typeof SeatCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/facilitator/slips': {
@@ -360,8 +380,9 @@ const rootRouteChildren: RootRouteChildren = {
   EnteredRoute: EnteredRouteWithChildren,
   FacilitatorPlayersRoute: FacilitatorPlayersRoute,
   FacilitatorSlipsRoute: FacilitatorSlipsRoute,
-  JoinTokenRoute: JoinTokenRoute,
+  SeatCodeRoute: SeatCodeRoute,
   FacilitatorIndexRoute: FacilitatorIndexRoute,
+  SeatIndexRoute: SeatIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

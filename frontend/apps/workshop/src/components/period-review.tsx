@@ -193,7 +193,7 @@ function useLabels(): Labels {
     const { data: facilities } = useWorkshopFacilities();
     const assetColor = useAssetColorGetter();
 
-    const me = entry?.player?.account_id ?? null;
+    const me = entry?.player?.seat_id ?? null;
     const players = session?.players;
     const baseColor = useWorkshopPlayerColors();
 
@@ -203,8 +203,8 @@ function useLabels(): Labels {
         );
         const usernames = new Map(
             (players ?? []).map((player) => [
-                player.account_id,
-                playerLabel(player.username, player.team),
+                player.seat_id,
+                playerLabel(player.name, player.team),
             ]),
         );
         return {

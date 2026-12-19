@@ -167,11 +167,57 @@ export interface paths {
         put?: never;
         /**
          * Enter
-         * @description Enter the Run. A player is placed into its shared Network the first time and gets the same
-         *     player every time after. A facilitator runs the session rather than plays, so is placed nowhere. In a Run with
-         *     teams, an account on no team is refused (#1384).
+         * @description Enter the Run. A seat gets a player in the shared Network the first time someone enters it, and the same
+         *     player every time after. The facilitator runs the session rather than plays, so is placed nowhere.
          */
         post: operations["enter_api_v1_workshop_enter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workshop/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Seats
+         * @description Every seat in the Run, in the order they were created, with its code. Facilitator only.
+         */
+        get: operations["get_seats_api_v1_workshop_seats_get"];
+        put?: never;
+        /**
+         * Create Seat
+         * @description Create a seat with a name and, in a Run with teams, a team. Nobody is in it until someone enters it with its
+         *     code. Facilitator only.
+         */
+        post: operations["create_seat_api_v1_workshop_seats_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workshop/seats:enter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter Seat
+         * @description Take the seat whose code this is, typed or from a link: set the seat cookie for this Run's hostname only. Open to
+         *     anyone, since the code is what lets them in. Any number of devices can take one seat. A code no seat has is
+         *     refused with a 404.
+         */
+        post: operations["enter_seat_api_v1_workshop_seats_enter_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1716,10 +1762,10 @@ export interface components {
          * @description A player's prices for one Trading period, as the whole room sees them (#1299).
          */
         PlayerQuotes: {
-            /** Account Id */
-            account_id: number;
-            /** Username */
-            username: string;
+            /** Seat Id */
+            seat_id: number;
+            /** Name */
+            name: string;
             /**
              * Sell
              * @description The sell price of each facility type they had operating
@@ -2090,10 +2136,10 @@ export interface components {
          * @description One player's score after the Rounds completed so far, and what it adds up from.
          */
         Score: {
-            /** Account Id */
-            account_id: number;
-            /** Username */
-            username: string;
+            /** Seat Id */
+            seat_id: number;
+            /** Name */
+            name: string;
             /**
              * Team
              * @description The player's team, or None in a Run without teams
@@ -2238,10 +2284,10 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Account Ids
+             * Seat Ids
              * @description The team's players, in the order they joined. A member who never entered has no player, so is left out
              */
-            account_ids: number[];
+            seat_ids: number[];
             /** Operating Profit */
             operating_profit: number;
             /** Investments */
@@ -2412,7 +2458,7 @@ export interface components {
              * @enum {string}
              */
             role: "player" | "facilitator";
-            /** @description The account's player, or null for a facilitator, who runs the session and does not play */
+            /** @description The seat's player, or null for the facilitator, who runs the session and does not play */
             player: components["schemas"]["WorkshopPlayerOut"] | null;
         };
         /**
@@ -2819,10 +2865,10 @@ export interface components {
          * @description A player in the Run, as everyone in it sees them.
          */
         WorkshopMemberOut: {
-            /** Account Id */
-            account_id: number;
-            /** Username */
-            username: string;
+            /** Seat Id */
+            seat_id: number;
+            /** Name */
+            name: string;
             /**
              * Team
              * @description The player's team, or null in a Run without teams
@@ -3040,13 +3086,13 @@ export interface components {
         };
         /**
          * WorkshopPlayerOut
-         * @description The calling account's own player in the Run.
+         * @description The calling seat's own player in the Run.
          */
         WorkshopPlayerOut: {
-            /** Account Id */
-            account_id: number;
-            /** Username */
-            username: string;
+            /** Seat Id */
+            seat_id: number;
+            /** Name */
+            name: string;
             /**
              * Team
              * @description The player's team, or null in a Run without teams
@@ -3054,6 +3100,11 @@ export interface components {
             team: string | null;
             /** Money */
             money: number;
+            /**
+             * Code
+             * @description The seat's code, which enters the seat from another device
+             */
+            code: string;
         };
         /**
          * WorkshopPoolSeriesOut
@@ -3243,6 +3294,60 @@ export interface components {
             hourly_price: (number | null)[];
         };
         /**
+         * WorkshopSeatCodeIn
+         * @description A seat code, as someone typed it or as a link carried it.
+         */
+        WorkshopSeatCodeIn: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * WorkshopSeatEnteredOut
+         * @description The seat a code entered.
+         */
+        WorkshopSeatEnteredOut: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * WorkshopSeatIn
+         * @description A seat the facilitator creates (ADR-0012).
+         */
+        WorkshopSeatIn: {
+            /**
+             * Name
+             * @description The name the scoreboard shows
+             */
+            name: string;
+            /**
+             * Team
+             * @description The seat's team. Required in a Run with teams, and refused in one without
+             */
+            team?: string | null;
+        };
+        /**
+         * WorkshopSeatOut
+         * @description A seat, as the facilitator sees it (ADR-0012).
+         */
+        WorkshopSeatOut: {
+            /** Seat Id */
+            seat_id: number;
+            /** Name */
+            name: string;
+            /** Team */
+            team: string | null;
+            /**
+             * Code
+             * @description The code that enters the seat, such as K7QF-2MXP
+             */
+            code: string;
+            /**
+             * Entered
+             * @description Whether anyone has entered the Run from the seat, so it has a player
+             */
+            entered: boolean;
+        };
+        /**
          * WorkshopSelectionIn
          * @description One facility to add to the calling player's selection.
          */
@@ -3346,7 +3451,7 @@ export interface components {
             name: string;
             /**
              * Members
-             * @description The usernames on the team, including any who have not entered
+             * @description The names of the seats on the team, including any nobody has entered
              */
             members: string[];
         };
@@ -3482,7 +3587,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "USER_NOT_FOUND" | "NOT_AUTHENTICATED" | "INSTANCE_ACCESS_DENIED" | "LOBBY_SERVICE_UNAVAILABLE" | "TEMPORARY_ACCOUNT_IN_FREEPLAY" | "USER_IS_NOT_A_PLAYER" | "ACCOUNT_IS_NOT_A_FACILITATOR" | "INSTANCE_NOT_PRIVATE" | "JOIN_LINK_INVALID" | "JOIN_LINK_CLOSED" | "WORKSHOP_SESSION_FINISHED" | "WORKSHOP_NO_PHASE_RUNNING" | "WORKSHOP_INVESTMENT_CLOSED" | "WORKSHOP_FACILITY_NOT_OFFERED" | "WORKSHOP_NOT_ENOUGH_MONEY" | "WORKSHOP_FACILITY_LIMIT_REACHED" | "WORKSHOP_NOT_SELECTED" | "WORKSHOP_PRICE_SETTING_CLOSED" | "WORKSHOP_PRICE_BELOW_FLOOR" | "WORKSHOP_PRICE_ABOVE_CEILING" | "WORKSHOP_NOT_STORAGE" | "WORKSHOP_FUEL_NOT_MANUAL" | "WORKSHOP_FUEL_NOT_BURNED" | "WORKSHOP_SETTLEMENT_RUNNING" | "WORKSHOP_ROUND_LOCKED" | "WORKSHOP_LEVERS_INVALID" | "WORKSHOP_NO_EVENTS_IN_ROUND_ONE" | "WORKSHOP_RECAP_NOT_OPEN" | "WORKSHOP_NO_VOTE" | "WORKSHOP_NO_VOTE_IN_ROUND_ONE" | "WORKSHOP_CARBON_TAX_PASSED" | "WORKSHOP_NO_SUCH_ROUND" | "WORKSHOP_INVALID_PICK" | "WORKSHOP_INVALID_FUEL_QUANTITY" | "WORKSHOP_NO_PERIOD_RECORD" | "WORKSHOP_NO_MARKET_PRICES" | "WORKSHOP_NO_SUCH_DAYS" | "WORKSHOP_NO_SUCH_POINT" | "WORKSHOP_GRID_DOWN" | "WORKSHOP_LOAN_LAST_ROUND" | "WORKSHOP_LOAN_TAKEN" | "WORKSHOP_NO_LOAN" | "WORKSHOP_LOAN_FINAL" | "WORKSHOP_LOAN_NEEDED" | "WORKSHOP_LAST_RECAP_OPEN" | "WORKSHOP_NOT_ON_A_TEAM" | "WORKSHOP_NO_SUCH_TEAM" | "WORKSHOP_FEEDBACK_NOT_OPEN";
+        ErrorCode: "USER_NOT_FOUND" | "NOT_AUTHENTICATED" | "INSTANCE_ACCESS_DENIED" | "LOBBY_SERVICE_UNAVAILABLE" | "TEMPORARY_ACCOUNT_IN_FREEPLAY" | "USER_IS_NOT_A_PLAYER" | "ACCOUNT_IS_NOT_A_FACILITATOR" | "INSTANCE_NOT_PRIVATE" | "JOIN_LINK_INVALID" | "JOIN_LINK_CLOSED" | "WORKSHOP_SESSION_FINISHED" | "WORKSHOP_NO_PHASE_RUNNING" | "WORKSHOP_INVESTMENT_CLOSED" | "WORKSHOP_FACILITY_NOT_OFFERED" | "WORKSHOP_NOT_ENOUGH_MONEY" | "WORKSHOP_FACILITY_LIMIT_REACHED" | "WORKSHOP_NOT_SELECTED" | "WORKSHOP_PRICE_SETTING_CLOSED" | "WORKSHOP_PRICE_BELOW_FLOOR" | "WORKSHOP_PRICE_ABOVE_CEILING" | "WORKSHOP_NOT_STORAGE" | "WORKSHOP_FUEL_NOT_MANUAL" | "WORKSHOP_FUEL_NOT_BURNED" | "WORKSHOP_SETTLEMENT_RUNNING" | "WORKSHOP_ROUND_LOCKED" | "WORKSHOP_LEVERS_INVALID" | "WORKSHOP_NO_EVENTS_IN_ROUND_ONE" | "WORKSHOP_RECAP_NOT_OPEN" | "WORKSHOP_NO_VOTE" | "WORKSHOP_NO_VOTE_IN_ROUND_ONE" | "WORKSHOP_CARBON_TAX_PASSED" | "WORKSHOP_NO_SUCH_ROUND" | "WORKSHOP_INVALID_PICK" | "WORKSHOP_INVALID_FUEL_QUANTITY" | "WORKSHOP_NO_PERIOD_RECORD" | "WORKSHOP_NO_MARKET_PRICES" | "WORKSHOP_NO_SUCH_DAYS" | "WORKSHOP_NO_SUCH_POINT" | "WORKSHOP_GRID_DOWN" | "WORKSHOP_LOAN_LAST_ROUND" | "WORKSHOP_LOAN_TAKEN" | "WORKSHOP_NO_LOAN" | "WORKSHOP_LOAN_FINAL" | "WORKSHOP_LOAN_NEEDED" | "WORKSHOP_LAST_RECAP_OPEN" | "WORKSHOP_NOT_ON_A_TEAM" | "WORKSHOP_NO_SUCH_TEAM" | "WORKSHOP_NO_SUCH_SEAT" | "WORKSHOP_SEAT_NAME_TAKEN" | "WORKSHOP_FEEDBACK_NOT_OPEN";
     };
     responses: never;
     parameters: never;
@@ -3730,6 +3835,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkshopEntryOut"];
+                };
+            };
+        };
+    };
+    get_seats_api_v1_workshop_seats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkshopSeatOut"][];
+                };
+            };
+        };
+    };
+    create_seat_api_v1_workshop_seats_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkshopSeatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkshopSeatOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enter_seat_api_v1_workshop_seats_enter_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkshopSeatCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkshopSeatEnteredOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

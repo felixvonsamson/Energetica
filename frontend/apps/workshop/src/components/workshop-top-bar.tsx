@@ -8,7 +8,9 @@
  * the button that opens the price-setting panel (#1002), which shows a clock
  * badge while the price-setting window is open. Everyone gets a small button
  * that opens the control room, the projector's dashboard, in a new tab (#1289).
- * The account menu leads back to the lobby and logs out (#1249).
+ * The facilitator's account menu leads back to the lobby and logs out (#1249).
+ * A player has no account, only a seat (ADR-0012), so their menu shows the
+ * seat's code instead, which enters the seat from another device.
  *
  * On a phone, the buttons on the right show only their icons, so the bar fits
  * without scrolling.
@@ -22,6 +24,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
     DropdownMenuTrigger,
 } from "@energetica/ui/components/dropdown-menu";
 import { Money } from "@energetica/ui/components/money";
@@ -122,19 +125,18 @@ export function WorkshopTopBar({
                     <AdvanceButton session={session} />
                 )}
                 <ControlRoomButton />
-                {entry && (
-                    <AccountMenu
+                {entry?.player ? (
+                    <SeatMenu
                         name={
-                            entry.player ? (
-                                <PlayerName
-                                    username={entry.player.username}
-                                    team={entry.player.team}
-                                />
-                            ) : (
-                                "Facilitator"
-                            )
+                            <PlayerName
+                                name={entry.player.name}
+                                team={entry.player.team}
+                            />
                         }
+                        code={entry.player.code}
                     />
+                ) : (
+                    entry && <AccountMenu name="Facilitator" />
                 )}
             </div>
         </header>
@@ -210,9 +212,43 @@ function Cash() {
 }
 
 /**
- * The account button: a person icon and the account name, which opens a menu
- * leading back to the lobby or logging out. Logging out goes through the lobby,
- * which clears the session cookie every Run shares (ADR-0002).
+ * The seat button: a person icon and the seat's name, which opens a menu
+ * showing the seat's code. Anyone with the code can enter the seat from another
+ * device, at `/app/seat/<code>` or by typing it in. A seat has no lobby
+ * account, so there is no lobby to go back to and nothing to log out of.
+ */
+function SeatMenu({ name, code }: { name: ReactNode; code: string }) {
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" aria-label="Seat menu">
+                    <CircleUser className="size-4" />
+                    <span className="hidden max-w-48 truncate sm:inline">
+                        {name}
+                    </span>
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="font-normal">
+                    <div className="text-muted-foreground text-xs">
+                        Seat code
+                    </div>
+                    <div className="font-mono text-base tracking-wider">
+                        {code}
+                    </div>
+                    <div className="text-muted-foreground text-xs">
+                        Enter it on another device to play from this seat.
+                    </div>
+                </DropdownMenuLabel>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+/**
+ * The facilitator's account button: a person icon and their role, which opens a
+ * menu leading back to the lobby or logging out. Logging out goes through the
+ * lobby, which clears the session cookie every Run shares (ADR-0002).
  */
 function AccountMenu({ name }: { name: ReactNode }) {
     return (

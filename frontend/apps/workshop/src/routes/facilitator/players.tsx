@@ -83,7 +83,7 @@ function TeamSections({
     teams: ApiSchema<"WorkshopTeamOut">[];
     players: ApiSchema<"WorkshopMemberOut">[];
 }) {
-    const entered = new Set(players.map((player) => player.username));
+    const entered = new Set(players.map((player) => player.name));
     const onRoster = new Set(members);
     const onTeam = new Set(teams.flatMap((team) => team.members));
     const noTeam = members.filter((username) => !onTeam.has(username));

@@ -81,7 +81,7 @@ const COLUMNS = [
 export function Scoreboard() {
     const scoreboard = useWorkshopScoreboard();
     const { data: entry } = useWorkshopEntry();
-    const me = entry?.player?.account_id;
+    const me = entry?.player?.seat_id;
 
     if (scoreboard.isError) {
         return (
@@ -148,14 +148,12 @@ function TeamTable({
     scores: Score[];
     me: number | undefined;
 }) {
-    const usernames = new Map(
-        scores.map((row) => [row.account_id, row.username]),
-    );
+    const usernames = new Map(scores.map((row) => [row.seat_id, row.name]));
     const bonus = hasBonus(teams);
     return (
         <ScoreTable label="Team" bonusColumn={bonus}>
             {teams.map((team, index) => {
-                const mine = me !== undefined && team.account_ids.includes(me);
+                const mine = me !== undefined && team.seat_ids.includes(me);
                 return (
                     <tr
                         key={team.name}
@@ -178,7 +176,7 @@ function TeamTable({
                                 )}
                             </div>
                             <div className="text-xs text-muted-foreground">
-                                {team.account_ids
+                                {team.seat_ids
                                     .map((id) => usernames.get(id))
                                     .join(", ")}
                             </div>
@@ -210,18 +208,18 @@ function PlayerTable({
         <ScoreTable label="Player" teamColumn={hasTeams}>
             {scores.map((row, index) => (
                 <tr
-                    key={row.account_id}
+                    key={row.seat_id}
                     className={cn(
                         "border-b border-border/30",
-                        row.account_id === me && "bg-primary/10",
+                        row.seat_id === me && "bg-primary/10",
                     )}
                 >
                     <td className="py-2 px-4 text-right font-mono">
                         {index + 1}
                     </td>
                     <td className="py-2 px-4 font-medium">
-                        {row.username}
-                        {row.account_id === me && (
+                        {row.name}
+                        {row.seat_id === me && (
                             <span className="text-muted-foreground">
                                 {" "}
                                 (you)
