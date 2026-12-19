@@ -251,7 +251,7 @@ export function ResourcesOverviewTable({
                         <th className="py-3 px-4 text-center font-semibold">
                             <button
                                 onClick={handleToggleAll}
-                                className="px-3 py-1 text-xs font-semibold bg-brand hover:bg-brand/80 text-white rounded transition-colors"
+                                className="px-3 py-1 text-xs font-semibold bg-primary hover:bg-primary/80 text-primary-foreground rounded transition-colors"
                             >
                                 {allHidden ? "Show All" : "Hide All"}
                             </button>
@@ -295,7 +295,7 @@ export function ResourcesOverviewTable({
                                         }
                                         className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                             isVisible
-                                                ? "bg-brand hover:bg-brand/80 text-white"
+                                                ? "bg-primary hover:bg-primary/80 text-primary-foreground"
                                                 : "bg-gray-300 hover:bg-gray-400 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-300"
                                         }`}
                                     >

@@ -55,7 +55,7 @@ export function RecapMapTooltip({
                     {ownerName ? (
                         <span>{ownerName}</span>
                     ) : (
-                        <span className="text-brand-green dark:text-gray-100">
+                        <span className="text-fg-brand dark:text-gray-100">
                             Vacant tile
                         </span>
                     )}

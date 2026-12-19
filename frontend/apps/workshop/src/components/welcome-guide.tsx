@@ -103,7 +103,7 @@ function GuideStep({
         <li className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:gap-6">
             <div className="min-w-0 space-y-1 lg:flex-1">
                 <TypographyH3 className="flex items-center gap-2 text-xl">
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand text-sm text-fg-on-brand">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">
                         {number}
                     </span>
                     {title}

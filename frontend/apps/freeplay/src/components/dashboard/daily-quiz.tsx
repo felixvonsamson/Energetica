@@ -28,7 +28,7 @@ export function DailyQuizButton() {
             className={cn(
                 "relative bg-card hover:bg-muted",
                 "p-6 rounded-lg text-center transition-colors block w-full",
-                "border border-transparent hover:border-pine dark:hover:border-brand-green",
+                "border border-transparent hover:border-primary",
             )}
         >
             {showDot && (
@@ -135,7 +135,7 @@ export function DailyQuizSection() {
 
         if (!hasAnswered) {
             // Before answering - normal clickable button
-            return `${baseClass} bg-card border-1 border-border hover:bg-muted hover:border-brand hover:shadow-md text-foreground disabled:opacity-50 disabled:cursor-not-allowed`;
+            return `${baseClass} bg-card border-1 border-border hover:bg-muted hover:border-primary hover:shadow-md text-foreground disabled:opacity-50 disabled:cursor-not-allowed`;
         }
 
         // After answering - show feedback

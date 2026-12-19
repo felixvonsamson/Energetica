@@ -119,7 +119,6 @@
     --color-border-highlight: var(--border-highlight);
 
     /* Brand */
-    --color-brand: var(--brand);
     --color-brand-secondary: var(--brand-secondary);
 
     /* Feedback (info, warning, success and destructive are bridged above) */
@@ -217,8 +216,8 @@
         /* the border of a surface-highlight element */
         --border-highlight: var(--color-bone-600);
 
-        /* Brand: the pine-green action colour */
-        --brand: var(--color-pine-700);
+        /* A second green, for fills that sit beside the primary green, such
+           as a progress bar's fill or a selected chat */
         --brand-secondary: var(--color-pine-500);
 
         /* Feedback. Errors use --destructive, above. */
@@ -453,8 +452,6 @@
         --border-brand: var(--color-pine-500);
         --border-highlight: var(--color-bone-600);
 
-        /* Brand */
-        --brand: var(--color-pine-500);
         --brand-secondary: var(--color-pine-700);
 
         /* Feedback */

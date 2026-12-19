@@ -212,7 +212,7 @@ function SignUpForm({ returnSlug }: { returnSlug: string | undefined }) {
                             <Link
                                 to="/login"
                                 search={{ return: returnSlug }}
-                                className="text-brand-green hover:opacity-80 transition-opacity font-medium underline"
+                                className="text-fg-brand hover:opacity-80 transition-opacity font-medium underline"
                             >
                                 Log in here
                             </Link>

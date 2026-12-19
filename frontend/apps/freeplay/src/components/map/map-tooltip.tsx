@@ -60,7 +60,7 @@ export function MapTooltip({
                             className="justify-center"
                         />
                     ) : (
-                        <span className="text-brand-green dark:text-gray-100">
+                        <span className="text-fg-brand dark:text-gray-100">
                             Vacant tile
                         </span>
                     )}

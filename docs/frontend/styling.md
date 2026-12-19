@@ -48,7 +48,7 @@ greyscale: the page, cards, green panels and buttons should each be clearly dist
 
 Two token sets exist side by side. The shadcn set (`background`, `card`, `primary`, …) is the one
 most code uses, and the shared components in `@energetica/ui` are built on it. The newer set
-(`surface-*`, `fg-*`, `border-*`, `brand`) adds names the shadcn set lacks. Use whichever has the
+(`surface-*`, `fg-*`, `border-*`) adds names the shadcn set lacks. Use whichever has the
 name you need; don't add a third name for a colour that already has one.
 
 | Use                                       | Token                                                | Tailwind classes                             |
@@ -128,7 +128,7 @@ import { cn } from "@energetica/ui/lib/utils";
 <button
     className={cn(
         "px-4 py-2 rounded",
-        isActive && "bg-brand text-white",
+        isActive && "bg-primary text-primary-foreground",
         isDisabled && "opacity-50 cursor-not-allowed"
     )}
 >

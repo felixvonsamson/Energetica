@@ -38,7 +38,7 @@ export function TechnologyItem({
         <Card
             className={cn(
                 "cursor-pointer transition-all duration-200",
-                "hover:border-brand-green hover:scale-105",
+                "hover:border-primary hover:scale-105",
                 "flex flex-col h-full",
                 isLocked && "opacity-75",
             )}

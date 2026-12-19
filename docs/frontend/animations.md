@@ -56,7 +56,7 @@ Use consistent timing across the app:
 
 ```ts
 // Buttons, cards, interactive elements
-className = "transition-colors duration-150 hover:bg-brand";
+className = "transition-colors duration-150 hover:bg-muted";
 
 // With shadow
 className = "transition-all duration-150 hover:shadow-md hover:scale-[1.02]";
@@ -139,7 +139,7 @@ className = "dark:bg-green-900/20 dark:border-green-500 dark:text-green-300";
 
 ```ts
 // Before answering - subtle hover
-className="border-2 border-pine hover:border-brand-green hover:shadow-md
+className="border-2 border-border hover:border-primary hover:shadow-md
            transition-all duration-300 ease-out"
 
 // After correct answer - muted green
@@ -151,7 +151,7 @@ className="bg-green-50 dark:bg-green-900/20 border-2 border-green-600
 
 ```ts
 // Standard button pattern
-className="bg-tan-green hover:bg-brand text-white
+className="bg-primary hover:bg-primary/90 text-primary-foreground
            transition-colors duration-150
            disabled:opacity-50 disabled:cursor-not-allowed"
 ```

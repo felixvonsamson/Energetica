@@ -28,15 +28,15 @@ export function ProgressBar({
                         </span>
                     )}
                     {showPercentage && (
-                        <span className="text-sm text-gray-600 dark:text-gray-400">
+                        <span className="text-sm text-muted-foreground">
                             {percentage.toFixed(0)}%
                         </span>
                     )}
                 </div>
             )}
-            <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
+            <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
                 <div
-                    className="bg-brand h-full rounded-full transition-all duration-300"
+                    className="bg-primary h-full rounded-full transition-all duration-300"
                     style={{ width: `${percentage}%` }}
                 />
             </div>
