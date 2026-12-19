@@ -1,4 +1,5 @@
-"""Players' feedback on a Workshop Run: how fun it was, how well it taught the electricity market, and a comment.
+"""
+Players' feedback on a Workshop Run: how fun it was, how well it taught the electricity market, and a comment.
 
 Once the session is :class:`~energetica.workshop.session.Finished` and the final scores are up, each player can rate
 the game. Each player has one response. Sending it again replaces it.
@@ -9,7 +10,15 @@ to extract: ``scripts/download-instance.sh`` backs them up with the rest of ``in
 
     sqlite3 -header -csv instance/workshop_feedback.sqlite3 "SELECT * FROM feedback"
 
-prints them as CSV. Each row names its Run, so the tables of several Runs can be put together.
+prints them as CSV. Each row names its Run and its session, so the tables of several Runs can be put together.
+
+A response is keyed by its session's id and its seat's id (ADR-0012). Seat ids start again from 1 in each session, so
+the session's id keeps a new session's seat 1 from replacing the feedback of an earlier session's.
+
+The table's version is SQLite's ``PRAGMA user_version``, as for the lobby's database. Version 0 is the table from
+before seats, keyed by account. Opening the database migrates it to the current version in one transaction: each
+response sent by account keeps its data, under the session id :data:`BEFORE_SEATS`, with the account's id where the
+seat id goes. A database stamped newer than this code is refused.
 """
 
 from __future__ import annotations
@@ -29,18 +38,66 @@ FEEDBACK_PATH = Path("instance/workshop_feedback.sqlite3")
 # The longest comment a player can send, in characters.
 COMMENT_MAX_LENGTH = 4000
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS feedback (
-    account_id INTEGER PRIMARY KEY,
+#: The current version of the database's schema, kept in ``PRAGMA user_version``.
+FEEDBACK_SCHEMA_VERSION = 1
+
+#: The session id of the responses sent before seats, by account. No real session has it: those are random hex.
+BEFORE_SEATS = "before-seats"
+
+_CREATE_FEEDBACK = """
+CREATE TABLE feedback (
+    session_id TEXT NOT NULL,
+    seat_id INTEGER NOT NULL,
     run_slug TEXT,
-    username TEXT NOT NULL,
+    name TEXT NOT NULL,
     team TEXT,
     fun INTEGER NOT NULL CHECK (fun BETWEEN 1 AND 5),
     teaching INTEGER NOT NULL CHECK (teaching BETWEEN 1 AND 5),
     comment TEXT,
-    submitted_at TEXT NOT NULL
+    submitted_at TEXT NOT NULL,
+    PRIMARY KEY (session_id, seat_id)
 )
 """
+
+
+class FeedbackSchemaTooNewError(RuntimeError):
+    """Raised when the feedback database is stamped with a version newer than this code knows."""
+
+
+def _upgrade(connection: sqlite3.Connection, path: Path) -> None:
+    """Bring the database up to :data:`FEEDBACK_SCHEMA_VERSION` in one transaction, creating its table if absent."""
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version > FEEDBACK_SCHEMA_VERSION:
+            raise FeedbackSchemaTooNewError(
+                f"{path} is at version {version}, but this code only knows up to {FEEDBACK_SCHEMA_VERSION}"
+            )
+        if version < FEEDBACK_SCHEMA_VERSION:
+            has_table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'feedback'"
+            ).fetchone()
+            if has_table is None:
+                connection.execute(_CREATE_FEEDBACK)
+            else:
+                _migrate_from_accounts(connection)
+            connection.execute(f"PRAGMA user_version = {FEEDBACK_SCHEMA_VERSION}")
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+    connection.execute("COMMIT")
+
+
+def _migrate_from_accounts(connection: sqlite3.Connection) -> None:
+    """Rebuild the table from before seats, keyed by account, as the current one, keeping every response."""
+    connection.execute("ALTER TABLE feedback RENAME TO feedback_by_account")
+    connection.execute(_CREATE_FEEDBACK)
+    connection.execute(
+        "INSERT INTO feedback (session_id, seat_id, run_slug, name, team, fun, teaching, comment, submitted_at) "
+        "SELECT ?, account_id, run_slug, username, team, fun, teaching, comment, submitted_at FROM feedback_by_account",
+        (BEFORE_SEATS,),
+    )
+    connection.execute("DROP TABLE feedback_by_account")
 
 
 class FeedbackNotOpenError(WorkshopError):
@@ -64,30 +121,37 @@ class WorkshopFeedback(BaseModel):
 class FeedbackStore:
     """The SQLite database at :attr:`path` that holds every player's feedback. Created on the first write."""
 
-    def __init__(self, path: Path, *, run_slug: str | None) -> None:
+    def __init__(self, path: Path, *, run_slug: str | None, session_id: str) -> None:
         self.path = path
         self.run_slug = run_slug
+        self.session_id = session_id
+        self._upgraded = False
 
     def _connect(self) -> sqlite3.Connection:
+        """A connection to the database, migrated to the current version. Migrated once per store."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path)
-        connection.execute(_SCHEMA)
-        return connection
+        if not self._upgraded:
+            # isolation_level=None turns off the sqlite3 module's own transactions, so the upgrade's are the only ones.
+            with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
+                _upgrade(connection, self.path)
+            self._upgraded = True
+        return sqlite3.connect(self.path)
 
     def save(
-        self, *, account_id: int, username: str, team: str | None, feedback: WorkshopFeedback, submitted_at: datetime
+        self, *, seat_id: int, name: str, team: str | None, feedback: WorkshopFeedback, submitted_at: datetime
     ) -> None:
         """Save ``feedback`` as the player's response, in place of any they sent before."""
         comment = (feedback.comment or "").strip() or None
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 "INSERT OR REPLACE INTO feedback "
-                "(account_id, run_slug, username, team, fun, teaching, comment, submitted_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "(session_id, seat_id, run_slug, name, team, fun, teaching, comment, submitted_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    account_id,
+                    self.session_id,
+                    seat_id,
                     self.run_slug,
-                    username,
+                    name,
                     team,
                     feedback.fun,
                     feedback.teaching,
@@ -96,13 +160,14 @@ class FeedbackStore:
                 ),
             )
 
-    def get(self, account_id: int) -> WorkshopFeedback | None:
-        """The player's response, or ``None`` if they have not sent one."""
+    def get(self, seat_id: int) -> WorkshopFeedback | None:
+        """The seat's response in this session, or ``None`` if it has not sent one."""
         if not self.path.exists():
             return None
         with closing(self._connect()) as connection:
             row = connection.execute(
-                "SELECT fun, teaching, comment FROM feedback WHERE account_id = ?", (account_id,)
+                "SELECT fun, teaching, comment FROM feedback WHERE session_id = ? AND seat_id = ?",
+                (self.session_id, seat_id),
             ).fetchone()
         if row is None:
             return None

@@ -42,9 +42,9 @@ def run(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModuleType]:
 class _FakeApi:
     """Stands in for the bot's ``Api``. Its fuel lines say the player burns coal only."""
 
-    account_id = 1
+    seat_id = 1
 
-    def __init__(self, username: str) -> None:
+    def __init__(self, username: str, *, code: str) -> None:
         self.username = username
 
     def fuel(self) -> WorkshopFuelOut:
@@ -76,7 +76,7 @@ class _FakeHistory:
 def test_bot_context_holds_only_the_fuels_its_facilities_burn(run: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run, "Api", _FakeApi)
     strategy = run.Strategy()
-    bot = run.Bot(strategy, live=False)
+    bot = run.Bot(strategy, code="AAAA-AAAA", live=False)
 
     ctx = bot.context(WorkshopSessionOut.model_construct(), Investment(round=1), _FakeHistory())
 

@@ -69,12 +69,12 @@ class History:
 
 
 class Bot:
-    """One bot account and the strategy that plays it."""
+    """One bot, in a seat named after its strategy, and the strategy that plays it."""
 
-    def __init__(self, strategy: Strategy, *, live: bool):
+    def __init__(self, strategy: Strategy, *, code: str, live: bool):
         self.strategy = strategy
         self.name = strategy.name
-        self.api = Api(strategy.name)
+        self.api = Api(strategy.name, code=code)
         self.live = live
         self.memory: dict[str, Any] = {}
         self.handled: set[Checkpoint] = set()
@@ -89,7 +89,7 @@ class Bot:
             except ApiError:
                 pass
         fuel = self.api.fuel()
-        me = self.api.account_id or next(p.account_id for p in session.players if p.username == self.name)
+        me = self.api.seat_id or next(p.seat_id for p in session.players if p.name == self.name)
         return Ctx(
             me=me,
             session=session,
@@ -216,9 +216,21 @@ def load_plan(name: str | None) -> Plan | None:
     return Plan.model_validate_json(path.read_text())
 
 
-def make_bots(names: list[str], seed: int, *, live: bool) -> list[Bot]:
+def make_bots(names: list[str], seed: int, facilitator: Facilitator, *, live: bool) -> list[Bot]:
+    """
+    A bot for each of ``names``, each in a seat named after it, which ``facilitator`` creates the first time. In a
+    Run with teams, the bots are dealt out over the teams in turn.
+    """
     strategies = {**PERSONAS, STAND_IN.name: STAND_IN}
-    return [Bot(strategies[name](seed=seed), live=live) for name in names]
+    teams = facilitator.team_names()
+    return [
+        Bot(
+            strategies[name](seed=seed),
+            code=facilitator.seat_code(name, None if teams is None else teams[index % len(teams)]),
+            live=live,
+        )
+        for index, name in enumerate(names)
+    ]
 
 
 def balance_summary(bots: list[Bot], round_count: int) -> None:
@@ -241,14 +253,16 @@ def scoreboard(api: Api) -> None:
     log("player     score = operating profit - investments - carbon tax + residual value")
     for score in api.scoreboard().scores:
         parts = (score.score, score.operating_profit, score.investments, score.carbon_tax, score.residual_value)
-        log(f"{score.username:9s} " + "".join(f"{part / 1e6:10.1f}" for part in parts))
+        log(f"{score.name:9s} " + "".join(f"{part / 1e6:10.1f}" for part in parts))
 
 
 # --- commands --------------------------------------------------------------------------------------------------
 
 
 def setup(args: argparse.Namespace) -> None:
-    """Create the facilitator, bot and player accounts, and put them on the Run's roster."""
+    """Create the facilitator's account and grant it the Run. Bots and players take seats instead (ADR-0012), which
+    ``live`` and ``headless`` create through the facilitator.
+    """
     remote = [
         f"{variable}={url}"
         for variable in ("ENERGETICA_LOBBY_URL", "ENERGETICA_APP_URL")
@@ -256,47 +270,42 @@ def setup(args: argparse.Namespace) -> None:
     ]
     if remote:
         sys.exit(
-            f"setup only works on a local Run, but {' and '.join(remote)}. It creates accounts through the local "
-            "lobby service and gives every account the password <name>1234, including the facilitator. On a deployed "
-            "Run, an operator creates the accounts on the server with random passwords; pass those to the bots with "
-            "ENERGETICA_BOT_PASSWORDS."
+            f"setup only works on a local Run, but {' and '.join(remote)}. It creates the facilitator's account "
+            "through the local lobby service with the password <name>1234. On a deployed Run, pass the facilitator's "
+            "password to the bots with ENERGETICA_FACILITATOR_PASSWORD or ENERGETICA_BOT_PASSWORDS."
         )
     # Only this command needs the backend.
     from energetica.identity.lobby_service_client import LobbyServiceClient  # noqa: PLC0415
 
     service = LobbyServiceClient.connect("workshop-bots", socket_path=Path(LOBBY_SERVICE_SOCKET))
-    names = [args.facilitator, args.player, *PERSONAS]
-    account_ids = {}
-    for name in names:
-        account = service.get_account_by_username(name)
-        account_ids[name] = (
-            account.account_id
-            if account is not None
-            else service.create_account(username=name, password=f"{name}1234").account_id
-        )
-    service.grant_facilitator(account_ids[args.facilitator], slug=SLUG)
-    for name in [args.player, *PERSONAS]:
-        service.add_run_member(SLUG, account_ids[name])
-    log(f"accounts ready, each with the password <name>1234: {', '.join(names)}")
+    name = args.facilitator
+    account = service.get_account_by_username(name)
+    account_id = (
+        account.account_id
+        if account is not None
+        else service.create_account(username=name, password=f"{name}1234").account_id
+    )
+    service.grant_facilitator(account_id, slug=SLUG)
+    log(f"facilitator ready: {name}, with the password {name}1234")
 
 
 def live(args: argparse.Namespace) -> None:
     """Enter the bots and play every checkpoint as the facilitator reaches it, until the session is over."""
     plan = load_plan(args.plan)
-    facilitator = None
-    if plan is not None:
-        # Log in first, so a missing facilitator password stops the script before any bot enters the Run.
-        try:
-            facilitator = Facilitator(args.facilitator)
-        except LoginError as error:
-            sys.exit(
-                f"cannot log in as the facilitator {args.facilitator} to apply the plan: {error}. Either provide its "
-                "password (in ENERGETICA_BOT_PASSWORDS or ENERGETICA_FACILITATOR_PASSWORD), or drop --plan and set "
-                "the levers on the console."
-            )
-    bots = make_bots(args.bots.split(","), args.seed, live=True)
+    # The facilitator creates the bots' seats, and the seat you play in.
+    try:
+        facilitator = Facilitator(args.facilitator)
+    except LoginError as error:
+        sys.exit(
+            f"cannot log in as the facilitator {args.facilitator} to create the seats: {error}. Provide its password "
+            "in ENERGETICA_BOT_PASSWORDS or ENERGETICA_FACILITATOR_PASSWORD."
+        )
+    bots = make_bots(args.bots.split(","), args.seed, facilitator, live=True)
     log(f"bots entered: {', '.join(bot.name for bot in bots)}")
-    if plan is not None and facilitator is not None:
+    teams = facilitator.team_names()
+    code = facilitator.seat_code(args.player, None if teams is None else teams[0])
+    log(f"your seat, {args.player}, has the code {code}: open /app/seat/<code> on the Run")
+    if plan is not None:
         # Once the session has started, some Rounds are locked and the server refuses the whole plan.
         if isinstance(facilitator.checkpoint(), NotStarted):
             facilitator.apply_plan(plan)
@@ -328,7 +337,7 @@ def live(args: argparse.Namespace) -> None:
 def headless(args: argparse.Namespace) -> None:
     """Play a whole session at once: the bots, a stand-in for the human player, and the facilitator."""
     facilitator = Facilitator(args.facilitator)
-    bots = make_bots([*args.bots.split(","), STAND_IN.name], args.seed, live=False)
+    bots = make_bots([*args.bots.split(","), STAND_IN.name], args.seed, facilitator, live=False)
     plan = load_plan(args.plan)
     if plan is not None:
         facilitator.apply_plan(plan)
@@ -364,9 +373,9 @@ def main() -> None:
     for name in ("setup", "live", "headless"):
         command = commands.add_parser(name)
         command.add_argument("--facilitator", default="prof", help="the facilitator's username")
-        if name == "setup":
-            command.add_argument("--player", default="player", help="the account you play with")
-        else:
+        if name == "live":
+            command.add_argument("--player", default="player", help="the name of the seat you play in")
+        if name != "setup":
             command.add_argument("--bots", default=",".join(PERSONAS), help="which personas to run")
             command.add_argument("--plan", help="a plan in plans/ (blackout, blackout-full-season) or a JSON file")
             command.add_argument("--seed", type=int, default=1, help="changes the random choices of the bots")

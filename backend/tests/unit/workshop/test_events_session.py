@@ -9,13 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.demand_block import PER_PLAYER_BASE_AMPLITUDE
 from energetica.workshop.events import FiredEvent, InvalidPickError
 from energetica.workshop.facilities import CATALOG, FacilityId, Fuel
 from energetica.workshop.round_plan import PlannedEvent
 from energetica.workshop.session import Investment, Recap, TradingPeriod, WorkshopSession
+
+from ._seat_helpers import enter
 
 WORKSHOP_CONFIG = InstanceConfig.model_validate(
     {
@@ -54,14 +55,13 @@ def _session(path: Path, *, round_count: int = 3) -> WorkshopSession:
     enough to keep the lights on.
     """
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=_Clock())
-    for account_id in range(1, PLAYERS + 1):
-        account = Account(account_id=account_id, username=f"p{account_id}")
-        session.join(account).money = 1_000_000_000.0
+    for seat_id in range(1, PLAYERS + 1):
+        enter(session, f"p{seat_id}").money = 1_000_000_000.0
     session.advance()
-    for account_id in range(1, PLAYERS + 1):
+    for seat_id in range(1, PLAYERS + 1):
         for _ in range(COAL_BURNERS):
-            session.select(account_id, FacilityId.COAL_BURNER)
-        session.select(account_id, FacilityId.ONSHORE_WIND_TURBINE)
+            session.select(seat_id, FacilityId.COAL_BURNER)
+        session.select(seat_id, FacilityId.ONSHORE_WIND_TURBINE)
     return session
 
 

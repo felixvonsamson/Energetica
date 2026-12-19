@@ -36,6 +36,7 @@ from energetica.workshop.prices import PRICE_CEILING, PRICE_FLOOR, PriceSheet
 from energetica.workshop.round_format import RoundFormat
 from energetica.workshop.round_plan import EventStatus, RoundLevers
 from energetica.workshop.seasons import Season
+from energetica.workshop.seats import SEAT_NAME_MAX_LENGTH, Seat
 from energetica.workshop.session import Checkpoint, SettlementProgress
 from energetica.workshop.unlocks import Unlock
 from energetica.workshop.votes import Ballot
@@ -43,12 +44,13 @@ from energetica.workshop.weather import capacity_factor, expected_generation
 
 
 class WorkshopPlayerOut(BaseModel):
-    """The calling account's own player in the Run."""
+    """The calling seat's own player in the Run."""
 
-    account_id: int
-    username: str
+    seat_id: int
+    name: str
     team: str | None = Field(description="The player's team, or null in a Run without teams")
     money: float
+    code: str = Field(description="The seat's code, which enters the seat from another device")
 
 
 class WorkshopEntryOut(BaseModel):
@@ -56,15 +58,52 @@ class WorkshopEntryOut(BaseModel):
 
     role: Literal["player", "facilitator"]
     player: WorkshopPlayerOut | None = Field(
-        description="The account's player, or null for a facilitator, who runs the session and does not play"
+        description="The seat's player, or null for the facilitator, who runs the session and does not play"
     )
+
+
+class WorkshopSeatIn(BaseModel):
+    """A seat the facilitator creates (ADR-0012)."""
+
+    name: str = Field(
+        min_length=1, max_length=SEAT_NAME_MAX_LENGTH, pattern=r"\S", description="The name the scoreboard shows"
+    )
+    team: str | None = Field(
+        default=None, description="The seat's team. Required in a Run with teams, and refused in one without"
+    )
+
+
+class WorkshopSeatOut(BaseModel):
+    """A seat, as the facilitator sees it (ADR-0012)."""
+
+    seat_id: int
+    name: str
+    team: str | None
+    code: str = Field(description="The code that enters the seat, such as K7QF-2MXP")
+    entered: bool = Field(description="Whether anyone has entered the Run from the seat, so it has a player")
+
+    @classmethod
+    def from_seat(cls, seat: Seat, *, entered: bool) -> WorkshopSeatOut:
+        return cls(seat_id=seat.seat_id, name=seat.name, team=seat.team, code=seat.code, entered=entered)
+
+
+class WorkshopSeatCodeIn(BaseModel):
+    """A seat code, as someone typed it or as a link carried it."""
+
+    code: str = Field(max_length=32)
+
+
+class WorkshopSeatEnteredOut(BaseModel):
+    """The seat a code entered."""
+
+    name: str
 
 
 class WorkshopMemberOut(BaseModel):
     """A player in the Run, as everyone in it sees them."""
 
-    account_id: int
-    username: str
+    seat_id: int
+    name: str
     team: str | None = Field(description="The player's team, or null in a Run without teams")
 
 
@@ -72,7 +111,7 @@ class WorkshopTeamOut(BaseModel):
     """One of the Run's teams, as its config lists it (#1384)."""
 
     name: str
-    members: list[str] = Field(description="The usernames on the team, including any who have not entered")
+    members: list[str] = Field(description="The names of the seats on the team, including any nobody has entered")
 
 
 class WorkshopPhaseTimerOut(BaseModel):

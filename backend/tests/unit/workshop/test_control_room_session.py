@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.control_room import (
     FUEL_HISTORY_POINTS,
@@ -23,6 +22,8 @@ from energetica.workshop.fuel import CATALOG_FUEL_PRICES
 from energetica.workshop.round_plan import LeverChanges, PlannedEvent
 from energetica.workshop.seasons import SEASONS
 from energetica.workshop.session import Investment, TradingPeriod, WorkshopSession
+
+from ._seat_helpers import enter
 
 WORKSHOP_CONFIG = InstanceConfig.model_validate(
     {
@@ -50,8 +51,7 @@ def _investing(path: Path, round_count: int = 3) -> WorkshopSession:
     keep the lights on.
     """
     session = _open(path, round_count)
-    account = Account(account_id=1, username="p1")
-    session.join(account).money = 1_000_000_000.0
+    enter(session, "p1").money = 1_000_000_000.0
     session.advance()
     for _ in range(6):
         session.select(1, FacilityId.COAL_BURNER)
@@ -287,7 +287,7 @@ def test_facilities_under_construction_do_not_count(tmp_path: Path) -> None:
 
 def test_a_room_with_nothing_built_is_sure_to_black_out(tmp_path: Path) -> None:
     session = _open(tmp_path / "session.json")
-    session.join(Account(account_id=1, username="p1"))
+    enter(session, "p1")
 
     outlook = session.control_room().capacity
 

@@ -77,10 +77,11 @@ def replayed_account(request: Request) -> Account | None:
     return request.scope.get(REPLAYED_ACCOUNT_SCOPE_KEY)
 
 
-def _resolve_token(token: str | None) -> Standing | None:
+def resolve_token(token: str | None) -> Standing | None:
     """
     The standing of the account behind a session token, or ``None`` for a missing, invalid or
-    expired token, or one for an account since deleted.
+    expired token, or one for an account since deleted. For a caller that reads the session cookie
+    itself, such as a Socket.IO connection.
     """
     if not token:
         return None
@@ -110,7 +111,7 @@ def get_standing(request: Request) -> Standing | None:
         if account is not None:
             standing = Standing(account=account, role="player", joined=True)
         else:
-            standing = _resolve_token(request.cookies.get(SESSION_COOKIE_NAME))
+            standing = resolve_token(request.cookies.get(SESSION_COOKIE_NAME))
         request.scope[_STANDING_SCOPE_KEY] = standing
     return request.scope[_STANDING_SCOPE_KEY]
 
@@ -247,7 +248,7 @@ def admit_socket_connection(environ: dict[str, Any]) -> Standing:
     cookie = SimpleCookie(environ.get("HTTP_COOKIE", ""))
     morsel = cookie.get(SESSION_COOKIE_NAME)
     try:
-        return _admit(_resolve_token(morsel.value if morsel is not None else None))
+        return _admit(resolve_token(morsel.value if morsel is not None else None))
     except HTTPException as exc:
         raise ConnectionRefusedError(str(exc.detail)) from exc
 

@@ -76,9 +76,12 @@ worked out, from the record in memory as it settles or from the saved one the fi
 
 from __future__ import annotations
 
+import json
 import math
 import random
+import secrets
 import threading
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
@@ -175,6 +178,7 @@ from energetica.workshop.round_plan import (
 )
 from energetica.workshop.score import Scoreboard, ranked, ranked_teams
 from energetica.workshop.seasons import SEASONS, Season
+from energetica.workshop.seats import SEAT_NAME_MAX_LENGTH, Seat, name_key, new_code, new_token, normalize_code
 from energetica.workshop.setup import open_workshop_run
 from energetica.workshop.storage import keep_what_fits
 from energetica.workshop.trading import (
@@ -197,7 +201,6 @@ from energetica.workshop.votes import CARBON_TAX_RATE, Ballot, VoteOutcome, carb
 from energetica.workshop.weather import AverageOutput, capacity_factor, representative_weather, season_output
 
 if TYPE_CHECKING:
-    from energetica.identity.account import Account
     from energetica.identity.instance_config import InstanceConfig
     from energetica.workshop.player import WorkshopPlayer
 
@@ -269,15 +272,39 @@ class SessionFinishedError(WorkshopError):
 
 
 class NotOnATeamError(WorkshopError):
-    """Raised when an account on no team enters a Run with teams as a player (#1384)."""
+    """Raised when creating a seat on no team in a Run with teams (#1384)."""
 
     code = WorkshopErrorCode.WORKSHOP_NOT_ON_A_TEAM
 
 
 class NoSuchTeamError(WorkshopError):
-    """Raised when setting a bonus multiplier for a team the Run does not have, or in a Run without teams."""
+    """
+    Raised when naming a team the Run does not have, or any team in a Run without teams: for a bonus multiplier or
+    a seat.
+    """
 
     code = WorkshopErrorCode.WORKSHOP_NO_SUCH_TEAM
+
+
+class NoSuchSeatError(WorkshopError):
+    """Raised when entering a seat the Run does not have (ADR-0012)."""
+
+    code = WorkshopErrorCode.WORKSHOP_NO_SUCH_SEAT
+    status_code = 404
+
+
+class SeatNameTakenError(WorkshopError):
+    """Raised when creating a seat with the name of another, ignoring case (ADR-0012)."""
+
+    code = WorkshopErrorCode.WORKSHOP_SEAT_NAME_TAKEN
+    status_code = 409
+
+
+class SavedWithAccountsError(ValueError):
+    """
+    Raised when opening a session saved before seats, whose players are accounts (ADR-0012). It is not converted:
+    the Run has to start over.
+    """
 
 
 class InvestmentClosedError(WorkshopError):
@@ -611,8 +638,8 @@ LOADED_RECORDS = 3
 
 
 class _SavedPlayer(BaseModel):
-    account_id: int
-    username: str
+    seat_id: int
+    name: str
     team: str | None
     money: float
     owned_facilities: list[OwnedFacility]
@@ -628,11 +655,21 @@ class _SavedPlayer(BaseModel):
     loan: Loan | None = None
 
 
+#: The version of the saved session's shape. A file without one was saved before seats, with accounts (ADR-0012).
+STATE_VERSION = 2
+
+
 class _SavedSession(BaseModel):
     """The JSON file a session is saved to."""
 
     model_config = {"extra": "forbid"}
 
+    version: Literal[2]
+    # A random id that tells this session apart from any earlier one of the same Run, whose seat ids it reuses.
+    session_id: str
+    seats: list[Seat]
+    # The id the next seat gets. Ids are never reused, so this is not worked out from the seats.
+    next_seat_id: int = Field(ge=1)
     checkpoint: Checkpoint
     round_count: int = Field(ge=1)
     # None for a session saved before Rounds could be added (#1298): its prices follow its Round count.
@@ -673,6 +710,9 @@ class WorkshopSession:
         path: Path,
         checkpoint: Checkpoint,
         round_count: int,
+        session_id: str | None = None,
+        seats: list[Seat] | None = None,
+        next_seat_id: int = 1,
         price_round_count: int | None = None,
         plans: list[RoundPlan] | None = None,
         timers: PhaseTimers | None = None,
@@ -696,8 +736,13 @@ class WorkshopSession:
         if round_count < 1:
             raise ValueError(f"a session needs at least one Round, not {round_count}")
         self.network = network
-        # The Run's teams from its config (#1384), or None for a Run without teams. Read when the session opens: a
-        # player's team is looked up from them when they first enter.
+        self.session_id = uuid.uuid4().hex if session_id is None else session_id
+        # The Run's seats by id, in the order they were created (ADR-0012). A seat gets a player in the network the
+        # first time someone enters it. Never changed in place, only replaced, so lookups can read it without the lock.
+        self._seats: dict[int, Seat] = {} if seats is None else {seat.seat_id: seat for seat in seats}
+        self._next_seat_id = next_seat_id
+        # The Run's teams from its config (#1384), or None for a Run without teams. Read when the session opens. Only
+        # their names count: each seat names its own team.
         self.teams = teams
         # Each team's bonus multiplier on its score, by team name, as the facilitator set it. A team left out is
         # multiplied by 1.
@@ -743,7 +788,7 @@ class WorkshopSession:
         # Each Round's peak demand, in W: the most the market cleared at one settlement point of its Trading periods,
         # overwritten whenever a period clears more (#1013). A Round no period has cleared in is left out.
         self.peak_demand = {} if peak_demand is None else peak_demand
-        # Each player's ballot in the vote in progress, by account id (#1014). Emptied when the vote is counted.
+        # Each player's ballot in the vote in progress, by seat id (#1014). Emptied when the vote is counted.
         self.ballots: dict[int, Ballot] = {} if ballots is None else ballots
         # Every vote's outcome, in order (#1014).
         self.vote_outcomes = [] if vote_outcomes is None else vote_outcomes
@@ -797,11 +842,13 @@ class WorkshopSession:
             )
             session._save(session.checkpoint, session.phase_timer)
             return session
-        saved = _SavedSession.model_validate_json(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        _refuse_saved_with_accounts(text, path)
+        saved = _SavedSession.model_validate_json(text)
         for player in saved.players:
             network.restore(
-                account_id=player.account_id,
-                username=player.username,
+                seat_id=player.seat_id,
+                name=player.name,
                 team=player.team,
                 money=player.money,
                 owned_facilities=player.owned_facilities,
@@ -820,6 +867,9 @@ class WorkshopSession:
             path=path,
             checkpoint=saved.checkpoint,
             round_count=saved.round_count,
+            session_id=saved.session_id,
+            seats=saved.seats,
+            next_seat_id=saved.next_seat_id,
             price_round_count=saved.price_round_count,
             plans=saved.plans,
             timers=saved.timers,
@@ -866,9 +916,66 @@ class WorkshopSession:
             loaded[period] = record
             return record
 
-    def player(self, account_id: int) -> WorkshopPlayer | None:
-        """The account's player, or ``None`` if it has not entered the Run or is a facilitator."""
-        return self.network.members.get(account_id)
+    def player(self, seat_id: int) -> WorkshopPlayer | None:
+        """The seat's player, or ``None`` if nobody has entered the seat yet."""
+        return self.network.members.get(seat_id)
+
+    def seats(self) -> list[Seat]:
+        """The Run's seats, in the order they were created."""
+        return list(self._seats.values())
+
+    def seat(self, seat_id: int) -> Seat | None:
+        """The seat with ``seat_id``, or None if the Run has none."""
+        return self._seats.get(seat_id)
+
+    def seat_by_code(self, typed: str) -> Seat | None:
+        """The seat whose code ``typed`` is, however it was typed, or None if no seat has it."""
+        code = normalize_code(typed)
+        if code is None:
+            return None
+        return next((seat for seat in self._seats.values() if seat.code == code), None)
+
+    def seat_by_token(self, token: str) -> Seat | None:
+        """The seat whose cookie holds ``token``, or None if no seat's does."""
+        return next((seat for seat in self._seats.values() if secrets.compare_digest(seat.token, token)), None)
+
+    def create_seat(self, name: str, *, team: str | None = None) -> Seat:
+        """
+        Create a seat named ``name`` on ``team``, with a new code, and give it the next id. Nobody is in it yet.
+
+        Raises :class:`SeatNameTakenError` if another seat has the name, ignoring case, and ``ValueError`` if the name
+        is blank or too long. In a Run with teams the seat must be on one of them, or this raises
+        :class:`NotOnATeamError`, and naming a team the Run does not have raises :class:`NoSuchTeamError`.
+        """
+        name = name.strip()
+        if not name or len(name) > SEAT_NAME_MAX_LENGTH:
+            raise ValueError(f"a seat's name must hold more than spaces, and at most {SEAT_NAME_MAX_LENGTH} characters")
+        with self._lock:
+            if any(name_key(seat.name) == name_key(name) for seat in self._seats.values()):
+                raise SeatNameTakenError(f"a seat is already named {name!r}")
+            team_names = None if self.teams is None else {team.name for team in self.teams}
+            if team is None and team_names is not None:
+                raise NotOnATeamError(f"the seat {name!r} needs a team, since the Run has teams")
+            if team is not None and (team_names is None or team not in team_names):
+                raise NoSuchTeamError(f"the Run has no team named {team!r}")
+            codes = {seat.code for seat in self._seats.values()}
+            code = new_code()
+            while code in codes:
+                code = new_code()
+            seat = Seat(seat_id=self._next_seat_id, name=name, team=team, code=code, token=new_token())
+            before = self._seats
+            # A new dictionary rather than a change to the one in place, so that a lookup reading the seats on another
+            # thread, without the lock, never sees the dictionary change size under it.
+            self._seats = {**before, seat.seat_id: seat}
+            self._next_seat_id += 1
+            try:
+                self._save(self.checkpoint, self.phase_timer)
+            except BaseException:
+                # Undo the seat, so the session matches the file.
+                self._seats = before
+                self._next_seat_id -= 1
+                raise
+            return seat
 
     def current_round(self) -> int:
         """The Round the session is in. Round 1 before it starts, and the last Round once it is finished."""
@@ -1039,33 +1146,33 @@ class WorkshopSession:
             self.phase_timer = phase_timer
             return phase_timer
 
-    def select(self, account_id: int, facility: FacilityId) -> None:
+    def select(self, seat_id: int, facility: FacilityId) -> None:
         """Add one ``facility`` to the player's selection, to be bought when the Investment phase closes."""
         with self._lock:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
             if facility not in {offered.id for offered in self.offered_facilities()}:
                 raise FacilityNotOfferedError(f"{facility} is not offered")
-            player = self.network.members[account_id]
+            player = self.network.members[seat_id]
             if player.at_limit(facility):
                 raise FacilityLimitReachedError(f"the player already has as many {facility} as allowed")
             if player.selection_cost(self.facility_prices()) + self.facility_price(facility) > player.money:
                 raise NotEnoughMoneyError("the selection would cost more than the player has")
             self._set_selection(player, [*player.selection, facility])
 
-    def deselect(self, account_id: int, facility: FacilityId) -> None:
+    def deselect(self, seat_id: int, facility: FacilityId) -> None:
         """Take one ``facility`` out of the player's selection: the copy picked last."""
         with self._lock:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
-            player = self.network.members[account_id]
+            player = self.network.members[seat_id]
             if facility not in player.selection:
                 raise NotSelectedError(f"{facility} is not selected")
             selection = list(player.selection)
             del selection[len(selection) - 1 - selection[::-1].index(facility)]
             self._set_selection(player, selection)
 
-    def take_loan(self, account_id: int) -> None:
+    def take_loan(self, seat_id: int) -> None:
         """Lend the player :data:`~energetica.workshop.loan.LOAN_AMOUNT`, added to their cash straight away (#1225).
 
         Only while the Investment phase is open, in any Round but the last, and once per session.
@@ -1076,12 +1183,12 @@ class WorkshopSession:
             round_number = self.current_round()
             if round_number >= self.round_count:
                 raise LoanLastRoundError("no Round is left to pay the loan back in")
-            player = self.network.members[account_id]
+            player = self.network.members[seat_id]
             if player.loan is not None:
                 raise LoanTakenError("the player has already taken the loan")
             self._set_loan(player, Loan(round=round_number), player.money + LOAN_AMOUNT)
 
-    def cancel_loan(self, account_id: int) -> None:
+    def cancel_loan(self, seat_id: int) -> None:
         """Take back the loan the player took in this Investment phase (#1225).
 
         Only while the phase is open, and only if the player's selection still fits their cash without the loan.
@@ -1089,7 +1196,7 @@ class WorkshopSession:
         with self._lock:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
-            player = self.network.members[account_id]
+            player = self.network.members[seat_id]
             if player.loan is None:
                 raise NoLoanError("the player has not taken the loan")
             if player.loan.round != self.current_round():
@@ -1375,7 +1482,7 @@ class WorkshopSession:
             for fuel in burned_fuels(fleet, current_round=round_number)
         }
 
-    def set_price(self, account_id: int, facility: FacilityId, side: PriceSide, price: float) -> None:
+    def set_price(self, seat_id: int, facility: FacilityId, side: PriceSide, price: float) -> None:
         """Set the price the player offers ``facility``'s power at, per MWh: its ``"sell"`` price, or for
         storage its ``"buy"`` price too. Only while the price-setting window is open.
 
@@ -1391,7 +1498,7 @@ class WorkshopSession:
                 raise PriceAboveCeilingError(f"{price} is above the price ceiling of {PRICE_CEILING}")
             if side == "buy" and not is_storage(facility):
                 raise NotStorageError(f"{facility} is not storage, so it does not buy")
-            player = self.network.members[account_id]
+            player = self.network.members[seat_id]
             before = player.prices
             player.prices = before.with_price(facility, side, price)
             try:
@@ -1401,7 +1508,7 @@ class WorkshopSession:
                 player.prices = before
                 raise
 
-    def set_fuel_order(self, account_id: int, fuel: Fuel, quantity: float) -> float:
+    def set_fuel_order(self, seat_id: int, fuel: Fuel, quantity: float) -> float:
         """Set how much ``fuel`` the player buys when the price-setting window closes, in kg, and return the
         quantity set. Only under manual procurement, while the window is open, and for a fuel the player's
         operating facilities burn.
@@ -1415,7 +1522,7 @@ class WorkshopSession:
                 raise FuelNotManualError("fuel procurement is automatic")
             if not (math.isfinite(quantity) and quantity >= 0):
                 raise InvalidFuelQuantityError(f"{quantity} is not a quantity of fuel")
-            player = self.network.members[account_id]
+            player = self.network.members[seat_id]
             needs = self.fuel_needs(player, self.current_round())
             if fuel not in needs:
                 raise FuelNotBurnedError(f"no operating facility of the player burns {fuel}")
@@ -1508,7 +1615,7 @@ class WorkshopSession:
         for player, sheet in zip(players, sheets, strict=True):
             earlier = [locked for locked in player.locked_prices if _period_key(locked) < _period_key(period)]
             sell, buy = quoted(sheet, earlier)
-            quotes.append(PlayerQuotes(account_id=player.account_id, username=player.username, sell=sell, buy=buy))
+            quotes.append(PlayerQuotes(seat_id=player.seat_id, name=player.name, sell=sell, buy=buy))
         quoted_types = {facility for sheet in sheets for facility in [*sheet.sell, *sheet.buy]}
         facilities = [
             MarketFacility(id=facility, name=CATALOG[facility].name) for facility in CATALOG if facility in quoted_types
@@ -1873,11 +1980,11 @@ class WorkshopSession:
         """Whether Round ``round_number``'s vote passed, or None if the Round has no counted vote."""
         return next((outcome.passed for outcome in self.vote_outcomes if outcome.round == round_number), None)
 
-    def ballot(self, account_id: int) -> Ballot | None:
+    def ballot(self, seat_id: int) -> Ballot | None:
         """The player's ballot in the vote in progress, or None if they have not cast one."""
-        return self.ballots.get(account_id)
+        return self.ballots.get(seat_id)
 
-    def cast_ballot(self, account_id: int, ballot: Ballot) -> None:
+    def cast_ballot(self, seat_id: int, ballot: Ballot) -> None:
         """Cast the player's ``ballot`` in the current Round's vote, in place of any they cast before. Only while the
         Investment phase is open.
 
@@ -1889,7 +1996,7 @@ class WorkshopSession:
             if not self.vote_held():
                 raise NoVoteError("this Round holds no vote")
             before = self.ballots
-            self.ballots = {**before, account_id: ballot}
+            self.ballots = {**before, seat_id: ballot}
             try:
                 self._save(self.checkpoint, self.phase_timer)
             except BaseException:
@@ -1978,7 +2085,7 @@ class WorkshopSession:
                 # Copies, so the engine never reads a list the session changes.
                 bidders=[
                     Bidder(
-                        player.account_id,
+                        player.seat_id,
                         list(player.owned_facilities),
                         player.prices,
                         dict(player.stored_energy),
@@ -2060,7 +2167,7 @@ class WorkshopSession:
         # Worked out before anything changes, so a failure here leaves the session as it was.
         tax_rate = revenue_tax_rate(self.fired_events, period.round, period.season)
         summary = price_summary(outcome.record.price)
-        traded = {player.account_id: outcome.results.get(player.account_id) for player in players}
+        traded = {player.seat_id: outcome.results.get(player.seat_id) for player in players}
         results = settle_carbon_tax(
             {
                 player: None if result is None else result.model_copy(update={"revenue_tax_rate": tax_rate})
@@ -2071,9 +2178,9 @@ class WorkshopSession:
             season=period.season,
         )
         paid = {
-            player.account_id: self._fuel_payment(player, result)
+            player.seat_id: self._fuel_payment(player, result)
             for player in players
-            if (result := results.get(player.account_id)) is not None
+            if (result := results.get(player.seat_id)) is not None
         }
         before = [
             (
@@ -2107,9 +2214,9 @@ class WorkshopSession:
                     LockedPrices(round=period.round, season=period.season, prices=player.prices.only(operating))
                 )
         for player in players:
-            player.stored_energy = outcome.stored_energy[player.account_id]
-            if player.account_id in paid:
-                result, player.fuel_stock = paid[player.account_id]
+            player.stored_energy = outcome.stored_energy[player.seat_id]
+            if player.seat_id in paid:
+                result, player.fuel_stock = paid[player.seat_id]
                 player.money += result.operating_profit - result.carbon_tax
                 player.trading_results.append(result)
         self.settled_period = period
@@ -2190,32 +2297,34 @@ class WorkshopSession:
         price = self.fuel_prices.get(fuel)
         return price.price if price is not None else CATALOG_FUEL_PRICES[fuel]
 
-    def join(self, account: Account) -> WorkshopPlayer:
-        """Place ``account`` into the Run's Network, or return its existing player.
+    def join(self, seat_id: int) -> WorkshopPlayer:
+        """
+        Give the seat a player in the Run's Network the first time someone enters it, or return its player.
 
-        In a Run with teams, a new player is placed on the team their username is on, and an account on no team is
-        refused (#1384). A player who has entered keeps their team, even if their account is renamed.
+        The player takes the seat's name and team. Raises :class:`NoSuchSeatError` if the Run has no such seat.
         """
         with self._lock:
-            is_new = account.account_id not in self.network.members
-            team = None
-            if is_new and self.teams is not None:
-                team = next((team.name for team in self.teams if account.username in team.members), None)
-                if team is None:
-                    raise NotOnATeamError(f"{account.username!r} is on no team")
-            player = self.network.join(account, team=team)
+            seat = self._seats.get(seat_id)
+            if seat is None:
+                raise NoSuchSeatError(f"the Run has no seat {seat_id}")
+            is_new = seat_id not in self.network.members
+            player = self.network.join(seat)
             if is_new:
                 try:
                     self._save(self.checkpoint, self.phase_timer)
                 except BaseException:
                     # Undo the join, so the session matches the file and the next entry retries it.
-                    del self.network.members[account.account_id]
+                    del self.network.members[seat_id]
                     raise
             return player
 
     def _save(self, checkpoint: Checkpoint, phase_timer: PhaseTimer | None) -> None:
         """Write the session to its file as it would be at ``checkpoint`` with ``phase_timer``."""
         saved = _SavedSession(
+            version=STATE_VERSION,
+            session_id=self.session_id,
+            seats=list(self._seats.values()),
+            next_seat_id=self._next_seat_id,
             checkpoint=checkpoint,
             round_count=self.round_count,
             price_round_count=self.price_round_count,
@@ -2223,8 +2332,8 @@ class WorkshopSession:
             phase_timer=phase_timer,
             players=[
                 _SavedPlayer(
-                    account_id=player.account_id,
-                    username=player.username,
+                    seat_id=player.seat_id,
+                    name=player.name,
                     team=player.team,
                     money=player.money,
                     owned_facilities=player.owned_facilities,
@@ -2256,3 +2365,18 @@ class WorkshopSession:
             bonus_multipliers=self.bonus_multipliers,
         )
         write_atomically(self.path, saved.model_dump_json(indent=2))
+
+
+def _refuse_saved_with_accounts(text: str, path: Path) -> None:
+    """Raise :class:`SavedWithAccountsError` if ``text``, read from ``path``, is a session saved before seats."""
+    try:
+        saved = json.loads(text)
+    except json.JSONDecodeError:
+        # Not this check's to report: reading it as a session fails with its own message.
+        return
+    if isinstance(saved, dict) and "version" not in saved:
+        raise SavedWithAccountsError(
+            f"The Workshop session at {path} was saved before seats (ADR-0012), with accounts as its players. "
+            "It cannot be converted. Start the Run over by deleting the file, or by starting the server with "
+            "--rm_instance."
+        )

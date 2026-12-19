@@ -26,7 +26,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from energetica.identity import web
 from energetica.identity.instance_config import load_instance_config
+from energetica.identity.lobby_service_client import LobbyServiceUnavailable
+from energetica.kernel.session_cookie import SESSION_COOKIE_NAME
 from energetica.workshop import app as workshop_app
 from energetica.workshop import session as session_module
 from energetica.workshop.app import create_workshop_app
@@ -37,12 +40,14 @@ from energetica.workshop.fuel import CATALOG_FUEL_PRICES, season_need
 from energetica.workshop.round_format import TradingFormat
 from energetica.workshop.round_plan import LeverChanges, with_levers
 from energetica.workshop.seasons import representative_week
+from energetica.workshop.seats import SEAT_COOKIE_NAME
 from energetica.workshop.session import Investment, TradingPeriod, WorkshopSession
 from energetica.workshop.trading import TradingOutcome
 from energetica.workshop.votes import CARBON_TAX_RATE
 
+from .. import _session_helpers
 from .. import _socketio_helpers as socket
-from .._session_helpers import authenticate, grant_facilitator, join, make_account
+from .._session_helpers import grant_facilitator, make_account
 
 SLUG = "workshop-autumn"
 _BACKEND_ROOT = Path(__file__).resolve().parents[3]
@@ -70,6 +75,8 @@ FACILITATOR_ACCESS_URL = "/api/v1/facilitator/access"
 FACILITATOR_ROSTER_URL = "/api/v1/facilitator/roster"
 CREDENTIALS_URL = "/api/v1/workshop/credentials"
 FEEDBACK_URL = "/api/v1/workshop/feedback"
+SEATS_URL = "/api/v1/workshop/seats"
+SEAT_ENTER_URL = "/api/v1/workshop/seats:enter"
 
 
 @pytest.fixture
@@ -91,18 +98,55 @@ def _client(session_path: Path) -> TestClient:
     return TestClient(create_workshop_app(config, session_path=session_path))
 
 
-def _player(client: TestClient, username: str) -> int:
-    account_id = make_account(username)
-    join(account_id, SLUG)
-    authenticate(client, account_id)
-    return account_id
+def _player(client: TestClient, name: str, *, team: str | None = None) -> int:
+    """Switch ``client`` to the seat named ``name``, creating it the first time, and return its id.
+
+    It drops any lobby session, which would otherwise win, and enters the seat by its code as a player does. In a Run
+    with teams, a seat created without a ``team`` goes on the team whose config lists ``name``.
+    """
+    session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
+    seat = next((seat for seat in session.seats() if seat.name == name), None)
+    if seat is None:
+        if team is None and session.teams is not None:
+            team = next(team.name for team in session.teams if name in team.members)
+        seat = session.create_seat(name, team=team)
+    client.cookies.delete(SESSION_COOKIE_NAME)
+    assert client.post(SEAT_ENTER_URL, json={"code": seat.code}).status_code == 200
+    return seat.seat_id
 
 
-def _facilitator(client: TestClient) -> int:
-    account_id = make_account("prof")
+class _Facilitator(int):
+    """The facilitator's account id, which :func:`authenticate` tells apart from a seat id."""
+
+
+def _facilitator(client: TestClient) -> _Facilitator:
+    """Switch ``client`` to the facilitator, "prof", creating their account the first time."""
+    existing = web.lobby_service().get_account_by_username("prof")
+    account_id = make_account("prof") if existing is None else existing.account_id
     grant_facilitator(account_id, SLUG)
-    authenticate(client, account_id)
-    return account_id
+    facilitator = _Facilitator(account_id)
+    authenticate(client, facilitator)
+    return facilitator
+
+
+def authenticate(client: TestClient, who: int) -> None:
+    """Switch ``client`` to ``who``: the facilitator, by their lobby session, or else the seat with that id, by its
+    cookie alone.
+    """
+    if isinstance(who, _Facilitator):
+        _session_helpers.authenticate(client, who)
+        return
+    session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
+    seat = session.seat(who)
+    assert seat is not None
+    client.cookies.delete(SESSION_COOKIE_NAME)
+    client.cookies.set(SEAT_COOKIE_NAME, seat.token)
+
+
+def _stranger(client: TestClient) -> None:
+    """Switch ``client`` to someone with an ordinary lobby account and no seat."""
+    client.cookies.delete(SEAT_COOKIE_NAME)
+    _session_helpers.authenticate(client, make_account("stranger"))
 
 
 def _advance(client: TestClient) -> Response:
@@ -156,29 +200,30 @@ def test_health_check_is_ok(session_path: Path) -> None:
 # --- entering the Run -----------------------------------------------------------------------
 
 
-def test_entering_without_a_session_is_401(session_path: Path) -> None:
+def test_entering_without_a_seat_or_a_session_is_401(session_path: Path) -> None:
     assert _client(session_path).post(ENTER_URL).status_code == 401
 
 
-def test_entering_a_private_run_without_having_joined_it_is_403(session_path: Path) -> None:
+def test_a_lobby_session_without_a_facilitator_grant_does_not_enter(session_path: Path) -> None:
     client = _client(session_path)
-    authenticate(client, make_account("stranger"))
+    _stranger(client)
 
-    assert client.post(ENTER_URL).status_code == 403
+    assert client.post(ENTER_URL).status_code == 401
 
 
 def test_a_player_entering_is_placed_into_the_shared_network(session_path: Path) -> None:
     client = _client(session_path)
-    account_id = _player(client, "alice")
+    seat_id = _player(client, "alice")
+    code = client.app.state.workshop_session.seat(seat_id).code  # type: ignore[attr-defined]
 
     response = client.post(ENTER_URL)
 
     assert response.status_code == 200
     assert response.json() == {
         "role": "player",
-        "player": {"account_id": account_id, "username": "alice", "team": None, "money": 50_000_000.0},
+        "player": {"seat_id": seat_id, "name": "alice", "team": None, "money": 50_000_000.0, "code": code},
     }
-    assert [player["username"] for player in client.get(SESSION_URL).json()["players"]] == ["alice"]
+    assert [player["name"] for player in client.get(SESSION_URL).json()["players"]] == ["alice"]
 
 
 def test_entering_twice_keeps_one_place_in_the_network(session_path: Path) -> None:
@@ -202,37 +247,157 @@ def test_a_facilitator_entering_is_not_placed_into_the_network(session_path: Pat
     assert client.get(SESSION_URL).json()["players"] == []
 
 
-# --- admitting players to a private Run ----------------------------------------------------
+# --- seats (ADR-0012) -----------------------------------------------------------------------
 
 
-def test_a_player_admitted_through_the_join_link_can_enter(session_path: Path) -> None:
+def test_the_facilitator_creates_seats_and_reads_their_codes(session_path: Path) -> None:
     client = _client(session_path)
     _facilitator(client)
-    token = client.get(FACILITATOR_ACCESS_URL).json()["join_token"]
-    assert client.patch(FACILITATOR_ACCESS_URL, json={"join_open": True}).status_code == 204
-    account_id = make_account("alice")
-    authenticate(client, account_id)
-    assert client.post(ENTER_URL).status_code == 403
 
-    assert client.post(f"/api/v1/join/{token}:confirm").status_code == 204
-    response = client.post(ENTER_URL)
+    created = client.post(SEATS_URL, json={"name": "Alpine Power"})
+    listed = client.get(SEATS_URL)
+
+    assert created.status_code == 200
+    seat = created.json()
+    assert (seat["seat_id"], seat["name"], seat["team"], seat["entered"]) == (1, "Alpine Power", None, False)
+    assert listed.json() == [seat]
+    # A code enters its seat, so it must not linger in a cache.
+    assert listed.headers["cache-control"] == "no-store"
+
+
+def test_a_seat_name_taken_ignoring_case_is_refused(session_path: Path) -> None:
+    client = _client(session_path)
+    _facilitator(client)
+    client.post(SEATS_URL, json={"name": "Alpine Power"})
+
+    response = client.post(SEATS_URL, json={"name": "ALPINE power"})
+
+    assert response.status_code == 409
+    assert response.json()["game_exception_type"] == "WORKSHOP_SEAT_NAME_TAKEN"
+
+
+def test_a_player_cannot_create_or_list_seats(session_path: Path) -> None:
+    client = _client(session_path)
+    _player(client, "alice")
+
+    assert client.post(SEATS_URL, json={"name": "Lakeside"}).status_code == 403
+    assert client.get(SEATS_URL).status_code == 403
+
+
+def test_a_seat_entered_with_its_code_gets_back_in_from_another_browser(session_path: Path) -> None:
+    first = _client(session_path)
+    _facilitator(first)
+    code = first.post(SEATS_URL, json={"name": "Alpine Power"}).json()["code"]
+    first.cookies.clear()
+    first.post(SEAT_ENTER_URL, json={"code": code})
+    seat_id = first.post(ENTER_URL).json()["player"]["seat_id"]
+    second = TestClient(first.app)
+
+    response = second.post(SEAT_ENTER_URL, json={"code": code.replace("-", "").lower()})
 
     assert response.status_code == 200
-    assert response.json()["player"]["account_id"] == account_id
-    assert [player["username"] for player in client.get(SESSION_URL).json()["players"]] == ["alice"]
+    assert response.json() == {"name": "Alpine Power"}
+    # Both browsers are in the one seat at once.
+    assert second.post(ENTER_URL).json()["player"]["seat_id"] == seat_id
+    assert first.post(ENTER_URL).json()["player"]["seat_id"] == seat_id
+    assert len(second.get(SESSION_URL).json()["players"]) == 1
 
 
-def test_a_player_added_to_the_roster_can_enter(session_path: Path) -> None:
+def test_the_seat_cookie_is_host_only_and_http_only(session_path: Path) -> None:
     client = _client(session_path)
-    account_id = make_account("alice")
+    seat = client.app.state.workshop_session.create_seat("Alpine Power")  # type: ignore[attr-defined]
+
+    response = client.post(SEAT_ENTER_URL, json={"code": seat.code})
+
+    cookie = response.headers["set-cookie"].lower()
+    assert cookie.startswith("energetica_seat=")
+    assert "httponly" in cookie
+    # No Domain attribute, so the browser sends it back only to this Run's own hostname.
+    assert "domain=" not in cookie
+
+
+def test_a_code_no_seat_has_is_refused(session_path: Path) -> None:
+    client = _client(session_path)
+
+    response = client.post(SEAT_ENTER_URL, json={"code": "AAAA-AAAA"})
+
+    assert response.status_code == 404
+    assert response.json()["game_exception_type"] == "WORKSHOP_NO_SUCH_SEAT"
+    assert "set-cookie" not in response.headers
+
+
+def test_a_seat_cookie_no_seat_holds_is_401(session_path: Path) -> None:
+    client = _client(session_path)
+    client.cookies.set("energetica_seat", "made-up")
+
+    assert client.post(ENTER_URL).status_code == 401
+
+
+def test_the_facilitators_session_wins_over_a_seat_cookie(session_path: Path) -> None:
+    client = _client(session_path)
+    _player(client, "alice")
     _facilitator(client)
 
-    assert client.post(FACILITATOR_ROSTER_URL, json={"username": "alice"}).status_code == 204
-    authenticate(client, account_id)
-    response = client.post(ENTER_URL)
+    assert client.post(ENTER_URL).json() == {"role": "facilitator", "player": None}
 
-    assert response.status_code == 200
-    assert response.json()["player"]["account_id"] == account_id
+
+def test_a_seat_enters_while_the_lobby_service_is_down(session_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client(session_path)
+    stranger = make_account("stranger")
+    seat_id = _player(client, "alice")
+    # The browser also holds a lobby session, as anyone with an account does on the Run's domain.
+    _session_helpers.authenticate(client, stranger)
+
+    def down(*_: object, **__: object) -> None:
+        raise LobbyServiceUnavailable("timed out")
+
+    monkeypatch.setattr(web.lobby_service(), "resolve_session", down)
+
+    assert client.post(ENTER_URL).json()["player"]["seat_id"] == seat_id
+
+
+def test_without_a_seat_a_lobby_outage_is_a_503(session_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client(session_path)
+    _facilitator(client)
+
+    def down(*_: object, **__: object) -> None:
+        raise LobbyServiceUnavailable("timed out")
+
+    monkeypatch.setattr(web.lobby_service(), "resolve_session", down)
+
+    assert client.post(ENTER_URL).status_code == 503
+
+
+def test_a_private_run_lets_a_seat_in_without_any_membership(session_path: Path) -> None:
+    # A Workshop Run with no access block, as here, is private.
+    client = _client(session_path)
+    _player(client, "alice")
+
+    assert client.post(ENTER_URL).status_code == 200
+
+
+def test_a_restart_keeps_every_seat_its_code_and_its_player(session_path: Path) -> None:
+    client = _client(session_path)
+    seat_id = _player(client, "alice")
+    client.post(ENTER_URL)
+    seat_cookie = client.cookies.get("energetica_seat")
+    assert seat_cookie is not None
+
+    restarted = _client(session_path)
+    restarted.cookies.set("energetica_seat", seat_cookie)
+
+    assert restarted.post(ENTER_URL).json()["player"]["seat_id"] == seat_id
+    assert [player["name"] for player in restarted.get(SESSION_URL).json()["players"]] == ["alice"]
+
+
+def test_a_run_whose_session_was_saved_with_accounts_does_not_start(session_path: Path) -> None:
+    _client(session_path)
+    saved = json.loads(session_path.read_text(encoding="utf-8"))
+    del saved["version"]
+    session_path.write_text(json.dumps(saved), encoding="utf-8")
+
+    with pytest.raises(session_module.SavedWithAccountsError, match="saved before seats"):
+        _client(session_path)
 
 
 TEAMS = [
@@ -249,7 +414,7 @@ def _with_teams(session_path: Path) -> None:
     )
 
 
-def test_a_player_enters_on_their_team_and_the_session_lists_the_teams(session_path: Path) -> None:
+def test_a_player_enters_on_their_seats_team_and_the_session_lists_the_teams(session_path: Path) -> None:
     _with_teams(session_path)
     client = _client(session_path)
     _player(client, "romanel")
@@ -257,18 +422,20 @@ def test_a_player_enters_on_their_team_and_the_session_lists_the_teams(session_p
     assert client.post(ENTER_URL).json()["player"]["team"] == "Romande Energie"
     session = client.get(SESSION_URL).json()
     assert [player["team"] for player in session["players"]] == ["Romande Energie"]
-    assert session["teams"] == TEAMS
+    # Each team lists the seats on it, not the config's usernames.
+    assert session["teams"] == [{"name": "Axpo", "members": []}, {"name": "Romande Energie", "members": ["romanel"]}]
 
 
-def test_an_account_on_no_team_cannot_enter_a_run_with_teams(session_path: Path) -> None:
+def test_a_seat_on_no_team_cannot_be_created_in_a_run_with_teams(session_path: Path) -> None:
     _with_teams(session_path)
     client = _client(session_path)
-    _player(client, "alice")
+    _facilitator(client)
 
-    response = client.post(ENTER_URL)
+    response = client.post(SEATS_URL, json={"name": "alice"})
 
     assert response.status_code == 400
     assert response.json()["game_exception_type"] == "WORKSHOP_NOT_ON_A_TEAM"
+    assert client.post(SEATS_URL, json={"name": "alice", "team": "Axpo"}).json()["team"] == "Axpo"
 
 
 def test_a_facilitator_on_no_team_enters_a_run_with_teams(session_path: Path) -> None:
@@ -414,9 +581,9 @@ def test_the_session_lists_every_blackout_with_when_it_happened(session_path: Pa
 
 def test_reading_the_session_needs_entry(session_path: Path) -> None:
     client = _client(session_path)
-    authenticate(client, make_account("stranger"))
+    _stranger(client)
 
-    assert client.get(SESSION_URL).status_code == 403
+    assert client.get(SESSION_URL).status_code == 401
 
 
 def test_a_player_cannot_advance_the_session(session_path: Path) -> None:
@@ -474,7 +641,7 @@ def test_the_session_survives_a_restart(session_path: Path) -> None:
     body = restarted.get(SESSION_URL).json()
 
     assert body["checkpoint"] == _checkpoint("trading_period", 1, "spring")
-    assert [player["username"] for player in body["players"]] == ["alice"]
+    assert [player["name"] for player in body["players"]] == ["alice"]
 
 
 # --- phase timers (#996) --------------------------------------------------------------------
@@ -649,9 +816,9 @@ def test_a_facilitator_owns_no_fleet(session_path: Path) -> None:
 @pytest.mark.parametrize("url", [FACILITIES_URL, FLEET_URL])
 def test_the_catalog_and_fleet_need_entry(session_path: Path, url: str) -> None:
     client = _client(session_path)
-    authenticate(client, make_account("stranger"))
+    _stranger(client)
 
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 401
 
 
 # --- the investment selection (#999) --------------------------------------------------------
@@ -1103,7 +1270,7 @@ def test_everyone_in_the_run_reads_the_rooms_prices(session_path: Path, clock: _
     assert client.get(MARKET_PRICES_URL.format(round=1, season="spring")).json() == alice_sees
     assert alice_sees["live"]
     [alice] = alice_sees["players"]
-    assert (alice["username"], alice["sell"]) == (
+    assert (alice["name"], alice["sell"]) == (
         "alice",
         {"gas_burner": {"price": 80.0, "previous": None, "default": 90.0}},
     )
@@ -1662,13 +1829,13 @@ def test_a_socket_without_a_session_is_refused(session_path: Path) -> None:
     assert answer == {"message": "NOT_AUTHENTICATED"}
 
 
-def test_a_socket_for_an_account_that_has_not_joined_is_refused(session_path: Path) -> None:
+def test_a_socket_for_an_account_without_a_seat_is_refused(session_path: Path) -> None:
     client = _client(session_path)
-    authenticate(client, make_account("stranger"))
+    _stranger(client)
 
     _, answer = socket.connect(client)
 
-    assert answer == {"message": "INSTANCE_ACCESS_DENIED"}
+    assert answer == {"message": "NOT_AUTHENTICATED"}
 
 
 def test_advancing_tells_every_open_page_to_reread_the_session(session_path: Path) -> None:
@@ -1683,6 +1850,17 @@ def test_advancing_tells_every_open_page_to_reread_the_session(session_path: Pat
 
         invalidate = ["invalidate", {"queries": [["workshop", "session"]]}]
         assert socket.poll(client, player_sid) == [invalidate]
+        assert socket.poll(client, facilitator_sid) == [invalidate]
+
+
+def test_a_seats_first_entry_tells_every_open_page_to_reread_the_session(session_path: Path) -> None:
+    with TestClient(create_workshop_app(load_instance_config(), session_path=session_path)) as client:
+        _facilitator(client)
+        facilitator_sid, _ = socket.connect(client)
+        _player(client, "alice")
+
+        assert client.post(ENTER_URL).status_code == 200
+        invalidate = ["invalidate", {"queries": [["workshop", "session"]]}]
         assert socket.poll(client, facilitator_sid) == [invalidate]
 
 
@@ -1899,9 +2077,9 @@ def test_reviewing_a_period_needs_entry(session_path: Path, clock: _Clock) -> No
     client, facilitator, _ = _trading(session_path, clock)
     authenticate(client, facilitator)
     _advance(client)
-    authenticate(client, make_account("stranger"))
+    _stranger(client)
 
-    assert client.get(PERIOD_URL).status_code == 403
+    assert client.get(PERIOD_URL).status_code == 401
 
 
 # --- tech-grade unlocks (#1011) --------------------------------------------------------------
@@ -2213,7 +2391,7 @@ def test_everyone_reads_the_scoreboard_all_game(session_path: Path) -> None:
     assert player_view.json() == facilitator_view.json()
     assert player_view.json()["final"] is True
     board = player_view.json()["scores"]
-    assert [(row["username"], row["investments"]) for row in board] == [("bob", 100_000.0), ("alice", 400_000.0)]
+    assert [(row["name"], row["investments"]) for row in board] == [("bob", 100_000.0), ("alice", 400_000.0)]
     assert all(
         row["score"]
         == pytest.approx(row["operating_profit"] - row["investments"] - row["carbon_tax"] + row["residual_value"])
@@ -2307,13 +2485,37 @@ def test_a_player_sends_feedback_once_the_session_is_finished_and_can_replace_it
     assert second.json() == {"fun": 3, "teaching": 2, "comment": None}
     assert client.get(FEEDBACK_URL).json() == second.json()
 
-    # The responses are kept in their own database, one row per player, naming the Run.
+    # The responses are kept in their own database, one row per seat, naming the Run and its session.
+    session_id = client.app.state.workshop_session.session_id  # type: ignore[attr-defined]
     database = session_path.with_name("workshop_feedback.sqlite3")
     with sqlite3.connect(database) as connection:
         rows = connection.execute(
-            "SELECT account_id, run_slug, username, fun, teaching, comment FROM feedback"
+            "SELECT session_id, seat_id, run_slug, name, fun, teaching, comment FROM feedback"
         ).fetchall()
-    assert rows == [(alice, SLUG, "alice", 3, 2, None)]
+    assert rows == [(session_id, alice, SLUG, "alice", 3, 2, None)]
+
+
+def test_a_new_sessions_first_seat_keeps_the_feedback_of_the_last_ones(session_path: Path) -> None:
+    client = _client(session_path)
+    alice = _player(client, "alice")
+    client.post(ENTER_URL)
+    _finish(client)
+    authenticate(client, alice)
+    client.put(FEEDBACK_URL, json={"fun": 4, "teaching": 5})
+    # The Run starts over: its session is deleted and a new one begins, whose first seat is seat 1 again.
+    restarted = TestClient(create_workshop_app(load_instance_config(), session_path=session_path, rm_instance=True))
+    bob = _player(restarted, "bob")
+    assert bob == alice
+    restarted.post(ENTER_URL)
+    _finish(restarted)
+    authenticate(restarted, bob)
+
+    assert restarted.get(FEEDBACK_URL).json() is None
+    restarted.put(FEEDBACK_URL, json={"fun": 2, "teaching": 1})
+
+    with sqlite3.connect(session_path.with_name("workshop_feedback.sqlite3")) as connection:
+        names = connection.execute("SELECT name FROM feedback ORDER BY submitted_at, name").fetchall()
+    assert sorted(names) == [("alice",), ("bob",)]
 
 
 @pytest.mark.parametrize("body", [{"fun": 0, "teaching": 3}, {"fun": 3, "teaching": 6}, {"fun": 3}])

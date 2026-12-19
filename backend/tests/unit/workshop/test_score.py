@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig, Team
 from energetica.workshop.blackout import blackout_cost
 from energetica.workshop.facilities import CATALOG, FacilityId
@@ -15,6 +14,8 @@ from energetica.workshop.player import WorkshopPlayer, round_start_money
 from energetica.workshop.score import Score, ranked, ranked_teams, residual_value, score
 from energetica.workshop.setup import open_workshop_run
 from energetica.workshop.trading import FacilityPerformance, TradingResult
+
+from ._seat_helpers import seat
 
 GAS = FacilityId.GAS_BURNER  # lifetime 3, no construction lag
 NUCLEAR = FacilityId.NUCLEAR_REACTOR  # lifetime 6, construction lag 1
@@ -36,9 +37,8 @@ def network() -> WorkshopNetwork:
     return open_workshop_run(WORKSHOP_CONFIG)
 
 
-def _player(network: WorkshopNetwork, account_id: int, username: str) -> WorkshopPlayer:
-    account = Account(account_id=account_id, username=username)
-    return network.join(account)
+def _player(network: WorkshopNetwork, seat_id: int, name: str) -> WorkshopPlayer:
+    return network.join(seat(seat_id, name))
 
 
 def _result(
@@ -177,12 +177,12 @@ def test_cash_has_no_effect_on_the_score(network: WorkshopNetwork, money: float)
 
 
 def test_the_scoreboard_ranks_the_highest_score_first(network: WorkshopNetwork) -> None:
-    for account_id, (username, profit) in enumerate((("low", 100.0), ("high", 900.0), ("middle", 500.0)), start=1):
-        _player(network, account_id, username).trading_results = [_result(1, profit)]
+    for seat_id, (name, profit) in enumerate((("low", 100.0), ("high", 900.0), ("middle", 500.0)), start=1):
+        _player(network, seat_id, name).trading_results = [_result(1, profit)]
 
     board = ranked(network.players(), completed_rounds=ROUNDS, price_round_count=ROUNDS)
 
-    assert [row.username for row in board] == ["high", "middle", "low"]
+    assert [row.name for row in board] == ["high", "middle", "low"]
 
 
 def test_a_mid_game_score_leaves_out_what_happened_after_the_last_completed_round(network: WorkshopNetwork) -> None:
@@ -219,10 +219,10 @@ def test_before_the_first_round_completes_everyone_scores_nothing(network: Works
     assert score(alice, completed_rounds=0, price_round_count=ROUNDS).score == 0.0
 
 
-def _score(account_id: int, team: str, operating_profit: float) -> Score:
+def _score(seat_id: int, team: str, operating_profit: float) -> Score:
     return Score(
-        account_id=account_id,
-        username=f"player{account_id}",
+        seat_id=seat_id,
+        name=f"player{seat_id}",
         team=team,
         operating_profit=operating_profit,
         investments=0.0,

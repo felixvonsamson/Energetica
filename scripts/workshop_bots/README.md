@@ -55,18 +55,23 @@ Start the local lobby and a Workshop app backend as in
 with `ENERGETICA_INSTANCE_SLUG=workshop-demo`. Then, from the repo root:
 
 ```bash
-# Once: create the accounts (password <name>1234) and put them on the Run's roster.
+# Once: create the facilitator's account, prof (password prof1234), and grant it the Run.
 .venv/bin/python scripts/workshop_bots/run.py setup
 
 # Start the session over, in the app backend's terminal.
 bun run serve:app --rm_instance
 
-# Log in as `player` in one browser window and `prof` in a private window. The player must enter the Run before
-# the session starts, since demand is set by the number of players at the start.
-
-# Start the bots. They enter the Run, apply the plan, and play each phase as the facilitator opens it.
+# Start the bots. As the facilitator, the script creates a seat for each bot and one for you, named `player`, and
+# prints your seat's code. The bots enter their seats, the plan is applied, and they play each phase as the
+# facilitator opens it.
 .venv/bin/python scripts/workshop_bots/run.py live --plan blackout
+
+# Open /app/seat/<your code> in one browser window, and log in as `prof` in a private window. You must enter the
+# Run before the session starts, since demand is set by the number of players at the start.
 ```
+
+Each bot and player is a seat (ADR-0012), created the first time and entered with its code after that, so running
+`live` again puts the bots back in the same seats.
 
 Then facilitate as usual. The bots act 5 to 30 seconds after each phase opens. In a long price-setting window,
 the gambler sometimes changes a price partway through. Stop the bots with Ctrl-C. If you start them again, they act on
@@ -79,30 +84,29 @@ its full fuel need and never changed a price.
 ## Running against a deployed Run
 
 The bots can also play in a Run on a server, such as a test Run before a real workshop. Point them at it and give
-them the accounts' passwords:
+them the facilitator's password, since the facilitator creates the bots' seats:
 
 ```bash
 export ENERGETICA_LOBBY_URL=https://lobby.energetica-game.org
 export ENERGETICA_APP_URL=https://workshop-test.energetica-game.org
 export ENERGETICA_INSTANCE_SLUG=<the Run's slug>
-export ENERGETICA_BOT_PASSWORDS="$HOME/workshop-bot-passwords.json"  # {"coalking": "...", "greenie": "...", ...}
-.venv/bin/python scripts/workshop_bots/run.py live
+export ENERGETICA_FACILITATOR_PASSWORD=...  # or ENERGETICA_BOT_PASSWORDS, a file {"prof": "..."}
+.venv/bin/python scripts/workshop_bots/run.py live --facilitator <the facilitator's username>
 ```
 
-When `ENERGETICA_BOT_PASSWORDS` is set, every account the script logs in as must be in the file. The script stops
-and names any account that is missing, rather than trying `<name>1234`. Keep the file outside the repo.
+When `ENERGETICA_BOT_PASSWORDS` is set and names the facilitator, the script uses that password rather than
+`<name>1234`. Keep the file outside the repo.
 
-- An operator creates the bot accounts on the server, with random passwords, and puts them on the Run's roster.
-  `setup` refuses to run against a remote URL, since it would create accounts with known passwords.
-- `--plan` logs in as the facilitator to set the levers. Put the facilitator's password in the file or in
-  `ENERGETICA_FACILITATOR_PASSWORD`, or leave out `--plan` and set the levers on the console.
+- The facilitator's account must already exist on the server, with a facilitator grant for the Run. `setup` refuses
+  to run against a remote URL, since it would create an account with a known password.
+- The bots' seats show on the scoreboard under the bots' names, like any other seat.
 - Never run `headless` against a live Run. It acts as the facilitator and plays the whole session through.
 - The bots and every human player must enter the Run before the facilitator starts the session, since demand is
   set by the number of players at the start. Start `live` first and wait for `bots entered`.
 
 ## Running without a browser
 
-`headless` plays a whole session at once: the five bots, a stand-in for you (the `player` account), and the
+`headless` plays a whole session at once: the five bots, a stand-in for you (in a seat of its own), and the
 facilitator. It takes about a minute and prints each period's mean price, its peak demand and any blackout, the
 balance sheets with each bot's cash, and the scoreboard broken into its parts.
 

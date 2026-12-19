@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.events import FiredEvent, InvalidPickError
 from energetica.workshop.facilities import FacilityId
@@ -29,6 +28,8 @@ from energetica.workshop.session import (
     TradingPeriod,
     WorkshopSession,
 )
+
+from ._seat_helpers import enter
 
 WORKSHOP_CONFIG = InstanceConfig.model_validate(
     {
@@ -63,9 +64,8 @@ def path(tmp_path: Path) -> Path:
 def _session(path: Path, *, round_count: int = 3, players: int = 2) -> WorkshopSession:
     """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
     session = WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=_Clock())
-    for account_id in range(1, players + 1):
-        account = Account(account_id=account_id, username=f"p{account_id}")
-        session.join(account).money = 1_000_000_000.0
+    for seat_id in range(1, players + 1):
+        enter(session, f"p{seat_id}").money = 1_000_000_000.0
     return session
 
 
@@ -73,7 +73,7 @@ def _keep_the_lights_on(session: WorkshopSession) -> None:
     """In an Investment phase, have every player pick enough coal burners to meet the demand."""
     for player in session.network.players():
         for _ in range(6):
-            session.select(player.account_id, FacilityId.COAL_BURNER)
+            session.select(player.seat_id, FacilityId.COAL_BURNER)
 
 
 def _to_next(session: WorkshopSession, kind: type) -> None:

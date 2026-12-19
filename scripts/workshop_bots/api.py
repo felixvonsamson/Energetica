@@ -36,6 +36,9 @@ from energetica.workshop.schemas import (
     WorkshopPeriodOut,
     WorkshopPriceIn,
     WorkshopPricesOut,
+    WorkshopSeatCodeIn,
+    WorkshopSeatIn,
+    WorkshopSeatOut,
     WorkshopSelectionIn,
     WorkshopSelectionOut,
     WorkshopSessionOut,
@@ -53,7 +56,7 @@ LOBBY_URL = os.environ.get("ENERGETICA_LOBBY_URL", "http://localhost:8001") + "/
 SAFE_TO_REPEAT = {"GET", "PUT", "PATCH"}
 
 
-# A JSON file {"<username>": "<password>", ...} for accounts that do not use the local default password.
+# A JSON file {"<username>": "<password>", ...} for a facilitator that does not use the local default password.
 PASSWORDS_FILE = os.environ.get("ENERGETICA_BOT_PASSWORDS")
 
 _FACILITY_LIST = TypeAdapter(list[WorkshopFacilityOut])
@@ -71,7 +74,10 @@ class ApiError(Exception):
 
 
 class LoginError(ApiError):
-    """An account the script has no password for, whose login the lobby refused, or that cannot enter the Run."""
+    """
+    A facilitator the script has no password for, or whose login the lobby refused, or a seat code the Run refused,
+    or a seat or account that cannot enter the Run.
+    """
 
 
 def _error_code(response: httpx.Response) -> str | None:
@@ -128,19 +134,29 @@ def facilitator_password_for(username: str) -> str:
 
 
 class Api:
-    """One account's session. Without ENERGETICA_BOT_PASSWORDS, accounts use ``<username>1234`` as their password."""
+    """
+    One session in the Run: a bot in its seat, entered with the seat's ``code`` (ADR-0012), or the facilitator,
+    logged in at the lobby. Without ENERGETICA_BOT_PASSWORDS, the facilitator's password is ``<username>1234``.
+    """
 
-    def __init__(self, username: str, password: str | None = None):
+    def __init__(self, username: str, password: str | None = None, *, code: str | None = None):
         self.username = username
         # Drop an idle connection before Apache's 5-second keep-alive timeout closes it, so a request that is not safe
         # to repeat rarely goes out on a connection that is closing.
         self.client = httpx.Client(base_url=APP_URL, timeout=60, limits=httpx.Limits(keepalive_expiry=3))
-        credentials = LoginRequest(
-            username=username, password=password if password is not None else password_for(username)
-        )
-        login = self.request("POST", f"{LOBBY_URL}/auth:login", json=credentials.model_dump(mode="json"))
-        if login.status_code >= 400:
-            raise LoginError(f"the lobby refused the login of {username}: {login.status_code} {login.text[:200]}")
+        if code is not None:
+            taken = self.request("POST", "/workshop/seats:enter", json=WorkshopSeatCodeIn(code=code).model_dump())
+            if taken.status_code >= 400:
+                raise LoginError(
+                    f"the Run refused the code of {username}'s seat: {taken.status_code} {taken.text[:200]}"
+                )
+        else:
+            credentials = LoginRequest(
+                username=username, password=password if password is not None else password_for(username)
+            )
+            login = self.request("POST", f"{LOBBY_URL}/auth:login", json=credentials.model_dump(mode="json"))
+            if login.status_code >= 400:
+                raise LoginError(f"the lobby refused the login of {username}: {login.status_code} {login.text[:200]}")
         entry = self.request("POST", "/workshop:enter")
         if entry.status_code >= 400:
             raise LoginError(f"{username} cannot enter the Run: {entry.status_code} {entry.text[:200]}")
@@ -164,8 +180,8 @@ class Api:
             return self.client.request(method, url, **kwargs)
 
     @property
-    def account_id(self) -> int | None:
-        return self.entry.player.account_id if self.entry.player is not None else None
+    def seat_id(self) -> int | None:
+        return self.entry.player.seat_id if self.entry.player is not None else None
 
     def _send(self, method: str, path: str, body: BaseModel | None = None) -> bytes:
         """Send a request under ``/workshop`` and return the response's body. Raise ApiError if the backend refused."""
@@ -244,6 +260,20 @@ class Facilitator(Api):
 
     def checkpoint(self) -> Checkpoint:
         return self.session().checkpoint
+
+    def seat_code(self, name: str, team: str | None = None) -> str:
+        """The code of the seat named ``name``, creating it the first time, on ``team`` in a Run with teams."""
+        seats = TypeAdapter(list[WorkshopSeatOut]).validate_json(self._send("GET", "/seats"))
+        seat = next((seat for seat in seats if seat.name == name), None)
+        if seat is None:
+            created = self._send("POST", "/seats", WorkshopSeatIn(name=name, team=team))
+            seat = WorkshopSeatOut.model_validate_json(created)
+        return seat.code
+
+    def team_names(self) -> list[str] | None:
+        """The Run's team names, or None in a Run without teams."""
+        teams = self.session().teams
+        return None if teams is None else [team.name for team in teams]
 
     def advance(self) -> WorkshopSessionOut | None:
         """Advance once. None if the session refused, which it does while a period is being simulated."""

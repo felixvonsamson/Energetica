@@ -79,9 +79,13 @@ export const ERROR_MESSAGES = errorMessageTable<ErrorCode>()(
         WORKSHOP_LAST_RECAP_OPEN:
             "No Round can be added: the last Recap has opened and shown the final scores.",
         WORKSHOP_NOT_ON_A_TEAM:
-            "This workshop plays in teams, and your account is not on any team. Ask the facilitator to check the team list.",
+            "This workshop plays in teams, so every seat needs a team. Pick one of its teams.",
         WORKSHOP_NO_SUCH_TEAM:
             "This workshop has no team by that name. Reload the page to see its teams.",
+        WORKSHOP_NO_SUCH_SEAT:
+            "No seat has this code. Check the code on your slip, or ask the facilitator for it.",
+        WORKSHOP_SEAT_NAME_TAKEN:
+            "Another seat already has this name. Pick a different one.",
         WORKSHOP_FEEDBACK_NOT_OPEN:
             "Feedback opens once the game is over and the final scores are up.",
     },

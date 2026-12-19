@@ -21,7 +21,7 @@ const quote = (
 const player = (
     sell: Record<string, ReturnType<typeof quote>>,
     buy: Record<string, ReturnType<typeof quote>> = {},
-) => ({ account_id: 1, username: "alice", sell, buy });
+) => ({ seat_id: 1, name: "alice", sell, buy });
 
 describe("priceTrend", () => {
     it("is up when the price is higher than the last period's", () => {

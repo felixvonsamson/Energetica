@@ -8,11 +8,12 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from energetica.identity.account import Account
 from energetica.identity.instance_config import InstanceConfig, Team, WorkshopRun
 from energetica.workshop.facilities import FacilityId
 from energetica.workshop.session import Finished, NotOnATeamError, WorkshopSession
 from energetica.workshop.trading import FacilityPerformance, TradingResult
+
+from ._seat_helpers import enter
 
 AXPO = {"name": "Axpo", "members": ["laufenbourg", "regensdorf"]}
 ROMANDE = {"name": "Romande Energie", "members": ["romanel", "veytaux"]}
@@ -30,10 +31,6 @@ def _config(teams: list[dict[str, Any]] | None = None) -> InstanceConfig:
 def _teams(config: InstanceConfig) -> list[Team] | None:
     assert isinstance(config.run, WorkshopRun)
     return config.run.teams
-
-
-def _account(account_id: int, username: str) -> Account:
-    return Account(account_id=account_id, username=username)
 
 
 def _result(round_number: int, revenue: float) -> TradingResult:
@@ -104,26 +101,26 @@ def test_a_malformed_team_list_rejects_the_file(teams: list[dict[str, Any]]) -> 
 def test_without_teams_a_player_has_no_team(path: Path) -> None:
     session = WorkshopSession.open(_config(), path)
 
-    assert session.join(_account(1, "alice")).team is None
+    assert enter(session, "alice").team is None
 
 
 def test_a_player_enters_on_their_team(path: Path) -> None:
     session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
 
-    assert session.join(_account(1, "veytaux")).team == "Romande Energie"
+    assert enter(session, "veytaux").team == "Romande Energie"
 
 
-def test_an_account_on_no_team_cannot_enter_a_run_with_teams(path: Path) -> None:
+def test_a_seat_on_no_team_cannot_be_created_in_a_run_with_teams(path: Path) -> None:
     session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
 
     with pytest.raises(NotOnATeamError):
-        session.join(_account(1, "alice"))
+        session.create_seat("alice")
 
-    assert session.network.players() == []
+    assert session.seats() == []
 
 
 def test_a_player_keeps_their_team_after_a_restart(path: Path) -> None:
-    WorkshopSession.open(_config([AXPO, ROMANDE]), path).join(_account(1, "romanel"))
+    enter(WorkshopSession.open(_config([AXPO, ROMANDE]), path), "romanel")
 
     reopened = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
 
@@ -132,24 +129,15 @@ def test_a_player_keeps_their_team_after_a_restart(path: Path) -> None:
     assert player.team == "Romande Energie"
 
 
-def test_a_renamed_account_keeps_the_team_it_entered_on(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
-    session.join(_account(1, "romanel"))
-
-    player = session.join(_account(1, "laufenbourg"))
-
-    assert player.team == "Romande Energie"
-
-
 def test_editing_the_file_does_not_move_a_player_who_has_entered(path: Path) -> None:
-    WorkshopSession.open(_config([AXPO, ROMANDE]), path).join(_account(1, "romanel"))
+    enter(WorkshopSession.open(_config([AXPO, ROMANDE]), path), "romanel")
     moved = {"name": "Axpo", "members": ["laufenbourg", "romanel"]}
 
     reopened = WorkshopSession.open(
         _config([moved, {"name": "Romande Energie", "members": ["regensdorf", "veytaux"]}]), path
     )
 
-    assert reopened.join(_account(1, "romanel")).team == "Romande Energie"
+    assert enter(reopened, "romanel").team == "Romande Energie"
 
 
 # --- the scoreboard -------------------------------------------------------------------------
@@ -157,7 +145,7 @@ def test_editing_the_file_does_not_move_a_player_who_has_entered(path: Path) -> 
 
 def test_without_teams_the_scoreboard_has_no_team_ranking(path: Path) -> None:
     session = WorkshopSession.open(_config(), path)
-    session.join(_account(1, "alice"))
+    enter(session, "alice")
 
     board = session.scoreboard()
 
@@ -167,17 +155,17 @@ def test_without_teams_the_scoreboard_has_no_team_ranking(path: Path) -> None:
 
 def test_each_score_names_the_players_team(path: Path) -> None:
     session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
-    session.join(_account(1, "laufenbourg"))
+    enter(session, "laufenbourg")
 
     assert session.scoreboard().scores[0].team == "Axpo"
 
 
 def test_a_team_scores_the_sum_of_its_members_and_ranks_highest_first(path: Path) -> None:
     session = WorkshopSession.open(_config([AXPO, ROMANDE]), path, round_count=1)
-    session.join(_account(1, "laufenbourg")).trading_results = [_result(1, 100.0)]
-    session.join(_account(2, "regensdorf")).trading_results = [_result(1, 200.0)]
-    session.join(_account(3, "romanel")).trading_results = [_result(1, 500.0)]
-    session.join(_account(4, "veytaux")).trading_results = [_result(1, 50.0)]
+    enter(session, "laufenbourg").trading_results = [_result(1, 100.0)]
+    enter(session, "regensdorf").trading_results = [_result(1, 200.0)]
+    enter(session, "romanel").trading_results = [_result(1, 500.0)]
+    enter(session, "veytaux").trading_results = [_result(1, 50.0)]
     _finish(session)
 
     teams = session.scoreboard().teams
@@ -187,18 +175,18 @@ def test_a_team_scores_the_sum_of_its_members_and_ranks_highest_first(path: Path
         ("Romande Energie", 550.0, 550.0),
         ("Axpo", 300.0, 300.0),
     ]
-    assert teams[0].account_ids == [3, 4]
+    assert teams[0].seat_ids == [3, 4]
 
 
 def test_a_team_whose_members_never_entered_scores_nothing(path: Path) -> None:
     session = WorkshopSession.open(_config([AXPO, ROMANDE]), path, round_count=1)
-    session.join(_account(1, "laufenbourg")).trading_results = [_result(1, 100.0)]
+    enter(session, "laufenbourg").trading_results = [_result(1, 100.0)]
     _finish(session)
 
     teams = session.scoreboard().teams
 
     assert teams is not None
-    assert [(team.name, team.score, team.account_ids) for team in teams] == [
+    assert [(team.name, team.score, team.seat_ids) for team in teams] == [
         ("Axpo", 100.0, [1]),
         ("Romande Energie", 0.0, []),
     ]

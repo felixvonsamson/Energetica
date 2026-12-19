@@ -100,7 +100,9 @@ def create_workshop_app(
         logger.exception("Could not read the Workshop credentials at %s", app.state.credentials_path)
     # Players' feedback sits beside the session, in its own database, so starting the Run over keeps it.
     app.state.feedback_store = FeedbackStore(
-        session_path.with_name(FEEDBACK_PATH.name), run_slug=instance_config.instance_slug()
+        session_path.with_name(FEEDBACK_PATH.name),
+        run_slug=instance_config.instance_slug(),
+        session_id=app.state.workshop_session.session_id,
     )
     # Set to check the phases now rather than at the next interval, such as when the facilitator
     # closes a price-setting window by advancing.
