@@ -39,9 +39,9 @@ import { SEASON_LABELS, SEASONS } from "@/lib/workshop-timeline";
 
 export type MarketCase = "live" | "first" | "between";
 export const MARKET_CASES: Record<MarketCase, string> = {
-    live: "R2 spring, live",
-    first: "R1, first window",
-    between: "Between windows",
+    live: "Round 2 spring, prices open",
+    first: "Round 1 spring, prices open (no history)",
+    between: "Round 2 summer, prices final",
 };
 
 /** How a tick in the opened tile grows with the owner's capacity. */
@@ -508,19 +508,20 @@ function Overview({
             </div>
             {yours.length > 0 ? (
                 <>
-                    <Heading>Your facilities</Heading>
+                    <Heading>Facility types you own</Heading>
                     {grid(yours)}
                 </>
             ) : null}
             {others.length > 0 ? (
                 <>
-                    <Heading>Others’ facilities</Heading>
+                    <Heading>Facility types only other players own</Heading>
                     {grid(others)}
                 </>
             ) : null}
             {nobody.length > 0 ? (
                 <p className="mt-4 text-[13px] text-muted-foreground">
-                    Nobody owns: {nobody.map((t) => t.name).join(", ")}.
+                    No player owns these facility types:{" "}
+                    {nobody.map((t) => t.name).join(", ")}.
                 </p>
             ) : null}
         </div>
@@ -583,96 +584,120 @@ function TileFace({
         rank === null
             ? null
             : present.length === 1
-              ? "Only you"
+              ? "Only you own this type"
               : rank === 1
-                ? `Cheapest of ${present.length}`
-                : `${ordinal(rank)} cheapest of ${present.length}`;
+                ? `Yours is the cheapest of ${present.length}`
+                : `Yours is the ${ordinal(rank)} cheapest of ${present.length}`;
     const color = workshopFacilityColor(type.id);
 
     return (
         <button
             type="button"
             onClick={open}
-            className="flex cursor-pointer flex-col rounded-xl border border-border-subtle bg-card p-3 text-left transition-colors hover:border-border-highlight"
+            className="flex h-[184px] cursor-pointer gap-2 rounded-xl border border-border-subtle bg-card p-3 pl-1.5 text-left transition-colors hover:border-border-highlight"
         >
-            <span className="flex w-full items-center gap-2">
-                <Swatch id={type.id} />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
-                    {type.name}
-                </span>
-                <span className="shrink-0 text-[12px] text-muted-foreground">
-                    {present.length}{" "}
-                    {present.length === 1 ? "player" : "players"}
-                </span>
-            </span>
-            <span className="mt-2 flex h-[132px] w-full gap-2">
-                {/* The scale: the price sheet's, floor to ceiling. */}
-                <span className="relative w-[62px] shrink-0">
-                    {[0, 100, 200, CEILING].map((tick) => (
-                        <span
-                            key={tick}
-                            className="absolute left-0 w-6 -translate-y-1/2 text-right text-[9px] leading-none text-muted-foreground"
-                            style={{ top: onSheetScale(tick) }}
-                        >
-                            {tick}
-                        </span>
-                    ))}
-                    <span className="absolute top-1 bottom-1 left-[30px] w-px bg-foreground/25" />
-                    {present.map(({ owner, quote, key }) =>
-                        owner.you ? null : (
-                            <span key={key}>
-                                <span
-                                    className="absolute left-[27px] h-[2px] w-[9px] -translate-y-1/2 bg-foreground/55 transition-[top] duration-500 ease-out"
-                                    style={{ top: onSheetScale(quote.sell) }}
-                                />
-                                {quote.buy !== null ? (
-                                    <span
-                                        className="absolute left-[24px] h-px w-[5px] -translate-y-1/2 bg-foreground/35 transition-[top] duration-500 ease-out"
-                                        style={{ top: onSheetScale(quote.buy) }}
-                                    />
-                                ) : null}
-                            </span>
-                        ),
-                    )}
-                    {mine ? (
-                        <span
-                            className="absolute left-[24px] flex -translate-y-1/2 items-center gap-1 transition-[top] duration-200 ease-out"
-                            style={{ top: onSheetScale(mine.quote.sell) }}
-                        >
+            {/* The scale takes the tile's whole height: the price sheet's,
+                floor to ceiling. */}
+            <span className="relative w-[58px] shrink-0 self-stretch">
+                {FACE_LABELS.map((tick) => (
+                    <span
+                        key={tick}
+                        className="absolute left-0 w-7 -translate-y-1/2 text-right text-[9px] leading-none text-muted-foreground tabular-nums"
+                        style={{ top: onSheetScale(tick) }}
+                    >
+                        {tick}
+                    </span>
+                ))}
+                <span className="absolute top-1 bottom-1 left-[34px] w-px bg-foreground/25" />
+                {present.map(({ owner, quote, key }) =>
+                    owner.you ? null : (
+                        <span key={key}>
                             <span
-                                className="h-2.5 w-3.5 rounded-[2px] border-2 border-card shadow"
-                                style={{ backgroundColor: color }}
+                                className="absolute left-[31px] h-[2px] w-[11px] -translate-y-1/2 bg-foreground/60 transition-[top] duration-500 ease-out"
+                                style={{ top: onSheetScale(quote.sell) }}
                             />
-                            <span className="text-[11px] font-bold tabular-nums">
-                                {mine.quote.sell}
-                            </span>
+                            {quote.buy !== null ? (
+                                <span
+                                    className="absolute left-[29px] h-px w-[5px] -translate-y-1/2 bg-foreground/40 transition-[top] duration-500 ease-out"
+                                    style={{ top: onSheetScale(quote.buy) }}
+                                />
+                            ) : null}
                         </span>
-                    ) : null}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-[12px] tabular-nums">
-                    <Figure label="Highest" value={sells.at(-1)!} />
-                    <Figure label="Middle" value={Math.round(median(sells))} />
-                    <Figure label="Lowest" value={sells[0]!} />
-                    {standing ? (
-                        <span className="mt-1.5 text-[12px] leading-tight font-semibold">
-                            {standing}
-                        </span>
-                    ) : null}
-                </span>
+                    ),
+                )}
+                {mine ? (
+                    <span
+                        className="absolute left-[28px] -translate-y-1/2 transition-[top] duration-200 ease-out"
+                        style={{ top: onSheetScale(mine.quote.sell) }}
+                    >
+                        <span
+                            className="block h-2.5 w-3.5 rounded-[2px] border-2 border-card shadow"
+                            style={{ backgroundColor: color }}
+                        />
+                    </span>
+                ) : null}
             </span>
-            {type.storage ? (
-                <span className="mt-1 text-[11px] text-muted-foreground">
-                    Long ticks sell, short ticks buy
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-2">
+                    <Swatch id={type.id} />
+                    <span className="min-w-0 truncate text-[14px] leading-tight font-semibold">
+                        {type.name}
+                    </span>
                 </span>
-            ) : null}
+                <span className="mt-0.5 text-[12px] text-muted-foreground">
+                    {present.length}{" "}
+                    {present.length === 1 ? "player owns" : "players own"} it
+                </span>
+                <span className="mt-auto flex flex-col gap-0.5 text-[12px] tabular-nums">
+                    <Figure label="Highest price" value={sells.at(-1)!} />
+                    <Figure
+                        label="Middle price"
+                        value={Math.round(median(sells))}
+                    />
+                    <Figure label="Lowest price" value={sells[0]!} />
+                    {mine ? (
+                        <Figure
+                            label="Your price"
+                            value={mine.quote.sell}
+                            strong
+                        />
+                    ) : null}
+                </span>
+                {standing ? (
+                    <span className="mt-1.5 text-[12px] leading-tight font-semibold">
+                        {standing}
+                    </span>
+                ) : null}
+                {type.storage ? (
+                    <span className="mt-1.5 text-[11px] leading-tight text-muted-foreground">
+                        Long ticks are selling prices, short ticks buying
+                        prices.
+                    </span>
+                ) : null}
+            </span>
         </button>
     );
 }
 
-function Figure({ label, value }: { label: string; value: number }) {
+/** The labels on a tile's scale, as on the price sheet. */
+const FACE_LABELS = [0, 50, 100, 150, 200, 500, CEILING];
+
+function Figure({
+    label,
+    value,
+    strong = false,
+}: {
+    label: string;
+    value: number;
+    strong?: boolean;
+}) {
     return (
-        <span className="flex justify-between gap-2">
-            <span className="text-muted-foreground">{label}</span>
+        <span
+            className={cn("flex justify-between gap-2", strong && "font-bold")}
+        >
+            <span className={strong ? undefined : "text-muted-foreground"}>
+                {label}
+            </span>
             <span className="font-semibold">{value}</span>
         </span>
     );
@@ -747,8 +772,8 @@ function OpenedTile({
                 reduced={reduced}
             />
             <p className="mt-1 mb-1 text-[12px] text-muted-foreground">
-                {count} {count === 1 ? "owner" : "owners"}, dearest at the top ·
-                per MWh
+                {count} {count === 1 ? "player owns" : "players own"} it ·
+                prices per MWh, dearest at the top
             </p>
             <Detail
                 view={view}
@@ -1008,13 +1033,49 @@ function History({
     );
 }
 
-/* ---- the zoomed scale, the leader lines and the table */
+/* ---- the zoomed scales, the leader lines and the table */
 
-const HEAD = 26;
-const RAIL = 40;
-const MAX_TICK = 46;
-/** Where the leader lines end and the table starts. */
-const TABLE_X = RAIL + MAX_TICK + 46;
+const HEAD = 28;
+/** Room beside a rail for its labels. */
+const LABELS = 40;
+
+type Side = "sell" | "buy";
+
+/** A season's range of prices, padded, and never narrower than 20. */
+function zoom(values: number[]): [number, number] {
+    let lo = Math.min(...values);
+    let hi = Math.max(...values);
+    if (hi - lo < 20) {
+        const middle = (hi + lo) / 2;
+        return [middle - 10, middle + 10];
+    }
+    const pad = (hi - lo) * 0.05;
+    lo -= pad;
+    hi += pad;
+    return [lo, hi];
+}
+
+/** Round values between lo and hi, about `count` of them. */
+function niceTicks(lo: number, hi: number, count: number) {
+    const raw = (hi - lo) / Math.max(1, count);
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const m = raw / power;
+    const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * power;
+    const values: number[] = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+        values.push(Math.round(v));
+    return values;
+}
+
+function changeText(slot: number, owner: Owner, now: number, side: Side) {
+    // The session's first season: everyone is new, so nothing to compare.
+    if (slot === 0) return "";
+    if (slot <= owner.joined) return "new";
+    const before = owner.quotes[slot - 1]!;
+    const change = now - (side === "sell" ? before.sell : before.buy!);
+    if (change === 0) return "";
+    return change > 0 ? `+${change}` : `−${-change}`;
+}
 
 function Detail({
     view,
@@ -1029,189 +1090,213 @@ function Detail({
     ticks: TickMode;
     reduced: boolean;
 }) {
-    const [ref, { height }] = useSize<HTMLDivElement>();
+    const [ref, { width, height }] = useSize<HTMLDivElement>();
     const table = useRef<HTMLDivElement>(null);
     const [scroll, setScroll] = useState(0);
     const [hover, setHover] = useState<string | null>(null);
-    const ROW = type.storage ? 36 : 30;
+    const [sortBy, setSortBy] = useState<Side>("sell");
+    const storage = type.storage;
+    const side: Side = storage ? sortBy : "sell";
+    const ROW = storage ? 34 : 30;
 
     const present = view.present(type, slot);
-    const rows = [...present].sort((a, b) => b.quote.sell - a.quote.sell);
-    const values = present.flatMap((p) =>
-        p.quote.buy === null ? [p.quote.sell] : [p.quote.sell, p.quote.buy],
+    const priceOf = (p: Present, s: Side) =>
+        s === "sell" ? p.quote.sell : (p.quote.buy ?? 0);
+    const rows = [...present].sort(
+        (a, b) => priceOf(b, side) - priceOf(a, side),
     );
-    const plot = 10;
-    const scale = brokenScale(values, plot, height - plot);
 
-    // Ticks are tweened in pixels, so they glide when the zoom changes too.
-    const targets: Record<string, number> = {};
+    // The table takes what it needs; the scales and their lines get the rest.
+    const tableWidth = Math.max(
+        200,
+        Math.min(storage ? 400 : 360, width - (storage ? 220 : 130)),
+    );
+    const sideWidth = storage ? (width - tableWidth) / 2 : width - tableWidth;
+    const tableLeft = sideWidth;
+    const tableRight = tableLeft + tableWidth;
+    const maxTick = Math.max(24, Math.min(110, (sideWidth - LABELS) * 0.45));
+
+    const top = storage ? 26 : 12;
+    const bottom = 12;
+    const sell = zoom(present.map((p) => p.quote.sell));
+    const buy = storage ? zoom(present.map((p) => p.quote.buy ?? 0)) : sell;
+    const targets: Record<string, number> = {
+        sLo: sell[0],
+        sHi: sell[1],
+        bLo: buy[0],
+        bHi: buy[1],
+    };
     rows.forEach((row, i) => {
         targets[`i:${row.key}`] = i;
-        targets[`s:${row.key}`] = scale.y(row.quote.sell);
-        if (row.quote.buy !== null)
-            targets[`b:${row.key}`] = scale.y(row.quote.buy);
+        targets[`s:${row.key}`] = row.quote.sell;
+        if (row.quote.buy !== null) targets[`b:${row.key}`] = row.quote.buy;
     });
     const tween = useTweened(targets, reduced);
 
     const biggest = Math.max(...present.map((p) => p.owner.mw));
     const tickLength = (mw: number) => {
+        if (ticks === "same") return maxTick * 0.5;
         const share = mw / biggest;
-        if (ticks === "same") return 22;
         return (
-            6 + (MAX_TICK - 6) * (ticks === "root" ? Math.sqrt(share) : share)
+            8 + (maxTick - 8) * (ticks === "root" ? Math.sqrt(share) : share)
         );
     };
 
-    // Rows out of view keep their line, which ends at the table's edge.
+    // Rows out of view keep their lines, which end at the table's edge.
     const rowY = (i: number) => HEAD + i * ROW + ROW / 2 - scroll;
     const above = rows.filter((_, i) => rowY(i) < HEAD + ROW / 3).length;
     const below = rows.filter((_, i) => rowY(i) > height - ROW / 3).length;
+    const color = workshopFacilityColor(type.id);
 
-    const previous = (owner: Owner) =>
-        slot > owner.joined ? owner.quotes[slot - 1] : null;
+    const drawSide = (which: Side) => {
+        const left = which === "sell";
+        const dir = left ? 1 : -1;
+        const rail = left ? LABELS : width - LABELS;
+        const edge = left ? tableLeft : tableRight;
+        const lo = tween(left ? "sLo" : "bLo");
+        const hi = tween(left ? "sHi" : "bHi");
+        const y = (price: number) =>
+            top + (1 - (price - lo) / (hi - lo)) * (height - top - bottom);
+        return (
+            <g key={which}>
+                {storage ? (
+                    <text
+                        x={rail}
+                        y={11}
+                        textAnchor="middle"
+                        className="fill-current text-[11px] font-semibold text-muted-foreground"
+                    >
+                        {left ? "Selling" : "Buying"}
+                    </text>
+                ) : null}
+                <line
+                    x1={rail}
+                    x2={rail}
+                    y1={top}
+                    y2={height - bottom}
+                    className="stroke-current text-foreground/30"
+                />
+                {niceTicks(lo, hi, Math.max(3, Math.floor(height / 40))).map(
+                    (value) => (
+                        <g key={value}>
+                            <line
+                                x1={rail - 4 * dir}
+                                x2={rail}
+                                y1={y(value)}
+                                y2={y(value)}
+                                className="stroke-current text-foreground/40"
+                            />
+                            <text
+                                x={rail - 7 * dir}
+                                y={y(value) + 3.5}
+                                textAnchor={left ? "end" : "start"}
+                                className="fill-current text-[10px] text-muted-foreground tabular-nums"
+                            >
+                                {value}
+                            </text>
+                        </g>
+                    ),
+                )}
+                {rows.map((row) => {
+                    const { owner, key } = row;
+                    const ty = y(tween(`${left ? "s" : "b"}:${key}`));
+                    const x0 = rail + dir * tickLength(owner.mw);
+                    const ry =
+                        HEAD + tween(`i:${key}`) * ROW + ROW / 2 - scroll;
+                    const end = Math.min(height, Math.max(HEAD, ry));
+                    const clipped = end !== ry;
+                    const lit = hover === key;
+                    const bend = (edge - x0) * 0.5;
+                    return (
+                        <g
+                            key={key}
+                            className={
+                                owner.you
+                                    ? undefined
+                                    : lit
+                                      ? "text-foreground"
+                                      : "text-foreground/60"
+                            }
+                            style={owner.you ? { color } : undefined}
+                        >
+                            <line
+                                x1={rail}
+                                x2={x0}
+                                y1={ty}
+                                y2={ty}
+                                stroke="currentColor"
+                                strokeWidth={owner.you ? 6 : 4}
+                            />
+                            <path
+                                d={`M${x0},${ty} C${x0 + bend},${ty} ${edge - bend},${end} ${edge},${end}`}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={owner.you || lit ? 1.5 : 1}
+                                strokeOpacity={owner.you || lit ? 0.9 : 0.4}
+                                strokeDasharray={clipped ? "2 3" : undefined}
+                            />
+                        </g>
+                    );
+                })}
+            </g>
+        );
+    };
+
+    const columns = storage
+        ? "minmax(0,1fr) 3rem 3rem 3.4rem 4.6rem"
+        : "minmax(0,1fr) 3.4rem 3.6rem 4.6rem";
+    const sortHeader = (which: Side, label: string) => (
+        <button
+            type="button"
+            onClick={() => setSortBy(which)}
+            title={`Sort by ${label.toLowerCase()} price`}
+            className={cn(
+                "cursor-pointer text-right hover:text-foreground",
+                sortBy === which && "text-foreground",
+            )}
+        >
+            {label}
+            {sortBy === which ? " ▾" : ""}
+        </button>
+    );
 
     return (
         <div ref={ref} className="relative min-h-0 flex-1">
-            {height > 0 ? (
+            {height > 0 && width > 0 ? (
                 <svg
-                    width={TABLE_X}
+                    width={width}
                     height={height}
                     className="pointer-events-none absolute top-0 left-0"
                 >
-                    <line
-                        x1={RAIL}
-                        x2={RAIL}
-                        y1={plot}
-                        y2={height - plot}
-                        className="stroke-current text-foreground/30"
-                    />
-                    {scale.labels.map(({ value, at }) => (
-                        <text
-                            key={`${value}-${at}`}
-                            x={RAIL - 6}
-                            y={at + 3}
-                            textAnchor="end"
-                            className="fill-current text-[10px] text-muted-foreground tabular-nums"
-                        >
-                            {value}
-                        </text>
-                    ))}
-                    {scale.breaks.map((at) => (
-                        // The rail is cut where an empty stretch was left out.
-                        <g key={at}>
-                            <rect
-                                x={RAIL - 5}
-                                y={at - 5}
-                                width={10}
-                                height={10}
-                                className="fill-current text-[var(--color-background)]"
-                            />
-                            {[-3, 3].map((dy) => (
-                                <line
-                                    key={dy}
-                                    x1={RAIL - 6}
-                                    x2={RAIL + 6}
-                                    y1={at + dy + 2}
-                                    y2={at + dy - 2}
-                                    className="stroke-current text-foreground/50"
-                                />
-                            ))}
-                        </g>
-                    ))}
-                    {rows.map((row) => {
-                        const { owner, key } = row;
-                        const ty = tween(`s:${key}`);
-                        const length = tickLength(owner.mw);
-                        const ry =
-                            HEAD + tween(`i:${key}`) * ROW + ROW / 2 - scroll;
-                        const end = Math.min(height, Math.max(HEAD, ry));
-                        const clipped = end !== ry;
-                        const lit = hover === key;
-                        const color = owner.you
-                            ? workshopFacilityColor(type.id)
-                            : undefined;
-                        const x0 = RAIL + length;
-                        return (
-                            <g
-                                key={key}
-                                className={cn(
-                                    owner.you
-                                        ? ""
-                                        : lit
-                                          ? "text-foreground"
-                                          : "text-foreground/55",
-                                )}
-                                style={color ? { color } : undefined}
-                            >
-                                {row.quote.buy !== null ? (
-                                    <>
-                                        <line
-                                            x1={RAIL - 1}
-                                            x2={RAIL - 1}
-                                            y1={ty}
-                                            y2={tween(`b:${key}`)}
-                                            stroke="currentColor"
-                                            strokeOpacity={0.35}
-                                        />
-                                        <line
-                                            x1={RAIL - 10}
-                                            x2={RAIL}
-                                            y1={tween(`b:${key}`)}
-                                            y2={tween(`b:${key}`)}
-                                            stroke="currentColor"
-                                            strokeWidth={owner.you ? 2 : 1}
-                                        />
-                                    </>
-                                ) : null}
-                                <line
-                                    x1={RAIL}
-                                    x2={x0}
-                                    y1={ty}
-                                    y2={ty}
-                                    stroke="currentColor"
-                                    strokeWidth={owner.you ? 4 : lit ? 3 : 2}
-                                    strokeLinecap="round"
-                                />
-                                <path
-                                    d={`M${x0},${ty} C${x0 + 22},${ty} ${TABLE_X - 22},${end} ${TABLE_X},${end}`}
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth={owner.you || lit ? 1.5 : 1}
-                                    strokeOpacity={owner.you || lit ? 1 : 0.6}
-                                    strokeDasharray={
-                                        clipped ? "2 3" : undefined
-                                    }
-                                />
-                            </g>
-                        );
-                    })}
+                    {drawSide("sell")}
+                    {storage ? drawSide("buy") : null}
                 </svg>
             ) : null}
             <div
                 ref={table}
                 onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
-                className="absolute inset-y-0 right-0 overflow-y-auto overscroll-contain"
-                style={{ left: TABLE_X }}
+                className="absolute inset-y-0 overflow-y-auto overscroll-contain"
+                style={{ left: tableLeft, width: tableWidth }}
             >
                 <div
                     className="sticky top-0 z-10 grid items-end gap-x-2 border-b border-border-subtle bg-background pb-1 text-[11px] font-semibold text-muted-foreground"
-                    style={{
-                        height: HEAD,
-                        gridTemplateColumns: COLUMNS,
-                    }}
+                    style={{ height: HEAD, gridTemplateColumns: columns }}
                 >
                     <span className="pl-2">Player</span>
-                    <span className="text-right">
-                        {type.storage ? "Sell / buy" : "Price"}
-                    </span>
+                    {storage ? (
+                        <>
+                            {sortHeader("sell", "Sell")}
+                            {sortHeader("buy", "Buy")}
+                        </>
+                    ) : (
+                        <span className="text-right">Price</span>
+                    )}
                     <span className="text-right">Change</span>
                     <span className="pr-2 text-right">Capacity</span>
                 </div>
                 <div className="relative" style={{ height: rows.length * ROW }}>
                     {rows.map((row) => {
                         const { owner, quote, key } = row;
-                        const before = previous(owner);
-                        const change = before ? quote.sell - before.sell : null;
                         const flash = view.flashes[key] ?? 0;
                         return (
                             <div
@@ -1227,7 +1312,7 @@ function Detail({
                                 style={{
                                     height: ROW,
                                     transform: `translateY(${tween(`i:${key}`) * ROW}px)`,
-                                    gridTemplateColumns: COLUMNS,
+                                    gridTemplateColumns: columns,
                                 }}
                             >
                                 {flash > 0 && slot === view.time.current ? (
@@ -1239,26 +1324,19 @@ function Detail({
                                 <span className="truncate pl-2">
                                     {owner.player}
                                 </span>
-                                <span className="text-right">
-                                    {quote.buy === null ? (
-                                        quote.sell
-                                    ) : (
-                                        <span className="flex flex-col leading-tight">
-                                            <span>{quote.sell}</span>
-                                            <span className="text-[11px] text-muted-foreground">
-                                                {quote.buy}
-                                            </span>
-                                        </span>
-                                    )}
-                                </span>
+                                <span className="text-right">{quote.sell}</span>
+                                {quote.buy !== null ? (
+                                    <span className="text-right">
+                                        {quote.buy}
+                                    </span>
+                                ) : null}
                                 <span className="text-right text-[12px] text-muted-foreground">
-                                    {change === null
-                                        ? "new"
-                                        : change === 0
-                                          ? "±0"
-                                          : change > 0
-                                            ? `+${change}`
-                                            : `−${-change}`}
+                                    {changeText(
+                                        slot,
+                                        owner,
+                                        priceOf(row, side),
+                                        side,
+                                    )}
                                 </span>
                                 <span className="pr-2 text-right text-[12px]">
                                     {owner.mwh === null ? (
@@ -1279,7 +1357,7 @@ function Detail({
             </div>
             {above > 0 ? (
                 <MorePill
-                    style={{ top: HEAD + 2 }}
+                    style={{ top: HEAD + 2, right: width - tableLeft + 6 }}
                     onClick={() =>
                         table.current?.scrollBy({
                             top: -ROW * above,
@@ -1292,7 +1370,7 @@ function Detail({
             ) : null}
             {below > 0 ? (
                 <MorePill
-                    style={{ bottom: 2 }}
+                    style={{ bottom: 2, right: width - tableLeft + 6 }}
                     onClick={() =>
                         table.current?.scrollBy({
                             top: ROW * below,
@@ -1306,68 +1384,6 @@ function Detail({
         </div>
     );
 }
-
-/**
- * A linear scale that leaves out wide empty stretches, such as the gap between
- * storage's buy and sell prices or the one below a lone outlier. Each cluster
- * of prices keeps its own zoom; a cut on the rail marks each stretch left out.
- */
-function brokenScale(values: number[], top: number, bottom: number) {
-    const sorted = [...new Set(values)].sort((a, b) => a - b);
-    const span = sorted.at(-1)! - sorted[0]!;
-    const clusters: [number, number][] = [];
-    if (span < 4) {
-        const middle = (sorted[0]! + sorted.at(-1)!) / 2;
-        clusters.push([middle - 10, middle + 10]);
-    } else {
-        let from = sorted[0]!;
-        for (let i = 1; i <= sorted.length; i++) {
-            const gap =
-                i < sorted.length ? sorted[i]! - sorted[i - 1]! : Infinity;
-            if (gap > Math.max(span * 0.25, 20)) {
-                const to = sorted[i - 1]!;
-                const pad = Math.max(2, (to - from) * 0.06);
-                clusters.push([from - pad, to + pad]);
-                if (i < sorted.length) from = sorted[i]!;
-            }
-        }
-    }
-    // Dearest at the top, so walk the clusters from the highest down.
-    clusters.reverse();
-    const BREAK = 22;
-    const room = Math.max(0, bottom - top - BREAK * (clusters.length - 1));
-    const spans = clusters.map(([lo, hi]) => hi - lo);
-    const total = spans.reduce((a, b) => a + b, 0);
-    let sizes = spans.map((s) => Math.max(28, (room * s) / total));
-    const sum = sizes.reduce((a, b) => a + b, 0);
-    sizes = sizes.map((s) => (s * room) / sum);
-    const bands: { lo: number; hi: number; from: number; to: number }[] = [];
-    let at = top;
-    clusters.forEach(([lo, hi], i) => {
-        bands.push({ lo, hi, from: at, to: at + sizes[i]! });
-        at += sizes[i]! + BREAK;
-    });
-    const y = (price: number) => {
-        const band =
-            bands.find((b) => price >= b.lo && price <= b.hi) ??
-            bands.reduce((best, b) =>
-                Math.abs(price - (b.lo + b.hi) / 2) <
-                Math.abs(price - (best.lo + best.hi) / 2)
-                    ? b
-                    : best,
-            );
-        const share = (price - band.lo) / (band.hi - band.lo);
-        return band.to - share * (band.to - band.from);
-    };
-    const labels = bands.flatMap((b) => [
-        { value: Math.round(b.hi), at: b.from },
-        ...(b.to - b.from > 44 ? [{ value: Math.round(b.lo), at: b.to }] : []),
-    ]);
-    const breaks = bands.slice(1).map((b) => b.from - BREAK / 2);
-    return { y, labels, breaks };
-}
-
-const COLUMNS = "minmax(0,1fr) 3.6rem 3.2rem 5.2rem";
 
 function MorePill({
     style,
@@ -1383,7 +1399,7 @@ function MorePill({
             type="button"
             onClick={onClick}
             className="absolute z-20 cursor-pointer rounded-full border border-border-subtle bg-popover px-2 py-0.5 text-[11px] font-semibold shadow-sm hover:bg-muted"
-            style={{ left: TABLE_X - 30, ...style }}
+            style={style}
         >
             {children}
         </button>

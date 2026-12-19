@@ -1,8 +1,13 @@
 /**
  * PROTOTYPE (#1458, #1575, #1571, #1588) — throwaway. The desk as the
- * Workshop's home screen, screen. Variants A, B, C and E are in the branch's
- * earlier commits. The bar under the desk is the prototype's, not part of the
- * design; the ` key hides it.
+ * Workshop's home screen. The bar under the desk is the prototype's, not part
+ * of the design; the ` key hides it.
+ *
+ * The bar only holds what is still open. Choices already decided are fixed
+ * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
+ * the money as a strip by the clock, the loan as its own letter, and a dimmed
+ * desk behind open objects (#1575). Earlier variants are in the branch's
+ * history.
  *
  * It renders outside the Workshop shell, since the desk replaces the top bar,
  * the timeline and the side panel.
@@ -13,11 +18,7 @@ import { cn } from "@energetica/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
-import {
-    type Backdrop,
-    Desk,
-    PHASE_MS,
-} from "@/components/desk-prototype/desk";
+import { Desk, PHASE_MS } from "@/components/desk-prototype/desk";
 import {
     MARKET_CASES,
     type MarketCase,
@@ -25,27 +26,12 @@ import {
     TICK_MODES,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
-import {
-    CARDS_VARIANTS,
-    type CardsVariant,
-    MOMENTS,
-} from "@/components/desk-prototype/model";
-import {
-    SHEET_VARIANTS,
-    type SheetVariant,
-} from "@/components/desk-prototype/price-sheet";
+import { MOMENTS } from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
 interface Search {
     moment?: string;
-    backdrop?: string;
-    motion?: string;
-    variant?: string;
-    load?: string;
-    loan?: string;
-    budget?: string;
-    sheet?: string;
     market?: string;
     ticks?: string;
 }
@@ -58,19 +44,11 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     staticData: { title: "Desk prototype" },
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
-        backdrop: text(search.backdrop),
-        motion: text(search.motion),
-        variant: text(search.variant),
-        load: text(search.load),
-        loan: text(search.loan),
-        budget: text(search.budget),
-        sheet: text(search.sheet),
         market: text(search.market),
         ticks: text(search.ticks),
     }),
 });
 
-const BACKDROPS: Backdrop[] = ["dim", "blur", "none"];
 const noPanel = () => {};
 const timestamp = () => Date.now();
 
@@ -88,14 +66,6 @@ function DeskPrototype() {
         0,
         MOMENTS.findIndex((m) => m.id === search.moment),
     );
-    const variant = (
-        search.variant && search.variant in CARDS_VARIANTS
-            ? search.variant
-            : "A"
-    ) as CardsVariant;
-    const sheet = (
-        search.sheet && search.sheet in SHEET_VARIANTS ? search.sheet : "C"
-    ) as SheetVariant;
     const market =
         search.market && search.market in MARKET_CASES
             ? (search.market as MarketCase)
@@ -107,20 +77,15 @@ function DeskPrototype() {
         () => ({ case: market, ticks }),
         [market, ticks],
     );
-    const busy = search.load === "busy";
-    const budgetOnTop = search.budget !== "desk";
-    // The loan can only be part of a budget that is a paper.
-    const loanOnBudget = !budgetOnTop && search.loan === "budget";
+    // The money is a strip by the clock, so the budget paper is gone.
     const moment = useMemo(() => {
         const found = MOMENTS[momentIndex]!;
-        const gone = budgetOnTop ? "budget" : loanOnBudget ? "loan" : null;
-        return gone
-            ? { ...found, objects: found.objects.filter((o) => o !== gone) }
-            : found;
-    }, [momentIndex, loanOnBudget, budgetOnTop]);
-    const backdrop = BACKDROPS.find((b) => b === search.backdrop) ?? "dim";
-    const systemReduced = useSystemReducedMotion();
-    const reduced = systemReduced || search.motion === "reduced";
+        return {
+            ...found,
+            objects: found.objects.filter((o) => o !== "budget"),
+        };
+    }, [momentIndex]);
+    const reduced = useSystemReducedMotion();
 
     const [phaseStart, setPhaseStart] = useState(() => Date.now());
     const [barShown, setBarShown] = useState(true);
@@ -163,55 +128,41 @@ function DeskPrototype() {
                     <Desk
                         moment={moment}
                         phaseStart={phaseStart}
-                        backdrop={backdrop}
+                        backdrop="dim"
                         reduced={reduced}
-                        variant={variant}
-                        sheetVariant={sheet}
-                        busy={busy}
-                        loanOnBudget={loanOnBudget}
-                        budgetOnTop={budgetOnTop}
+                        variant="A"
+                        sheetVariant="C"
+                        busy={false}
+                        loanOnBudget={false}
+                        budgetOnTop
                         phaseOver={phaseOver}
                     />
                     {barShown ? (
-                        <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto bg-black px-3 text-[13px] whitespace-nowrap text-white">
-                            <div className="flex items-center gap-1">
-                                {(
-                                    Object.keys(
-                                        CARDS_VARIANTS,
-                                    ) as CardsVariant[]
-                                ).map((key) => (
+                        <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 bg-black px-3 py-1.5 text-[13px] whitespace-nowrap text-white">
+                            <BarGroup label="Desk moment">
+                                {MOMENTS.map((m, i) => (
                                     <BarButton
-                                        key={key}
-                                        on={key === variant}
-                                        onClick={() => set({ variant: key })}
+                                        key={m.id}
+                                        on={m.id === moment.id}
+                                        onClick={() => goTo(i)}
                                     >
-                                        {key}: {CARDS_VARIANTS[key]}
+                                        {m.label}
                                     </BarButton>
                                 ))}
-                            </div>
-                            <div className="flex items-center gap-1">
-                                Sheet
-                                {(
-                                    Object.keys(
-                                        SHEET_VARIANTS,
-                                    ) as SheetVariant[]
-                                ).map((key) => (
+                                {canEnd ? (
                                     <BarButton
-                                        key={key}
-                                        on={key === sheet}
-                                        onClick={() => set({ sheet: key })}
+                                        onClick={() => setPhaseOver(true)}
                                     >
-                                        {key}: {SHEET_VARIANTS[key]}
+                                        End the phase
                                     </BarButton>
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-1">
-                                Market
+                                ) : null}
+                            </BarGroup>
+                            <BarGroup label="Market Prices shows">
                                 <BarButton
                                     on={market === null}
                                     onClick={() => set({ market: undefined })}
                                 >
-                                    Follow desk
+                                    Same as desk
                                 </BarButton>
                                 {(
                                     Object.keys(MARKET_CASES) as MarketCase[]
@@ -224,118 +175,48 @@ function DeskPrototype() {
                                         {MARKET_CASES[key]}
                                     </BarButton>
                                 ))}
-                                <BarButton
-                                    onClick={() => {
-                                        const modes = Object.keys(
-                                            TICK_MODES,
-                                        ) as TickMode[];
-                                        set({
-                                            ticks: modes[
-                                                (modes.indexOf(ticks) + 1) %
-                                                    modes.length
-                                            ],
-                                        });
-                                    }}
-                                >
-                                    Ticks: {TICK_MODES[ticks]}
-                                </BarButton>
-                            </div>
-                            <div className="flex items-center gap-1">
-                                {MOMENTS.map((m, i) => (
-                                    <BarButton
-                                        key={m.id}
-                                        on={m.id === moment.id}
-                                        onClick={() => goTo(i)}
-                                    >
-                                        {m.label}
-                                    </BarButton>
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-1">
-                                {canEnd ? (
-                                    <BarButton
-                                        onClick={() => setPhaseOver(true)}
-                                    >
-                                        End the phase
-                                    </BarButton>
-                                ) : null}
-                                <BarButton
-                                    on={busy}
-                                    onClick={() =>
-                                        set({ load: busy ? undefined : "busy" })
-                                    }
-                                >
-                                    Many cards
-                                </BarButton>
-                                <BarButton
-                                    onClick={() =>
-                                        set({
-                                            budget: budgetOnTop
-                                                ? "desk"
-                                                : undefined,
-                                        })
-                                    }
-                                >
-                                    Budget:{" "}
-                                    {budgetOnTop ? "at the top" : "on the desk"}
-                                </BarButton>
-                                <BarButton
-                                    onClick={() =>
-                                        set({
-                                            loan: loanOnBudget
-                                                ? undefined
-                                                : "budget",
-                                        })
-                                    }
-                                >
-                                    Loan:{" "}
-                                    {loanOnBudget ? "on budget" : "letter"}
-                                </BarButton>
-                                <BarButton
-                                    onClick={() =>
-                                        setPhaseStart(
-                                            timestamp() - PHASE_MS + 32_000,
-                                        )
-                                    }
-                                >
-                                    Skip to last 30 s
-                                </BarButton>
-                                <BarButton
-                                    onClick={() =>
-                                        set({
-                                            backdrop:
-                                                BACKDROPS[
-                                                    (BACKDROPS.indexOf(
-                                                        backdrop,
-                                                    ) +
-                                                        1) %
-                                                        BACKDROPS.length
-                                                ],
-                                        })
-                                    }
-                                >
-                                    Desk behind: {backdrop}
-                                </BarButton>
-                                <BarButton
-                                    on={reduced}
-                                    onClick={() =>
-                                        set({
-                                            motion:
-                                                search.motion === "reduced"
-                                                    ? undefined
-                                                    : "reduced",
-                                        })
-                                    }
-                                >
-                                    Reduced motion
-                                </BarButton>
-                            </div>
+                            </BarGroup>
+                            <BarGroup label="Tick length by capacity">
+                                {(Object.keys(TICK_MODES) as TickMode[]).map(
+                                    (key) => (
+                                        <BarButton
+                                            key={key}
+                                            on={key === ticks}
+                                            onClick={() =>
+                                                set({
+                                                    ticks:
+                                                        key === "linear"
+                                                            ? undefined
+                                                            : key,
+                                                })
+                                            }
+                                        >
+                                            {TICK_MODES[key]}
+                                        </BarButton>
+                                    ),
+                                )}
+                            </BarGroup>
                         </div>
                     ) : null}
                 </div>
             </MarketSettingsContext.Provider>
             <Toaster position="top-center" richColors />
         </PricePanelProvider>
+    );
+}
+
+function BarGroup({
+    label,
+    children,
+}: {
+    label: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="flex items-center gap-1">
+            <span className="mr-1 text-white/60">{label}:</span>
+            {children}
+        </div>
     );
 }
 
