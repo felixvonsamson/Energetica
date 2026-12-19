@@ -28,6 +28,7 @@ import investmentStrategies from "@/assets/investment_strategies.webp";
 import renewableIntermittency from "@/assets/renewable_intermittency.webp";
 import resourcesManagement from "@/assets/resources_management.webp";
 import { HomeLayout } from "@/components/home-layout";
+import { callToActionClass } from "@/lib/call-to-action";
 
 type ImageTile =
     | { type: "real"; src: string; alt: string; shadow?: boolean }
@@ -255,23 +256,29 @@ export function LandingPage() {
                             picker is where a player logs in and chooses a run. */}
                         <a
                             href={lobbyHref("/")}
-                            className="md:col-span-2 bg-primary text-primary-foreground p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-primary/90 hover:shadow-xl active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                className: "md:col-span-2",
+                            })}
                         >
-                            <p className="text-xl font-semibold">Play now</p>
+                            <span>Play now</span>
                             <ChevronRight />
                         </a>
                         <Link
                             to="/workshop"
-                            className="bg-card text-foreground border border-border p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-muted hover:shadow-lg active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                intent: "secondary",
+                            })}
                         >
-                            <p className="text-lg">Run a workshop</p>
+                            <span>Run a workshop</span>
                             <ChevronRight />
                         </Link>
                         <Link
                             to="/for-educators"
-                            className="bg-card text-foreground border border-border p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-muted hover:shadow-lg active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                intent: "secondary",
+                            })}
                         >
-                            <p className="text-lg">Use it in a course</p>
+                            <span>Use it in a course</span>
                             <ChevronRight />
                         </Link>
                     </div>
@@ -325,18 +332,22 @@ export function LandingPage() {
                             picker is where a player logs in and chooses a run. */}
                         <a
                             href={lobbyHref("/")}
-                            className="md:col-span-2 bg-primary text-primary-foreground p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-primary/90 hover:shadow-xl active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                className: "md:col-span-2",
+                            })}
                         >
-                            <p className="text-xl font-semibold">Play now</p>
+                            <span>Play now</span>
                             <ChevronRight />
                         </a>
                         {/* The landing has its own public wiki bundle — same-origin
                             TanStack route, not the app's auth-gated /app/wiki. */}
                         <Link
                             to="/wiki/introduction"
-                            className="bg-card text-foreground border border-border p-4 rounded-4xl flex flex-row justify-center items-center shadow-md hover:bg-muted hover:shadow-lg active:scale-[0.99] transition-all"
+                            className={callToActionClass({
+                                intent: "secondary",
+                            })}
                         >
-                            <p className="text-lg">Explore the Wiki</p>
+                            <span>Explore the Wiki</span>
                             <ChevronRight />
                         </Link>
                     </div>

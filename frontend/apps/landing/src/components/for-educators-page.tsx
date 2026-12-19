@@ -19,6 +19,7 @@ import {
 
 import liveDemoPhoto from "@/assets/live_demo_photo.webp";
 import { HomeLayout } from "@/components/home-layout";
+import { callToActionClass } from "@/lib/call-to-action";
 import { CONTACT_EMAIL, courseEnquiryHref } from "@/lib/contact";
 
 export function ForEducatorsPage() {
@@ -331,7 +332,10 @@ export function ForEducatorsPage() {
                         </TypographyLead>
                         <a
                             href={courseEnquiryHref}
-                            className="mt-4 inline-block bg-fg-on-brand text-surface-brand font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
+                            className={callToActionClass({
+                                intent: "on-brand",
+                                className: "mt-4",
+                            })}
                         >
                             {CONTACT_EMAIL}
                         </a>

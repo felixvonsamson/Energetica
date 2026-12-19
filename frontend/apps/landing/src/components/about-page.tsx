@@ -6,6 +6,7 @@ import {
 } from "@energetica/ui/components/typography";
 
 import { HomeLayout } from "@/components/home-layout";
+import { callToActionClass } from "@/lib/call-to-action";
 
 export function AboutPage() {
     const team = [
@@ -105,7 +106,10 @@ export function AboutPage() {
                         </TypographyLead>
                         <a
                             href="https://github.com/felixvonsamson/Energetica"
-                            className="mt-4 inline-block bg-fg-on-brand text-surface-brand font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
+                            className={callToActionClass({
+                                intent: "on-brand",
+                                className: "mt-4",
+                            })}
                         >
                             View on GitHub
                         </a>

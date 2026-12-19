@@ -27,6 +27,7 @@ import megawattTimesExample from "@/assets/megawatt_times_example.webp";
 import { FacilityCardShowcase } from "@/components/facility-card-showcase";
 import { HomeLayout } from "@/components/home-layout";
 import { RoundLoopDiagram } from "@/components/round-loop-diagram";
+import { callToActionClass } from "@/lib/call-to-action";
 import { workshopEnquiryHref } from "@/lib/contact";
 
 const facts = [
@@ -196,7 +197,7 @@ export function WorkshopPage() {
                     </ul>
                     <a
                         href={workshopEnquiryHref}
-                        className="bg-primary text-primary-foreground font-bold text-lg px-10 py-4 rounded-4xl shadow-md hover:bg-primary/90 hover:shadow-xl active:scale-95 transition-all"
+                        className={callToActionClass()}
                     >
                         Ask about a workshop
                     </a>
@@ -358,7 +359,10 @@ export function WorkshopPage() {
                         </TypographyLead>
                         <a
                             href={workshopEnquiryHref}
-                            className="mt-4 inline-block bg-fg-on-brand text-surface-brand font-bold text-lg px-10 py-4 rounded-4xl shadow hover:opacity-90 hover:shadow-xl active:scale-95 transition-all"
+                            className={callToActionClass({
+                                intent: "on-brand",
+                                className: "mt-4",
+                            })}
                         >
                             Ask about a workshop
                         </a>
