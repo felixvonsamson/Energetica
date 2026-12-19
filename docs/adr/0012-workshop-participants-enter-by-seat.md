@@ -33,12 +33,15 @@ the session's own state and go with it.
   count towards demand or unlock thresholds. A seat can be created whenever the Run link is open, even
   after the game has started.
 - **Getting back in.** Each seat has a short code, such as `K7QF-2MXP`, used as a link
-  (`/seat/K7QF-2MXP`) or typed in on the Run's entry page. The seat cookie lasts for the workshop, so
+  (`/app/seat/K7QF-2MXP`) or typed in on the Run's entry page. The seat cookie lasts for the workshop, so
   closing the browser loses nothing. Codes are stored readable so that the facilitator can look any of
-  them up, and attempts are rate-limited. Several devices can use one seat at once.
-- **Identity.** A seat is known by a number the Run gives it, starting at 1 and never reused. It
-  replaces `account_id` in the session, the ballots and the feedback database. The seat's name
-  replaces `username` wherever a name is shown.
+  them up. Several devices can use one seat at once. Attempts are not rate-limited (#1579): a code is
+  8 characters from an alphabet of 31, about 40 bits, so guessing at 1,000 codes a second for a
+  4-hour workshop against 50 seats has under a 0.1% chance of finding one.
+- **Identity.** A seat is known by an id the Run gives it, starting at 1 and never reused. It
+  replaces `account_id` in the session and the ballots. The seat's name replaces `username` wherever
+  a name is shown. Seat ids start again in each new session, so the feedback database, which outlives
+  sessions, keys each response by the session's own id and the seat id.
 - **Names.** The participant types the seat's name in a field labelled "Name on the scoreboard",
   prefilled with a generated company name. Names are unique within the Run, ignoring case. Players can
   rename their seat until Round 1 starts, and only the facilitator can after that.

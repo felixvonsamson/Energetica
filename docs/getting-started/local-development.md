@@ -156,48 +156,26 @@ cat > .energetica-dev/etc/workshop-demo/instance.json <<'EOF'
 EOF
 ```
 
-To try teams (#1384), give the `run` block a `teams` list. A Run with teams needs at least two, each
-with the same number of members, named by username. An account on no team cannot play, so put every
-player account on a team:
+To try teams (#1384), give the `run` block a `teams` list. A Run with teams needs at least two. The
+file format still asks for each team's members, all teams the same size, but players now take seats
+(ADR-0012) and only the team names are used: every seat is created on one of them.
 
 ```json
-"run": {"mode": "workshop", "teams": [{"name": "Axpo", "members": ["alice"]}, {"name": "Romande", "members": ["bob"]}]}
+"run": {"mode": "workshop", "teams": [{"name": "Axpo", "members": ["a"]}, {"name": "Romande", "members": ["b"]}]}
 ```
 
-Or let the setup script (#1385) create the accounts, put them on the roster and write the teams, once
-the lobby service is running (step 2). The Run's directory in local development is the repo root, so
-the credentials file lands in `instance/`, and the facilitator settings page shows it:
+### 2. Make an account the facilitator (once)
 
-```bash
-.venv/bin/python scripts/lobby/setup-workshop-teams.py workshop-demo --teams 2 --size 2 \
-    --socket .energetica-dev/lobby-service.sock --config-dir .energetica-dev/etc --instance-dir .
-```
-
-### 2. Give two accounts access (once)
-
-A Workshop Run is always private, so only accounts on its roster can enter. You need two accounts:
-a **facilitator**, who runs the session, and at least one **player**. One account cannot be both in
-the same Run.
+The **facilitator**, who runs the session, logs in with a lobby account. **Players** have no account:
+each takes a **seat** with its code (ADR-0012), which the facilitator creates once the Run is up.
 
 Start the lobby first (`bun run serve:lobby`, or `bun run dev`), so the seeded `demo` account exists
-and the lobby service is listening on `.energetica-dev/lobby-service.sock`. Create a second account
-by signing up on the lobby at http://localhost:5174 (sign-ups are on in local development), or from
-the shell, through the lobby service's internal API:
-
-```bash
-curl --unix-socket .energetica-dev/lobby-service.sock -H 'Content-Type: application/json' \
-    -d '{"username": "alice", "password": "alice1234"}' http://lobby-service/internal/v1/accounts
-```
-
-Then make `demo` the facilitator and put `alice` on the roster. Both scripts default to the
-production socket, so point them at the dev one:
+and the lobby service is listening on `.energetica-dev/lobby-service.sock`. Then make `demo` the
+facilitator. The script defaults to the production socket, so point it at the dev one:
 
 ```bash
 .venv/bin/python scripts/lobby/grant-facilitator.py --username demo --slug workshop-demo --socket .energetica-dev/lobby-service.sock
-.venv/bin/python scripts/lobby/whitelist-run.py workshop-demo add alice --socket .energetica-dev/lobby-service.sock
 ```
-
-Once the Run is up, the facilitator can also add players from the roster page or with a join link.
 
 ### 3. Start the stack with the Run's slug
 
@@ -224,12 +202,14 @@ Unset `ENERGETICA_INSTANCE_SLUG` to go back to the persistent world.
 
 ### 4. Play a session
 
-Open http://localhost:5173 and log in. The session cookie is shared by every `localhost` port, so one
-browser window holds one account. Use a private window, or a second browser, for the other one.
+Open http://localhost:5173. It sends you to the seat page: follow "Facilitator? Log in" and log in as
+`demo`. On the facilitator settings page (`/app/facilitator`), create a seat and note its code. Then
+open http://localhost:5173/app/seat/ followed by the code in a private window, or a second browser,
+to play from that seat. When a browser holds both, the facilitator's session wins, so keep them apart.
 
 - As the **facilitator**, the top bar has the buttons that advance the session and extend the running
   phase. The **Console** page (`/app/console`, #1018) plans each Round's levers, events and
-  votes, sets the phase timers, and links to the join link and roster.
+  votes, and sets the phase timers.
 - As a **player**, you buy facilities in the Investment phase and set prices in each Trading period.
 
 To change a Round's levers from the shell instead, use the API with a facilitator session. This sets
@@ -250,27 +230,31 @@ the Recap before it opens. The phase timers are at `/api/v1/workshop/timers`.
 ### 5. Set up a session from the shell
 
 To get a session to a given point without clicking through it, such as a Trading period where players
-own fuel-burning plants, drive the API with one cookie jar per account. This needs the lobby on :8001
+own fuel-burning plants, drive the API with one cookie jar per facilitator or seat. This needs the lobby on :8001
 and the app backend on :8000, started as in step 3. Run the app backend in its own terminal
 (`bun run serve:app`), since step 5c stops and restarts it.
 
-**a. Create the accounts and give them access** (step 2, for a facilitator and two players):
+**a. Create the facilitator's account** (as in step 2):
 
 ```bash
 SOCKET=.energetica-dev/lobby-service.sock
-for name in prof alice bob; do  # a 409 means the account already exists, which is fine
-    curl -s --unix-socket "$SOCKET" -H 'Content-Type: application/json' \
-        -d "{\"username\": \"$name\", \"password\": \"${name}1234\"}" http://lobby-service/internal/v1/accounts; echo
-done
+# A 409 means the account already exists, which is fine.
+curl -s --unix-socket "$SOCKET" -H 'Content-Type: application/json' \
+    -d '{"username": "prof", "password": "prof1234"}' http://lobby-service/internal/v1/accounts; echo
 .venv/bin/python scripts/lobby/grant-facilitator.py --username prof --slug workshop-demo --socket "$SOCKET"
-.venv/bin/python scripts/lobby/whitelist-run.py workshop-demo add alice bob --socket "$SOCKET"
+COOKIE_JAR=.energetica-dev/prof.txt bash scripts/dev-login.sh prof prof1234
 ```
 
-**b. Log each account in and enter the Run.** A player only exists in the session once they have entered:
+**b. Create a seat for each player and enter the Run from it.** A player only exists in the session
+once someone has entered their seat:
 
 ```bash
-for user in prof alice bob; do
-    COOKIE_JAR=.energetica-dev/$user.txt bash scripts/dev-login.sh "$user" "${user}1234"
+for user in alice bob; do
+    code=$(curl -s -b .energetica-dev/prof.txt -X POST localhost:8000/api/v1/workshop/seats \
+        -H 'Content-Type: application/json' -d "{\"name\": \"$user\"}" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["code"])')
+    echo "$user: $code"
+    curl -s -c .energetica-dev/$user.txt -X POST localhost:8000/api/v1/workshop/seats:enter \
+        -H 'Content-Type: application/json' -d "{\"code\": \"$code\"}"; echo
     curl -s -b .energetica-dev/$user.txt -X POST localhost:8000/api/v1/workshop:enter; echo
 done
 ```
@@ -329,7 +313,8 @@ curl -s -o /dev/null -b .energetica-dev/prof.txt -X POST localhost:8000/api/v1/w
 curl -s -b .energetica-dev/alice.txt localhost:8000/api/v1/workshop/fleet; echo                           # Alice's plants
 ```
 
-Log in as `alice` / `alice1234` in the browser to see her bids panel with the window open.
+Open http://localhost:5173/app/seat/ followed by Alice's code, printed in step b, to see her bids panel
+with the window open.
 
 **f. Settle a Trading period and go to the next one.** The first advance closes the window, and the
 period is simulated in the background. The simulation starts up to a second later, so `"settlement":

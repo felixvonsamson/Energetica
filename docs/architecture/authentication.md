@@ -50,8 +50,13 @@ To authenticate via API:
 - `GET /auth/me` - Returns current user
 
 **Entry gate:** `resolve_entry_account` in `energetica/identity/web.py` checks the session cookie
-and this instance's access policy. The persistent world's `GET /auth/me` and Workshop's
-`POST /workshop:enter` both depend on it, so the two kinds of Run admit the same accounts.
+and this instance's access policy. The persistent world's `GET /auth/me` depends on it.
+
+A Workshop Run has its own gate, `get_entrant` in `energetica/workshop/gate.py` (ADR-0012). It admits
+the facilitator by their lobby session and facilitator grant, and players by a host-only seat cookie
+that the Run resolves from its own session, without the lobby service. The facilitator's session wins
+when a browser holds both. Any other lobby session is ignored, and the Run's access policy does not
+apply to players.
 
 **Session management:** `energetica/kernel/session.py`
 
