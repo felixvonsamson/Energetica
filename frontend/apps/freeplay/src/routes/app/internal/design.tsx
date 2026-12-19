@@ -888,10 +888,7 @@ function DesignPage() {
                         </div>
                     </SubSection>
 
-                    <SubSection
-                        title="Quick Link Card"
-                        todo="quick-link-card.tsx uses hover:bg-tan-hover (undefined token) and hover:border-pine / dark:hover:border-primary (both undefined). Replace with hover:bg-muted and hover:border-accent."
-                    >
+                    <SubSection title="Quick Link Card">
                         {/* Inline replica — not using the real QuickLinkCard to avoid router dep */}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-xl">
                             {(
@@ -904,10 +901,7 @@ function DesignPage() {
                             ).map(({ icon: Icon, label }) => (
                                 <div
                                     key={label}
-                                    /* TODO: hover:bg-tan-hover → hover:bg-muted (tan-hover token doesn't exist) */
-                                    /* TODO: hover:border-pine → hover:border-accent (pine token doesn't exist as Tailwind utility) */
-                                    /* TODO: dark:hover:border-primary → hover:border-accent (primary was deleted) */
-                                    className="bg-card hover:bg-muted p-6 rounded-lg text-center transition-colors border border-transparent hover:border-accent cursor-pointer"
+                                    className="bg-card hover:bg-muted p-6 rounded-lg text-center transition-colors border border-transparent hover:border-primary cursor-pointer"
                                 >
                                     <Icon className="w-8 h-8 mx-auto mb-2 text-foreground" />
                                     <span className="text-sm font-semibold text-foreground">
