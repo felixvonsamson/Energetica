@@ -649,6 +649,7 @@ export function TopBudget({ game }: { game: Game }) {
                 {item("Cash", cash)}
             </dl>
         );
+    if (game.money === "D") return <CommittedStrip game={game} />;
     if (game.money !== "C")
         return (
             <dl data-slip className={cn(pill, "px-5")}>
@@ -796,6 +797,125 @@ export function HeldMoney({
                 <Money amount={game.handCost} />
             </span>
         </div>
+    );
+}
+
+/**
+ * D: the cash split into what is still available and what the hand has
+ * committed. The committed part opens once the hand holds something, and a
+ * banknote hops between the two parts whenever the hand changes.
+ */
+function CommittedStrip({ game }: { game: Game }) {
+    const available = useTween(game.moneyLeft);
+    const committed = useTween(game.handCost);
+    const open = game.handCost > 0;
+    const before = useRef(game.handCost);
+    useEffect(() => {
+        const change = game.handCost - before.current;
+        before.current = game.handCost;
+        if (change === 0 || game.reduced) return;
+        const [from, to] =
+            change > 0
+                ? ["[data-available]", "[data-committed]"]
+                : ["[data-committed]", "[data-available]"];
+        // Once the committed part has started to open.
+        const id = setTimeout(() => hop(from, to), 120);
+        return () => clearTimeout(id);
+    }, [game.handCost, game.reduced]);
+    const part = "flex h-full flex-col justify-center px-5 whitespace-nowrap";
+    return (
+        <dl
+            data-slip
+            className="flex h-12 items-stretch overflow-hidden rounded-full bg-[#f7f4ea] leading-tight text-[#23352a] shadow-[0_3px_10px_rgba(0,0,0,0.4)]"
+        >
+            <div data-available className={part}>
+                <dt className="text-[12px]">Available</dt>
+                <dd className="text-[17px] font-bold tabular-nums">
+                    <Money amount={available} />
+                </dd>
+            </div>
+            <div
+                className="grid transition-[grid-template-columns] duration-300 ease-out"
+                style={{ gridTemplateColumns: open ? "1fr" : "0fr" }}
+            >
+                <div className="min-w-0 overflow-hidden">
+                    <div
+                        data-committed
+                        className={cn(part, "relative h-12 bg-[#a9bd8f]")}
+                    >
+                        <dt className="text-[12px]">
+                            {game.ready ? "Spent" : "Committed"}
+                        </dt>
+                        <dd className="text-[17px] font-bold tabular-nums">
+                            <Money amount={committed} />
+                        </dd>
+                    </div>
+                </div>
+            </div>
+        </dl>
+    );
+}
+
+/** A banknote hops from one part of the strip to the other. */
+function hop(fromSelector: string, toSelector: string) {
+    const from = document.querySelector(fromSelector);
+    const to = document.querySelector(toSelector);
+    if (!from || !to) return;
+    const a = from.getBoundingClientRect();
+    const b = to.getBoundingClientRect();
+    const note = document.createElement("div");
+    note.className =
+        "pointer-events-none fixed z-[210] h-5 w-9 rounded-[2px] border border-[#4f6b42] bg-[#dfe8cf] shadow-md";
+    Object.assign(note.style, {
+        left: `${a.left + a.width / 2 - 18}px`,
+        top: `${a.top + a.height / 2 - 10}px`,
+    });
+    document.body.append(note);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    note.animate(
+        [
+            { transform: "none", opacity: 0 },
+            { opacity: 1, offset: 0.15 },
+            {
+                transform: `translate(${dx / 2}px, 34px) rotate(${dx > 0 ? 10 : -10}deg)`,
+                offset: 0.5,
+            },
+            { transform: `translate(${dx}px, 0)`, opacity: 0 },
+        ],
+        { duration: 480, easing: "ease-in-out", fill: "both" },
+    ).onfinish = () => note.remove();
+}
+
+/** A number that counts towards its new value instead of jumping. */
+function useTween(value: number, ms = 450) {
+    const [shown, setShown] = useState(value);
+    const shownRef = useRef(value);
+    useEffect(() => {
+        const start = shownRef.current;
+        if (start === value) return;
+        const began = performance.now();
+        let frame = 0;
+        const step = (now: number) => {
+            const t = Math.min(1, (now - began) / ms);
+            const eased = 1 - (1 - t) ** 3;
+            const next = Math.round(start + (value - start) * eased);
+            shownRef.current = next;
+            setShown(next);
+            if (t < 1) frame = requestAnimationFrame(step);
+        };
+        frame = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(frame);
+    }, [value, ms]);
+    return shown;
+}
+
+/** B and D: a card's cost beside its count, counting when the count changes. */
+function CardCost({ amount }: { amount: number }) {
+    const shown = useTween(amount);
+    return (
+        <span className="ml-1 border-l border-[#23352a]/25 pl-2 font-semibold tabular-nums">
+            <Money amount={shown} />
+        </span>
     );
 }
 
@@ -1400,16 +1520,15 @@ function Spread({ game }: { game: Game }) {
                                                 }
                                             >
                                                 {kind === "hand" &&
-                                                game.money === "B" ? (
-                                                    <span className="ml-1 border-l border-[#23352a]/25 pl-2 font-semibold">
-                                                        <Money
-                                                            amount={cardCost(
-                                                                game,
-                                                                id,
-                                                                slot.count,
-                                                            )}
-                                                        />
-                                                    </span>
+                                                (game.money === "B" ||
+                                                    game.money === "D") ? (
+                                                    <CardCost
+                                                        amount={cardCost(
+                                                            game,
+                                                            id,
+                                                            slot.count,
+                                                        )}
+                                                    />
                                                 ) : null}
                                             </CountTag>
                                         </div>

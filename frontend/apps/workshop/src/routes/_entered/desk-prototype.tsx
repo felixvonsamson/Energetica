@@ -91,7 +91,7 @@ function DeskPrototype() {
         };
     }, [momentIndex]);
     const money = (
-        search.money && search.money in MONEY_VARIANTS ? search.money : "A"
+        search.money && search.money in MONEY_VARIANTS ? search.money : "D"
     ) as MoneyVariant;
     const reduced = useSystemReducedMotion();
 
