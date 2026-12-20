@@ -6,6 +6,7 @@
  * the catalog and the fleet read the demo Run. Nothing is sent to the server.
  */
 
+import { accountsSize } from "@/components/desk-prototype/accounts";
 import {
     SHEET_SIZES,
     type SheetVariant,
@@ -32,7 +33,8 @@ export type ObjectId =
     | "budget"
     | "loan"
     | "ballot"
-    | "prices";
+    | "prices"
+    | "accounts";
 
 export const OBJECTS: Record<ObjectId, ObjectSpec> = {
     tablet: { name: "Tablet", key: "t", face: [330, 232], open: [860, 700] },
@@ -70,6 +72,12 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
         face: [200, 256],
         open: [376, 640],
     },
+    accounts: {
+        name: "Accounts",
+        key: "a",
+        face: [196, 150],
+        open: [1180, 800],
+    },
 };
 
 /**
@@ -100,6 +108,7 @@ export function openSize(
     sheet: SheetVariant,
 ) {
     if (id === "prices") return SHEET_SIZES[sheet];
+    if (id === "accounts") return accountsSize.current;
     return id === "brochure" || id === "cards"
         ? CARD_OBJECTS[variant][id]
         : OBJECTS[id].open;
@@ -115,6 +124,7 @@ export type MomentId =
     | "r1-invest"
     | "r2-invest"
     | "r2-prices"
+    | "r2-autumn"
     | "r3-invest";
 
 export interface Moment {
@@ -147,7 +157,15 @@ export const MOMENTS: readonly Moment[] = [
         round: 1,
         season: null,
         phase: "Investment",
-        objects: ["tablet", "welcome", "brochure", "cards", "budget", "loan"],
+        objects: [
+            "tablet",
+            "accounts",
+            "welcome",
+            "brochure",
+            "cards",
+            "budget",
+            "loan",
+        ],
         news: {
             title: "Round 1 has started",
             body: "Choose your first facilities in the brochure.",
@@ -162,6 +180,7 @@ export const MOMENTS: readonly Moment[] = [
         phase: "Investment",
         objects: [
             "tablet",
+            "accounts",
             "welcome",
             "newspaper",
             "brochure",
@@ -184,6 +203,7 @@ export const MOMENTS: readonly Moment[] = [
         phase: "Price setting",
         objects: [
             "tablet",
+            "accounts",
             "welcome",
             "newspaper",
             "brochure",
@@ -197,6 +217,28 @@ export const MOMENTS: readonly Moment[] = [
         },
     },
     {
+        // PROTOTYPE (#1593): spring and summer are settled, for the Accounts.
+        id: "r2-autumn",
+        label: "Round 2, autumn",
+        round: 2,
+        season: "autumn",
+        phase: "Price setting",
+        objects: [
+            "tablet",
+            "accounts",
+            "welcome",
+            "newspaper",
+            "brochure",
+            "cards",
+            "prices",
+        ],
+        news: {
+            title: "Autumn price setting has started",
+            body: "Set your prices for autumn on the price sheet.",
+            points: ["prices"],
+        },
+    },
+    {
         id: "r3-invest",
         label: "Round 3, investing",
         round: 3,
@@ -204,6 +246,7 @@ export const MOMENTS: readonly Moment[] = [
         phase: "Investment",
         objects: [
             "tablet",
+            "accounts",
             "welcome",
             "oldnews",
             "newspaper",
@@ -253,6 +296,8 @@ const PLACES: Record<ObjectId, Place> = {
     cards: [38.6, 80.5, 0],
     welcome: [7.5, 77, -5, 0.8],
     oldnews: [12, 84, 3, 0.7],
+    // Under the clock, by the archive: a record, like the archive.
+    accounts: [10.5, 41, -2],
 };
 
 /** The trays, in % of the desk. */

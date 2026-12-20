@@ -9,7 +9,7 @@ import { cardFrame } from "@energetica/facility-cards/components/facility-card";
 import { workshopFacilityImages } from "@energetica/facility-cards/lib/workshop-facilities";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
-import { BarChart3, RotateCw, Scale, Table2, Users } from "lucide-react";
+import { BarChart3, RotateCw, Table2, Users } from "lucide-react";
 import {
     type ReactNode,
     useEffect,
@@ -18,6 +18,10 @@ import {
     useState,
 } from "react";
 
+import {
+    AccountsContents,
+    AccountsFace,
+} from "@/components/desk-prototype/accounts";
 import {
     BrochureContents,
     CardsContents,
@@ -30,6 +34,7 @@ import type {
 } from "@/components/desk-prototype/model";
 import {
     PriceSheet,
+    SheetLink,
     type SheetState,
     type SheetVariant,
 } from "@/components/desk-prototype/price-sheet";
@@ -114,6 +119,8 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
     switch (id) {
         case "tablet":
             return <TabletFace game={game} />;
+        case "accounts":
+            return <AccountsFace moment={game.moment.id} />;
         case "newspaper":
         case "oldnews":
             return <FrontPage />;
@@ -479,6 +486,8 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
     switch (id) {
         case "tablet":
             return <TabletContents game={game} />;
+        case "accounts":
+            return <AccountsContents moment={game.moment.id} />;
         case "newspaper":
         case "oldnews":
             return (
@@ -534,6 +543,13 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
                         />{" "}
                         in total, which counts against your final score. You can
                         take it once per game.
+                    </p>
+                    <p>
+                        <SheetLink
+                            onClick={() => game.openBeside("accounts", "loan")}
+                        >
+                            Your accounts
+                        </SheetLink>
                     </p>
                     <Answers
                         stamp={answerOf(game, "loan")}
@@ -608,6 +624,9 @@ export function panelClass(id: ObjectId): string {
         case "cards":
             // No panel: the cards are the object.
             return "";
+        case "accounts":
+            // The binder's board, around its pages.
+            return "rounded-[6px] bg-[#2c4a3a] text-[#f7f4ea]";
         default:
             return PAPER;
     }
@@ -676,11 +695,16 @@ export function Stamp({ children }: { children: ReactNode }) {
 const APPS: { id: NavTab; label: string; icon: typeof BarChart3 }[] = [
     { id: "graphs", label: "Graphs", icon: BarChart3 },
     { id: "market-prices", label: "Market Prices", icon: Table2 },
-    { id: "balance-sheet", label: "Balance sheet", icon: Scale },
+    // The Balance sheet left the tablet: it is the Accounts now (#1589).
 ];
 
 function TabletContents({ game }: { game: Game }) {
     const { nav, moment } = game;
+    // No app left for the Balance sheet: land on Graphs instead.
+    const stray = nav !== null && !APPS.some((app) => app.id === nav.tab);
+    useEffect(() => {
+        if (stray) nav.go({ tab: "graphs" });
+    }, [stray, nav]);
     return (
         <div className="flex h-full flex-col overflow-hidden rounded-[12px] bg-background text-foreground">
             {moment.id === "before" ? (

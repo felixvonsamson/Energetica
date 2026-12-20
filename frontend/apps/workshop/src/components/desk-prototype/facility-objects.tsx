@@ -59,6 +59,7 @@ import {
     Title,
 } from "@/components/desk-prototype/objects";
 import { ClosingContext } from "@/components/desk-prototype/open-object";
+import { SheetLink } from "@/components/desk-prototype/price-sheet";
 import { WorkshopFacilityCard } from "@/components/workshop-facility-card";
 import { constructionLagWarning } from "@/lib/workshop-fleet";
 
@@ -560,6 +561,16 @@ export function BrochureContents({ game }: { game: Game }) {
                             Prices for Round {round}
                         </p>
                     )}
+                    {/* PROTOTYPE (#1593): what the player can afford. */}
+                    <p className="text-right font-sans">
+                        <SheetLink
+                            onClick={() =>
+                                game.openBeside("accounts", "brochure")
+                            }
+                        >
+                            Your accounts
+                        </SheetLink>
+                    </p>
                 </div>
             </header>
             {isInvesting(game) ? null : (

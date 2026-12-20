@@ -694,7 +694,7 @@ function across(value: number, from: 0 | 1, to: 0 | 1) {
 }
 
 /** A link on the sheet to another object, which opens beside it. */
-function SheetLink({
+export function SheetLink({
     onClick,
     children,
 }: {

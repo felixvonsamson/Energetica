@@ -362,7 +362,9 @@ export function OpenObject({
                     <div
                         className={cn(
                             "min-h-0 flex-1",
-                            id === "tablet" || bare ? null : "overflow-auto",
+                            id === "tablet" || id === "accounts" || bare
+                                ? null
+                                : "overflow-auto",
                         )}
                     >
                         <ClosingContext.Provider value={closing}>

@@ -1,5 +1,5 @@
 /**
- * PROTOTYPE (#1458, #1575, #1571, #1588) — throwaway. The desk as the
+ * PROTOTYPE (#1458, #1575, #1571, #1588, #1593) — throwaway. The desk as the
  * Workshop's home screen. The bar under the desk is the prototype's, not part
  * of the design; the ` key hides it.
  *
@@ -18,6 +18,16 @@ import { cn } from "@energetica/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import {
+    ACCOUNTS_LAYOUTS,
+    type AccountsLayout,
+    AccountsSettingsContext,
+    BOTTOM_LINES,
+    type BottomLine,
+    DIVIDER_EDGES,
+    type DividerEdge,
+    setAccountsLayout,
+} from "@/components/desk-prototype/accounts";
 import { Desk, PHASE_MS } from "@/components/desk-prototype/desk";
 import {
     MARKET_CASES,
@@ -34,6 +44,9 @@ interface Search {
     moment?: string;
     market?: string;
     ticks?: string;
+    accounts?: string;
+    dividers?: string;
+    bottom?: string;
 }
 
 const text = (value: unknown) =>
@@ -46,6 +59,9 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
         moment: text(search.moment),
         market: text(search.market),
         ticks: text(search.ticks),
+        accounts: text(search.accounts),
+        dividers: text(search.dividers),
+        bottom: text(search.bottom),
     }),
 });
 
@@ -77,6 +93,25 @@ function DeskPrototype() {
         () => ({ case: market, ticks }),
         [market, ticks],
     );
+    const accounts = (
+        search.accounts && search.accounts in ACCOUNTS_LAYOUTS
+            ? search.accounts
+            : "B"
+    ) as AccountsLayout;
+    const dividers = (
+        search.dividers && search.dividers in DIVIDER_EDGES
+            ? search.dividers
+            : "right"
+    ) as DividerEdge;
+    const bottom = (
+        search.bottom && search.bottom in BOTTOM_LINES ? search.bottom : "fcf"
+    ) as BottomLine;
+    const accountsSettings = useMemo(
+        () => ({ layout: accounts, edge: dividers, bottomLine: bottom }),
+        [accounts, dividers, bottom],
+    );
+    // The desk sizes the open binder outside React's context.
+    setAccountsLayout(accounts);
     // The money is a strip by the clock, so the budget paper is gone.
     const moment = useMemo(() => {
         const found = MOMENTS[momentIndex]!;
@@ -124,61 +159,116 @@ function DeskPrototype() {
     return (
         <PricePanelProvider value={noPanel}>
             <MarketSettingsContext.Provider value={marketSettings}>
-                <div className="flex h-svh w-full flex-col overflow-hidden">
-                    <Desk
-                        moment={moment}
-                        phaseStart={phaseStart}
-                        backdrop="dim"
-                        reduced={reduced}
-                        variant="A"
-                        sheetVariant="C"
-                        busy={false}
-                        loanOnBudget={false}
-                        budgetOnTop
-                        phaseOver={phaseOver}
-                    />
-                    {barShown ? (
-                        <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 bg-black px-3 py-1.5 text-[13px] whitespace-nowrap text-white">
-                            <BarGroup label="Desk moment">
-                                {MOMENTS.map((m, i) => (
+                <AccountsSettingsContext.Provider value={accountsSettings}>
+                    <div className="flex h-svh w-full flex-col overflow-hidden">
+                        <Desk
+                            moment={moment}
+                            phaseStart={phaseStart}
+                            backdrop="dim"
+                            reduced={reduced}
+                            variant="A"
+                            sheetVariant="C"
+                            busy={false}
+                            loanOnBudget={false}
+                            budgetOnTop
+                            phaseOver={phaseOver}
+                        />
+                        {barShown ? (
+                            <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 bg-black px-3 py-1.5 text-[13px] whitespace-nowrap text-white">
+                                <BarGroup label="Desk moment">
+                                    {MOMENTS.map((m, i) => (
+                                        <BarButton
+                                            key={m.id}
+                                            on={m.id === moment.id}
+                                            onClick={() => goTo(i)}
+                                        >
+                                            {m.label}
+                                        </BarButton>
+                                    ))}
+                                    {canEnd ? (
+                                        <BarButton
+                                            onClick={() => setPhaseOver(true)}
+                                        >
+                                            End the phase
+                                        </BarButton>
+                                    ) : null}
+                                </BarGroup>
+                                <BarGroup label="Accounts">
+                                    {(
+                                        Object.keys(
+                                            ACCOUNTS_LAYOUTS,
+                                        ) as AccountsLayout[]
+                                    ).map((key) => (
+                                        <BarButton
+                                            key={key}
+                                            on={key === accounts}
+                                            onClick={() =>
+                                                set({ accounts: key })
+                                            }
+                                        >
+                                            {key}: {ACCOUNTS_LAYOUTS[key]}
+                                        </BarButton>
+                                    ))}
+                                </BarGroup>
+                                <BarGroup label="Dividers">
+                                    {(
+                                        Object.keys(
+                                            DIVIDER_EDGES,
+                                        ) as DividerEdge[]
+                                    ).map((key) => (
+                                        <BarButton
+                                            key={key}
+                                            on={key === dividers}
+                                            onClick={() =>
+                                                set({ dividers: key })
+                                            }
+                                        >
+                                            {DIVIDER_EDGES[key]}
+                                        </BarButton>
+                                    ))}
+                                </BarGroup>
+                                <BarGroup label="Bottom line">
+                                    {(
+                                        Object.keys(
+                                            BOTTOM_LINES,
+                                        ) as BottomLine[]
+                                    ).map((key) => (
+                                        <BarButton
+                                            key={key}
+                                            on={key === bottom}
+                                            onClick={() => set({ bottom: key })}
+                                        >
+                                            {BOTTOM_LINES[key]}
+                                        </BarButton>
+                                    ))}
+                                </BarGroup>
+                                <BarGroup label="Market Prices shows">
                                     <BarButton
-                                        key={m.id}
-                                        on={m.id === moment.id}
-                                        onClick={() => goTo(i)}
+                                        on={market === null}
+                                        onClick={() =>
+                                            set({ market: undefined })
+                                        }
                                     >
-                                        {m.label}
+                                        Same as desk
                                     </BarButton>
-                                ))}
-                                {canEnd ? (
-                                    <BarButton
-                                        onClick={() => setPhaseOver(true)}
-                                    >
-                                        End the phase
-                                    </BarButton>
-                                ) : null}
-                            </BarGroup>
-                            <BarGroup label="Market Prices shows">
-                                <BarButton
-                                    on={market === null}
-                                    onClick={() => set({ market: undefined })}
-                                >
-                                    Same as desk
-                                </BarButton>
-                                {(
-                                    Object.keys(MARKET_CASES) as MarketCase[]
-                                ).map((key) => (
-                                    <BarButton
-                                        key={key}
-                                        on={key === market}
-                                        onClick={() => set({ market: key })}
-                                    >
-                                        {MARKET_CASES[key]}
-                                    </BarButton>
-                                ))}
-                            </BarGroup>
-                            <BarGroup label="Tick length by capacity">
-                                {(Object.keys(TICK_MODES) as TickMode[]).map(
-                                    (key) => (
+                                    {(
+                                        Object.keys(
+                                            MARKET_CASES,
+                                        ) as MarketCase[]
+                                    ).map((key) => (
+                                        <BarButton
+                                            key={key}
+                                            on={key === market}
+                                            onClick={() => set({ market: key })}
+                                        >
+                                            {MARKET_CASES[key]}
+                                        </BarButton>
+                                    ))}
+                                </BarGroup>
+                                <BarGroup label="Tick length by capacity">
+                                    {(
+                                        Object.keys(TICK_MODES) as TickMode[]
+                                    ).map((key) => (
                                         <BarButton
                                             key={key}
                                             on={key === ticks}
@@ -193,12 +283,12 @@ function DeskPrototype() {
                                         >
                                             {TICK_MODES[key]}
                                         </BarButton>
-                                    ),
-                                )}
-                            </BarGroup>
-                        </div>
-                    ) : null}
-                </div>
+                                    ))}
+                                </BarGroup>
+                            </div>
+                        ) : null}
+                    </div>
+                </AccountsSettingsContext.Provider>
             </MarketSettingsContext.Provider>
             <Toaster position="top-center" richColors />
         </PricePanelProvider>
