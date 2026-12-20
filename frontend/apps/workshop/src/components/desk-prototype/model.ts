@@ -92,6 +92,18 @@ export const CARDS_VARIANTS: Record<CardsVariant, string> = {
     C: "Table and card",
 };
 
+/**
+ * PROTOTYPE (#1597): three ways to show the money while the hand fills. A moves
+ * the hand's money into a pile beside the hand, B puts it on each card, C keeps
+ * it in the top strip, split in two.
+ */
+export type MoneyVariant = "A" | "B" | "C";
+export const MONEY_VARIANTS: Record<MoneyVariant, string> = {
+    A: "Pile in the hand",
+    B: "On each card",
+    C: "Split strip",
+};
+
 /** The real cards set the size of the objects that hold them. */
 const CARD_OBJECTS: Record<
     CardsVariant,

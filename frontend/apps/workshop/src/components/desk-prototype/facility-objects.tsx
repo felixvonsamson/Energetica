@@ -44,6 +44,7 @@ import {
     type CSSProperties,
     type ReactNode,
     useContext,
+    useEffect,
     useLayoutEffect,
     useRef,
     useState,
@@ -68,6 +69,8 @@ const CARD = { width: 240, height: 301 };
 const LABEL_HEIGHT = 30;
 /** The room under a card for its count. */
 const TAG_ROOM = 38;
+/** A: the room the pile of the hand's money takes beside the hand. */
+const PILE_ROOM = 140;
 
 const byId = (game: Game, id: FacilityId) =>
     game.facilities.find((facility) => facility.id === id);
@@ -615,10 +618,16 @@ function CatalogCard({ game, facility }: { game: Game; facility: Facility }) {
     );
 }
 
-/** The money, in the strip beside the clock. */
+/**
+ * The money, in the strip beside the clock. PROTOTYPE (#1597): in A and B it
+ * shows only the money that is still free, since the hand's money has gone to
+ * the hand. In C it stays here, split into free money and the hand's.
+ */
 export function TopBudget({ game }: { game: Game }) {
     const investing = game.moment.phase === "Investment";
-    const cash = game.cash + (game.loan === "taken" ? LOAN.amount : 0);
+    const loan = game.loan === "taken" ? LOAN.amount : 0;
+    const cash = game.cash + loan;
+    const handCost = useHandMoneyFlight(game);
     const item = (label: string, amount: number, alert = false) => (
         <div>
             <dt className="text-[12px]">{label}</dt>
@@ -632,20 +641,167 @@ export function TopBudget({ game }: { game: Game }) {
             </dd>
         </div>
     );
+    const pill =
+        "flex h-12 items-center rounded-full bg-[#f7f4ea] leading-tight text-[#23352a] shadow-[0_3px_10px_rgba(0,0,0,0.4)]";
+    if (!investing)
+        return (
+            <dl data-slip className={cn(pill, "px-5")}>
+                {item("Cash", cash)}
+            </dl>
+        );
+    if (game.money !== "C")
+        return (
+            <dl data-slip className={cn(pill, "px-5")}>
+                {item("Cash", game.moneyLeft, game.moneyLeft < 0)}
+            </dl>
+        );
+    // C: one strip cut in two, the hand's part in the hand's colour.
+    const share = cash > 0 ? Math.min(1, handCost / cash) : 0;
     return (
-        <dl
-            data-slip
-            className="flex h-12 items-center gap-5 rounded-full bg-[#f7f4ea] px-5 leading-tight text-[#23352a] shadow-[0_3px_10px_rgba(0,0,0,0.4)]"
-        >
-            {item("Cash", cash)}
-            {investing ? (
-                <>
-                    {item("Your hand", game.handCost)}
-                    {item("Left after", game.moneyLeft, game.moneyLeft < 0)}
-                </>
-            ) : null}
+        <dl data-slip className={cn(pill, "relative overflow-hidden p-0")}>
+            <div className="flex h-full flex-col justify-center px-5">
+                <dt className="text-[12px]">Free</dt>
+                <dd className="text-[17px] font-bold">
+                    <Money amount={game.moneyLeft} />
+                </dd>
+            </div>
+            <div
+                className={cn(
+                    "flex h-full flex-col justify-center bg-[#a9bd8f] px-5 transition-opacity",
+                    handCost === 0 && "opacity-60",
+                )}
+            >
+                <dt className="text-[12px]">
+                    {game.ready ? "Spent on your hand" : "In your hand"}
+                </dt>
+                <dd className="text-[17px] font-bold">
+                    <Money amount={handCost} />
+                </dd>
+            </div>
+            {/* How much of the cash the hand takes. */}
+            <div className="absolute inset-x-5 bottom-1 h-[3px] rounded-full bg-[#23352a]/15">
+                <div
+                    className="h-full rounded-full bg-[#4f6b42] transition-[width] duration-500"
+                    style={{ width: `${share * 100}%` }}
+                />
+            </div>
         </dl>
     );
+}
+
+/**
+ * A: while the hand's money changes, a banknote flies between the strip and the
+ * pile beside the hand. Returns the hand's cost.
+ */
+function useHandMoneyFlight(game: Game) {
+    const before = useRef(game.handCost);
+    useEffect(() => {
+        const change = game.handCost - before.current;
+        before.current = game.handCost;
+        if (game.money !== "A" || change === 0 || game.reduced) return;
+        // The last pile in the page: the open hand's, over the tray's.
+        const piles = document.querySelectorAll("[data-held]");
+        const pile = piles[piles.length - 1] ?? null;
+        const strip = document.querySelector("[data-slip]");
+        if (!pile || !strip) return;
+        const note = document.createElement("div");
+        note.className =
+            "pointer-events-none fixed z-[210] h-7 w-14 rounded-[3px] border border-[#4f6b42] bg-[#dfe8cf] shadow-md";
+        const [from, to] = change > 0 ? [strip, pile] : [pile, strip];
+        const a = from.getBoundingClientRect();
+        const b = to.getBoundingClientRect();
+        Object.assign(note.style, {
+            left: `${a.left + a.width / 2 - 28}px`,
+            top: `${a.top + a.height / 2 - 14}px`,
+        });
+        document.body.append(note);
+        const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+        const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+        note.animate(
+            [
+                { transform: "none" },
+                {
+                    transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 40}px) rotate(-8deg)`,
+                    offset: 0.5,
+                },
+                { transform: `translate(${dx}px, ${dy}px)`, opacity: 0.6 },
+            ],
+            // After the card, which waits 30 ms for the hand to make room.
+            { duration: 520, delay: 120, easing: "ease-in-out", fill: "both" },
+        ).onfinish = () => note.remove();
+    }, [game.handCost, game.money, game.reduced]);
+    return game.handCost;
+}
+
+/**
+ * A: the hand's money, a pile of banknotes beside the hand until the hand is
+ * bought.
+ */
+export function HeldMoney({
+    game,
+    small = false,
+    style,
+}: {
+    game: Game;
+    small?: boolean;
+    style?: CSSProperties;
+}) {
+    const empty = game.handCost === 0;
+    const notes = empty ? 0 : Math.min(4, 1 + Math.floor(game.handCost / 40e6));
+    const w = small ? 64 : 96;
+    const h = small ? 34 : 50;
+    return (
+        <div
+            data-held
+            className="pointer-events-none absolute flex flex-col items-center gap-1"
+            style={style}
+        >
+            <div className="relative" style={{ width: w + 10, height: h + 10 }}>
+                {empty ? (
+                    <div
+                        className="absolute rounded-[4px] border-2 border-dashed border-white/70"
+                        style={{ left: 5, top: 5, width: w, height: h }}
+                    />
+                ) : (
+                    Array.from({ length: notes }, (_, i) => (
+                        <div
+                            key={i}
+                            className="absolute flex items-center justify-center rounded-[4px] border border-[#4f6b42] bg-[#dfe8cf] shadow-[0_2px_3px_rgba(0,0,0,0.35)] motion-safe:animate-[desk-join_250ms_ease-out_both]"
+                            style={{
+                                left: 5 + (i % 2) * 3,
+                                top: 8 - i * 3,
+                                width: w,
+                                height: h,
+                                transform: `rotate(${[-3, 2, -1, 3][i]}deg)`,
+                            }}
+                        >
+                            <span className="size-[40%] rounded-full border border-[#4f6b42]/60" />
+                        </div>
+                    ))
+                )}
+                {game.ready && !empty ? (
+                    <span className="absolute inset-0 flex items-center justify-center motion-safe:animate-[desk-stamp_300ms_ease-out_both]">
+                        <span className="-rotate-12 rounded border-2 border-[#b3261e] px-1.5 text-[15px] font-black tracking-wider text-[#b3261e] uppercase">
+                            Paid
+                        </span>
+                    </span>
+                ) : null}
+            </div>
+            <span
+                className={cn(
+                    "rounded bg-[#f7f4ea] px-2 py-0.5 leading-tight font-bold whitespace-nowrap text-[#23352a] shadow",
+                    small ? "text-[13px]" : "text-[15px]",
+                )}
+            >
+                <Money amount={game.handCost} />
+            </span>
+        </div>
+    );
+}
+
+/** B: what a card's copies in the hand cost. */
+export function cardCost(game: Game, id: FacilityId, count: number) {
+    return (byId(game, id)?.price ?? 0) * count;
 }
 
 interface CatalogProps {
@@ -970,6 +1126,7 @@ function Spread({ game }: { game: Game }) {
     const fleet = entries(game.fleet);
     const hand = entries(game.hand);
     const rows: Row[] = [];
+    const showTotal = game.money === "B" && game.handCost > 0;
     if (band) {
         const visible = Math.min(whole, size.height - LABEL_HEIGHT);
         const split = investing ? Math.round(size.width * 0.56) : 0;
@@ -1011,6 +1168,9 @@ function Spread({ game }: { game: Game }) {
         });
     }
 
+    // A: the pile of the hand's money sits at the end of the hand's row.
+    const pileRoom = investing && game.money === "A" ? PILE_ROOM : 0;
+    for (const row of rows) if (row.kind === "hand") row.width -= pileRoom;
     // Opened alone, a row that fits is centred instead of hugging the edge.
     if (!game.paired)
         for (const row of rows) {
@@ -1081,7 +1241,30 @@ function Spread({ game }: { game: Game }) {
                                     : game.ready
                                       ? "Just bought"
                                       : "Your hand"}
+                                {row.kind === "hand" && showTotal ? (
+                                    <>
+                                        {" · "}
+                                        <Money amount={game.handCost} />
+                                    </>
+                                ) : null}
                             </RowLabel>
+                            {row.kind === "hand" && pileRoom > 0 ? (
+                                <HeldMoney
+                                    game={game}
+                                    style={{
+                                        left:
+                                            row.left +
+                                            Math.min(
+                                                row.width,
+                                                Math.max(1, row.cards.length) *
+                                                    (width + 14) -
+                                                    14,
+                                            ) +
+                                            20,
+                                        top: row.top + height / 2 - 40,
+                                    }}
+                                />
+                            ) : null}
                             {row.cards.length === 0 ? (
                                 <p
                                     className="absolute flex items-center justify-center rounded-2xl border-2 border-dashed border-white/70 p-4 text-center text-[15px] font-semibold text-white"
@@ -1215,7 +1398,20 @@ function Spread({ game }: { game: Game }) {
                                                     kind === "hand" &&
                                                     !game.ready
                                                 }
-                                            />
+                                            >
+                                                {kind === "hand" &&
+                                                game.money === "B" ? (
+                                                    <span className="ml-1 border-l border-[#23352a]/25 pl-2 font-semibold">
+                                                        <Money
+                                                            amount={cardCost(
+                                                                game,
+                                                                id,
+                                                                slot.count,
+                                                            )}
+                                                        />
+                                                    </span>
+                                                ) : null}
+                                            </CountTag>
                                         </div>
                                     </>
                                 )}

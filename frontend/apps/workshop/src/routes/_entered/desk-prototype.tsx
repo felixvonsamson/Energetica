@@ -1,7 +1,7 @@
 /**
- * PROTOTYPE (#1458, #1575, #1571, #1588, #1593) — throwaway. The desk as the
- * Workshop's home screen. The bar under the desk is the prototype's, not part
- * of the design; the ` key hides it.
+ * PROTOTYPE (#1458, #1575, #1571, #1588, #1593, #1597) — throwaway. The desk as
+ * the Workshop's home screen. The bar under the desk is the prototype's, not
+ * part of the design; the ` key hides it.
  *
  * The bar only holds what is still open. Choices already decided are fixed
  * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
@@ -28,13 +28,18 @@ import {
     MarketSettingsContext,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
-import { MOMENTS } from "@/components/desk-prototype/model";
+import {
+    MONEY_VARIANTS,
+    MOMENTS,
+    type MoneyVariant,
+} from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
 interface Search {
     moment?: string;
     dividers?: string;
+    money?: string;
 }
 
 const text = (value: unknown) =>
@@ -46,6 +51,7 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
         dividers: text(search.dividers),
+        money: text(search.money),
     }),
 });
 
@@ -84,6 +90,9 @@ function DeskPrototype() {
             objects: found.objects.filter((o) => o !== "budget"),
         };
     }, [momentIndex]);
+    const money = (
+        search.money && search.money in MONEY_VARIANTS ? search.money : "A"
+    ) as MoneyVariant;
     const reduced = useSystemReducedMotion();
 
     const [phaseStart, setPhaseStart] = useState(() => Date.now());
@@ -136,6 +145,7 @@ function DeskPrototype() {
                             loanOnBudget={false}
                             budgetOnTop
                             phaseOver={phaseOver}
+                            money={money}
                         />
                         {barShown ? (
                             <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 bg-black px-3 py-1.5 text-[13px] whitespace-nowrap text-white">
@@ -156,6 +166,22 @@ function DeskPrototype() {
                                             End the phase
                                         </BarButton>
                                     ) : null}
+                                </BarGroup>
+
+                                <BarGroup label="Money">
+                                    {(
+                                        Object.keys(
+                                            MONEY_VARIANTS,
+                                        ) as MoneyVariant[]
+                                    ).map((key) => (
+                                        <BarButton
+                                            key={key}
+                                            on={key === money}
+                                            onClick={() => set({ money: key })}
+                                        >
+                                            {key} — {MONEY_VARIANTS[key]}
+                                        </BarButton>
+                                    ))}
                                 </BarGroup>
 
                                 <BarGroup label="Dividers">

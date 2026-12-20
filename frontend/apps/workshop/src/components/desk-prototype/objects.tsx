@@ -29,6 +29,7 @@ import {
 import { MarketPrices } from "@/components/desk-prototype/market-prices";
 import type {
     CardsVariant,
+    MoneyVariant,
     Moment,
     ObjectId,
 } from "@/components/desk-prototype/model";
@@ -86,6 +87,8 @@ export interface Game {
     /** The loan is a coupon on the budget, not a letter of its own. */
     loanOnBudget: boolean;
     budgetOnTop: boolean;
+    /** How the money reads while the hand fills (#1597). */
+    money: MoneyVariant;
     turnTablet: () => void;
 }
 

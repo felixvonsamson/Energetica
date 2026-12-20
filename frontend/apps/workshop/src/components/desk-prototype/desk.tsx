@@ -17,11 +17,13 @@
  * everything down, Shift with ← or → slides an object to that side.
  */
 
+import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Clock, type ClockProps } from "@/components/desk-prototype/clock";
 import {
+    HeldMoney,
     TopBudget,
     BUSY_FLEET,
     BUSY_HAND,
@@ -31,6 +33,7 @@ import {
     ARCHIVE,
     BAND,
     type CardsVariant,
+    type MoneyVariant,
     deskPose,
     FLEET,
     INBOX,
@@ -229,6 +232,7 @@ export function Desk({
     loanOnBudget,
     budgetOnTop,
     phaseOver,
+    money,
 }: {
     moment: Moment;
     /** When the moment's (fake) timer started. */
@@ -244,6 +248,7 @@ export function Desk({
     budgetOnTop: boolean;
     /** The timer just ended: the hand is bought, and flips. */
     phaseOver: boolean;
+    money: MoneyVariant;
 }) {
     const stageRef = useRef<HTMLDivElement>(null);
     const [stage, setStage] = useState<Stage | null>(null);
@@ -291,6 +296,7 @@ export function Desk({
         paired,
         reduced,
         budgetOnTop,
+        money,
         openBeside,
     };
     const aside = active.find((item) => item.aside);
@@ -642,10 +648,19 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                             className={cn(
                                 TRAY_NOTE,
                                 "text-[#1d2f24] dark:text-white",
+                                game.money === "A" && "pr-24",
                             )}
                         >
                             Open the brochure to add facilities
                         </p>
+                    ) : null}
+                    {/* A: the hand's money, in the hand's corner. */}
+                    {investing && game.money === "A" ? (
+                        <HeldMoney
+                            game={game}
+                            small
+                            style={{ right: 10, bottom: 8 }}
+                        />
                     ) : null}
                 </div>
                 {investing ? (
@@ -656,6 +671,12 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                         )}
                     >
                         {game.ready ? "Just bought" : "Your hand"}
+                        {game.money === "B" && game.handCost > 0 ? (
+                            <>
+                                {" · "}
+                                <Money amount={game.handCost} />
+                            </>
+                        ) : null}
                     </span>
                 ) : null}
             </div>
@@ -859,6 +880,7 @@ function useGame(
     | "paired"
     | "reduced"
     | "budgetOnTop"
+    | "money"
     | "sheetVariant"
     | "openBeside"
 > & {
