@@ -544,15 +544,14 @@ function Amount({
     );
 }
 
-const TINTS = ["#dfe8d6", "#ece5cc", "#d4e3e4", "#ecdcd2", "#e2dcec"];
-const tintOf = (round: number) => TINTS[(round - 1) % TINTS.length]!;
+/** Every divider is the same plain card: Rounds have no colours of their own. */
+const DIVIDER = "#e6e1cf";
 
 /* ------------------------------------------------------------- on the desk */
 
 /** A ring binder seen from above, with a divider tab per Round. */
 export function AccountsFace({ moment }: { moment: MomentId }) {
     const rounds = accountsAt(moment);
-    const live = rounds.at(-1);
     return (
         <div className="relative size-full">
             {/* Dividers, peeking out on the right. */}
@@ -562,7 +561,7 @@ export function AccountsFace({ moment }: { moment: MomentId }) {
                     className="absolute right-0 h-[22%] w-4 rounded-r-[3px] shadow-[1px_1px_1px_rgba(0,0,0,0.25)]"
                     style={{
                         top: `${10 + i * 22}%`,
-                        background: tintOf(r.sheet.round),
+                        background: DIVIDER,
                     }}
                 />
             ))}
@@ -570,23 +569,11 @@ export function AccountsFace({ moment }: { moment: MomentId }) {
                 <div className="w-5 shrink-0 bg-[#223b2e]" />
                 <div className="flex flex-1 flex-col justify-between p-3 text-[#f7f4ea]">
                     <div className="rounded-[2px] bg-[#fbfaf5] px-2 py-1.5 text-[#23352a] shadow-sm">
+                        {/* Only its name: the label is written once. */}
                         <p className="font-titles text-[16px] leading-tight font-semibold">
                             Accounts
                         </p>
-                        {live ? (
-                            <p className="mt-0.5 text-[11px] leading-tight">
-                                Cash {live.closed ? "at end" : "now"}{" "}
-                                <b className="tabular-nums">
-                                    {amount(live.cashAtEnd)}
-                                </b>
-                            </p>
-                        ) : null}
                     </div>
-                    <p className="text-[11px] leading-tight opacity-70">
-                        {rounds.length === 1
-                            ? "Round 1"
-                            : `Rounds 1 to ${rounds.length}`}
-                    </p>
                 </div>
             </div>
         </div>
@@ -639,17 +626,6 @@ export function AccountsContents({ moment }: { moment: MomentId }) {
                 className="relative min-h-0 min-w-0 flex-1 rounded-[2px] shadow-[0_1px_3px_rgba(0,0,0,0.3)]"
                 style={{ background: "#fbfaf5" }}
             >
-                {/* The selected divider's colour runs along the page's edge. */}
-                <div
-                    aria-hidden
-                    className={cn(
-                        "absolute",
-                        settings.edge === "right"
-                            ? "inset-y-0 right-0 w-1.5"
-                            : "inset-x-0 top-0 h-1.5",
-                    )}
-                    style={{ background: tintOf(round) }}
-                />
                 {settings.layout === "C" ? null : <Holes />}
                 {page}
             </div>
@@ -720,29 +696,13 @@ function Dividers({
                                     : "-mb-px h-10 shadow-[0_-1px_2px_rgba(0,0,0,0.3)]"
                                 : "opacity-85 hover:opacity-100",
                         )}
-                        style={{ background: tintOf(r.sheet.round) }}
+                        style={{ background: DIVIDER }}
                     >
                         Round {r.sheet.round}
-                        {r.live ? <NowDot /> : null}
                     </button>
                 );
             })}
         </div>
-    );
-}
-
-/** The live Round's marker, as "now" pulsed on the old timeline. */
-function NowDot() {
-    return (
-        <span
-            role="img"
-            aria-label="now"
-            title="The Round being played now"
-            className="relative flex size-2.5"
-        >
-            <span className="absolute inline-flex size-full rounded-full bg-[#2f5d46] opacity-60 motion-safe:animate-ping" />
-            <span className="relative inline-flex size-2.5 rounded-full bg-[#2f5d46]" />
-        </span>
     );
 }
 
@@ -758,9 +718,11 @@ function PageTitle({
     return (
         <header className={cn("flex items-baseline gap-3", className)}>
             <h2 className="font-titles text-[30px] leading-none font-semibold">
-                Round {accounts.sheet.round}
+                Cash flow statement
             </h2>
-            <p className={cn("text-[16px]", MUTED)}>Cash flow statement</p>
+            <p className={cn("text-[16px]", MUTED)}>
+                Round {accounts.sheet.round}
+            </p>
         </header>
     );
 }

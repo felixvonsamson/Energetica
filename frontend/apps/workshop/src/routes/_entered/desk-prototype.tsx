@@ -33,7 +33,6 @@ import {
     MARKET_CASES,
     type MarketCase,
     MarketSettingsContext,
-    TICK_MODES,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
 import { MOMENTS } from "@/components/desk-prototype/model";
@@ -43,7 +42,6 @@ import { useWorkshopSocket } from "@/hooks/use-workshop";
 interface Search {
     moment?: string;
     market?: string;
-    ticks?: string;
     accounts?: string;
     dividers?: string;
     bottom?: string;
@@ -58,7 +56,6 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
         market: text(search.market),
-        ticks: text(search.ticks),
         accounts: text(search.accounts),
         dividers: text(search.dividers),
         bottom: text(search.bottom),
@@ -86,9 +83,8 @@ function DeskPrototype() {
         search.market && search.market in MARKET_CASES
             ? (search.market as MarketCase)
             : null;
-    const ticks = (
-        search.ticks && search.ticks in TICK_MODES ? search.ticks : "linear"
-    ) as TickMode;
+    // Tick length by capacity is settled: linear.
+    const ticks: TickMode = "linear";
     const marketSettings = useMemo(
         () => ({ case: market, ticks }),
         [market, ticks],
@@ -262,26 +258,6 @@ function DeskPrototype() {
                                             onClick={() => set({ market: key })}
                                         >
                                             {MARKET_CASES[key]}
-                                        </BarButton>
-                                    ))}
-                                </BarGroup>
-                                <BarGroup label="Tick length by capacity">
-                                    {(
-                                        Object.keys(TICK_MODES) as TickMode[]
-                                    ).map((key) => (
-                                        <BarButton
-                                            key={key}
-                                            on={key === ticks}
-                                            onClick={() =>
-                                                set({
-                                                    ticks:
-                                                        key === "linear"
-                                                            ? undefined
-                                                            : key,
-                                                })
-                                            }
-                                        >
-                                            {TICK_MODES[key]}
                                         </BarButton>
                                     ))}
                                 </BarGroup>
