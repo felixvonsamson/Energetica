@@ -567,7 +567,7 @@ function TagPrice({
 /** The fuel order form, stapled to the sheet, with a clipping pinned to it. */
 function FuelSlip({ game }: { game: Game }) {
     return (
-        <div className="relative mt-1 flex w-[176px] shrink-0 rotate-[0.6deg] flex-col bg-[#fff8dc] px-3 pt-3 pb-3 shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
+        <div className="relative mt-1 flex w-[176px] shrink-0 rotate-[0.6deg] flex-col bg-[#eef1ea] px-3 pt-3 pb-3 shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
             <span className="absolute -top-1 left-6 h-2.5 w-5 rounded-sm border-2 border-[#9aa09b]" />
             <p className="font-titles text-[16px] leading-tight font-semibold">
                 Fuel order
@@ -662,15 +662,35 @@ function FuelSlip({ game }: { game: Game }) {
  * The axis is squeezed above 200, where few prices sit, so the cheap end has
  * room: linear to 200 over 80% of the height, then linear to the ceiling.
  */
+/**
+ * Where a price sits on the scale, from 0 at the floor to 1 at the ceiling.
+ * Linear up to 200, which takes most of it; above that, 200 to 500 and 500 to
+ * the ceiling take equal room, so the labels there are evenly spaced.
+ */
+const STOPS: readonly (readonly [number, number])[] = [
+    [FLOOR, 0],
+    [200, 0.8],
+    [500, 0.9],
+    [CEILING, 1],
+];
 export function axis(price: number) {
-    const knee = 200;
-    if (price <= knee) return ((price - FLOOR) / (knee - FLOOR)) * 0.8;
-    return 0.8 + ((price - knee) / (CEILING - knee)) * 0.2;
+    return across(price, 0, 1);
 }
 function fromAxis(share: number) {
-    const knee = 200;
-    if (share <= 0.8) return FLOOR + (share / 0.8) * (knee - FLOOR);
-    return knee + ((share - 0.8) / 0.2) * (CEILING - knee);
+    return across(share, 1, 0);
+}
+/** Reads `value` on the stops' `from` column, and gives the `to` column. */
+function across(value: number, from: 0 | 1, to: 0 | 1) {
+    for (let i = 1; i < STOPS.length; i++) {
+        const a = STOPS[i - 1]!;
+        const b = STOPS[i]!;
+        if (value <= b[from] || i === STOPS.length - 1)
+            return (
+                a[to] +
+                ((value - a[from]) / (b[from] - a[from])) * (b[to] - a[to])
+            );
+    }
+    return 1;
 }
 
 /** A link on the sheet to another object, which opens beside it. */
@@ -952,7 +972,7 @@ function LadderPrices({
  */
 function FuelTape({ game }: { game: Game }) {
     return (
-        <div className="relative -mx-2 mt-3 rotate-[-0.6deg] bg-[#fff8dc] px-3 pt-3 pb-2 shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
+        <div className="relative -mx-2 mt-3 rotate-[-0.6deg] bg-[#eef1ea] px-3 pt-3 pb-2 shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
             {/* Two pieces of tape hold it on. */}
             <span className="absolute -top-2 left-8 h-4 w-12 rotate-[-4deg] bg-[#e9e4d2]/80 shadow-sm" />
             <span className="absolute -top-2 right-8 h-4 w-12 rotate-[5deg] bg-[#e9e4d2]/80 shadow-sm" />

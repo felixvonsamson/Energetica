@@ -23,7 +23,14 @@ import {
     DropdownMenuTrigger,
 } from "@energetica/ui/components/dropdown-menu";
 import { cn } from "@energetica/ui/lib/utils";
-import { ArrowLeft, Check, ChevronDown } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowLeft,
+    ArrowUp,
+    Check,
+    ChevronDown,
+    Equal,
+} from "lucide-react";
 import {
     createContext,
     type ReactNode,
@@ -576,10 +583,25 @@ function TileFace({
     type: TypeMarket;
     open: () => void;
 }) {
-    const present = view.present(type, view.time.current);
+    const slot = view.time.current;
+    const present = view.present(type, slot);
     const sells = present.map((p) => p.quote.sell).sort((a, b) => a - b);
     const mine = present.find((p) => p.owner.you);
     const color = workshopFacilityColor(type.id);
+    const now = median(sells);
+    // The same season a Round earlier, as Felix asked for.
+    const before = slot >= SEASONS.length ? slot - SEASONS.length : null;
+    const earlier =
+        before === null
+            ? []
+            : view
+                  .present(type, before)
+                  .map((p) => p.quote.sell)
+                  .sort((a, b) => a - b);
+    const change =
+        earlier.length > 0
+            ? Math.round(now) - Math.round(median(earlier))
+            : null;
 
     return (
         <button
@@ -588,28 +610,29 @@ function TileFace({
             className="flex h-[184px] cursor-pointer gap-2 rounded-xl border border-border-subtle bg-card p-3 pl-1.5 text-left transition-colors hover:border-border-highlight"
         >
             {/* The scale takes the tile's whole height: the price sheet's,
-                floor to ceiling. */}
+                floor to ceiling. Selling prices are ticks left of the line,
+                buying prices right of it. */}
             <span className="relative w-[58px] shrink-0 self-stretch">
                 {FACE_LABELS.map((tick) => (
                     <span
                         key={tick}
-                        className="absolute left-0 w-7 -translate-y-1/2 text-right text-[9px] leading-none text-muted-foreground tabular-nums"
+                        className="absolute left-0 w-6 -translate-y-1/2 text-right text-[9px] leading-none text-muted-foreground tabular-nums"
                         style={{ top: onSheetScale(tick) }}
                     >
                         {tick}
                     </span>
                 ))}
-                <span className="absolute top-1 bottom-1 left-[34px] w-px bg-foreground/25" />
+                <span className="absolute top-1 bottom-1 left-[40px] w-px bg-foreground/25" />
                 {present.map(({ owner, quote, key }) =>
                     owner.you ? null : (
                         <span key={key}>
                             <span
-                                className="absolute left-[31px] h-[2px] w-[12px] -translate-y-1/2 bg-foreground transition-[top] duration-500 ease-out"
+                                className="absolute left-[30px] h-[2px] w-[10px] -translate-y-1/2 bg-foreground transition-[top] duration-500 ease-out"
                                 style={{ top: onSheetScale(quote.sell) }}
                             />
                             {quote.buy !== null ? (
                                 <span
-                                    className="absolute left-[29px] h-[2px] w-[6px] -translate-y-1/2 bg-foreground/70 transition-[top] duration-500 ease-out"
+                                    className="absolute left-[41px] h-[2px] w-[10px] -translate-y-1/2 bg-foreground transition-[top] duration-500 ease-out"
                                     style={{ top: onSheetScale(quote.buy) }}
                                 />
                             ) : null}
@@ -617,15 +640,20 @@ function TileFace({
                     ),
                 )}
                 {mine ? (
-                    <span
-                        className="absolute left-[28px] -translate-y-1/2 transition-[top] duration-200 ease-out"
-                        style={{ top: onSheetScale(mine.quote.sell) }}
-                    >
-                        <span
-                            className="block h-2.5 w-3.5 rounded-[2px] border-2 border-card shadow"
-                            style={{ backgroundColor: color }}
+                    <>
+                        <YourMark
+                            left={27}
+                            color={color}
+                            price={mine.quote.sell}
                         />
-                    </span>
+                        {mine.quote.buy !== null ? (
+                            <YourMark
+                                left={40}
+                                color={color}
+                                price={mine.quote.buy}
+                            />
+                        ) : null}
+                    </>
                 ) : null}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
@@ -635,38 +663,72 @@ function TileFace({
                         {type.name}
                     </span>
                 </span>
-                <span className="mt-0.5 text-[12px] text-muted-foreground">
-                    {present.length} {present.length === 1 ? "owner" : "owners"}
-                </span>
+                {type.storage ? (
+                    <span className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
+                        Selling left of the line, buying right
+                    </span>
+                ) : null}
                 <span className="mt-auto flex flex-col gap-0.5 text-[12px] tabular-nums">
-                    <Figure label="Median" value={Math.round(median(sells))} />
+                    <Figure label="Bids" value={present.length} />
+                    <Figure label="Median" value={Math.round(now)} />
+                    {change !== null ? (
+                        <Figure
+                            label={`Since Round ${Math.floor(before! / SEASONS.length) + 1}`}
+                            value={<Trend change={change} />}
+                        />
+                    ) : null}
                     <Figure
                         label="Low – high"
                         value={`${sells[0]!} – ${sells.at(-1)!}`}
                     />
-                    {/* Quartiles say little with only a few owners. */}
-                    {sells.length >= 5 ? (
-                        <Figure
-                            label="Q1 – Q3"
-                            value={`${Math.round(quantile(sells, 0.25))} – ${Math.round(quantile(sells, 0.75))}`}
-                        />
-                    ) : null}
                     {mine ? (
                         <Figure
                             label="Your price"
-                            value={mine.quote.sell}
+                            value={
+                                mine.quote.buy === null
+                                    ? mine.quote.sell
+                                    : `${mine.quote.sell} / ${mine.quote.buy}`
+                            }
                             strong
                         />
                     ) : null}
                 </span>
-                {type.storage ? (
-                    <span className="mt-1.5 text-[11px] leading-tight text-muted-foreground">
-                        Long ticks are selling prices, short ticks buying
-                        prices.
-                    </span>
-                ) : null}
             </span>
         </button>
+    );
+}
+
+/** The player's own price on a tile's scale, in their facility's colour. */
+function YourMark({
+    left,
+    color,
+    price,
+}: {
+    left: number;
+    color: string;
+    price: number;
+}) {
+    return (
+        <span
+            className="absolute -translate-y-1/2 transition-[top] duration-200 ease-out"
+            style={{ left, top: onSheetScale(price) }}
+        >
+            <span
+                className="block h-2.5 w-3.5 rounded-[2px] border-2 border-card shadow"
+                style={{ backgroundColor: color }}
+            />
+        </span>
+    );
+}
+
+/** Up, down or level, with how much the median moved. */
+function Trend({ change }: { change: number }) {
+    const Icon = change > 0 ? ArrowUp : change < 0 ? ArrowDown : Equal;
+    return (
+        <span className="inline-flex items-center gap-0.5">
+            <Icon className="size-3.5" aria-hidden />
+            {change === 0 ? "same" : change > 0 ? `+${change}` : change}
+        </span>
     );
 }
 
@@ -679,7 +741,7 @@ function Figure({
     strong = false,
 }: {
     label: string;
-    value: number | string;
+    value: ReactNode;
     strong?: boolean;
 }) {
     return (

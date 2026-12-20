@@ -1,7 +1,8 @@
 /**
  * PROTOTYPE (#1458, #1575) — throwaway. The clock: where the session is, the
- * time left, "I'm ready", and a note when a phase starts. It shrinks to one
- * line once something is open, and nothing ever covers it.
+ * time left, "I'm ready", and a note when a phase starts. It sits in the top
+ * left, the money in the top right, and the note in the middle. It shrinks to
+ * one line once something is open, and nothing ever covers it.
  *
  * The note teaches rather than acts: pointing at it shows where its objects lie
  * on the desk and which key picks them up. It goes once the player has picked
@@ -38,9 +39,13 @@ export function Clock(props: ClockProps) {
     const { compact, announcing, moment } = props;
     const late = props.elapsed !== null && props.remainingMs <= 30_000;
     return (
-        <div className="absolute top-2.5 right-4 z-[500] flex items-start gap-3">
-            {props.budget}
-            <div>
+        <>
+            {props.budget ? (
+                <div className="absolute top-2.5 right-4 z-[500]">
+                    {props.budget}
+                </div>
+            ) : null}
+            <div className="absolute top-2.5 left-4 z-[500]">
                 <div
                     key={moment.id}
                     className={
@@ -55,11 +60,14 @@ export function Clock(props: ClockProps) {
                         <DialClock {...props} late={late} />
                     )}
                 </div>
-                {announcing && moment.news ? (
-                    <News {...props} news={moment.news} />
-                ) : null}
             </div>
-        </div>
+            {/* Felix: hints belong in the middle, not by a corner. */}
+            {announcing && moment.news ? (
+                <div className="absolute top-2.5 left-1/2 z-[500] -translate-x-1/2">
+                    <News {...props} news={moment.news} />
+                </div>
+            ) : null}
+        </>
     );
 }
 
@@ -75,11 +83,11 @@ const phaseName = (moment: Moment) =>
 function DialClock(props: FaceProps) {
     return (
         <div className="flex items-start gap-3">
+            <Calendar moment={props.moment} />
             <div className="flex flex-col items-center gap-2">
-                <Dial {...props} size={118} />
+                <Dial {...props} size={92} />
                 <ReadyButton {...props} />
             </div>
-            <Calendar moment={props.moment} />
         </div>
     );
 }
@@ -132,7 +140,7 @@ function Dial({
             style={{
                 width: size,
                 height: size,
-                border: `${small ? 3 : 7}px solid #23352a`,
+                border: `${small ? 3 : 4}px solid #23352a`,
             }}
         >
             <div
@@ -149,7 +157,12 @@ function Dial({
                           className="absolute inset-0"
                           style={{ rotate: `${i * 30}deg` }}
                       >
-                          <span className="absolute top-1 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-[#23352a]" />
+                          <span
+                              className={cn(
+                                  "absolute top-1 left-1/2 w-px -translate-x-1/2 bg-[#23352a]",
+                                  i % 3 === 0 ? "h-2" : "h-1",
+                              )}
+                          />
                       </span>
                   ))}
             <span className="absolute inset-0" style={{ rotate: `${gone}deg` }}>
@@ -160,7 +173,7 @@ function Dial({
             </span>
             {small || elapsed === null ? null : (
                 <span
-                    className="absolute inset-x-0 bottom-[17%] text-center text-[19px] leading-none font-bold tabular-nums"
+                    className="absolute inset-x-0 bottom-[18%] text-center text-[16px] leading-none font-bold tabular-nums"
                     style={{ color }}
                 >
                     {formatCountdown(remainingMs)}
@@ -174,24 +187,24 @@ function Dial({
 function Calendar({ moment }: { moment: Moment }) {
     const Icon = moment.season ? SEASON_ICONS[moment.season] : null;
     return (
-        <div className="w-[124px] overflow-hidden rounded-md bg-[#fbfaf5] text-center text-[#23352a] shadow-[0_4px_10px_rgba(0,0,0,0.35)]">
-            <p className="bg-[#2f5d46] py-1 text-[15px] font-semibold text-white">
+        <div className="w-[168px] overflow-hidden rounded-md bg-[#fbfaf5] text-center text-[#23352a] shadow-[0_4px_10px_rgba(0,0,0,0.35)]">
+            <p className="bg-[#2f5d46] py-1.5 text-[17px] font-semibold text-white">
                 {roundName(moment)}
             </p>
             <div
                 key={moment.id}
-                className="flex h-[78px] flex-col items-center justify-center gap-1 px-2 motion-safe:animate-[desk-page_350ms_ease-out]"
+                className="flex h-[104px] flex-col items-center justify-center gap-1 px-2 motion-safe:animate-[desk-page_350ms_ease-out]"
             >
-                {Icon ? <Icon className="size-6" /> : null}
+                {Icon ? <Icon className="size-8" /> : null}
                 {moment.season ? (
-                    <p className="text-[15px] leading-tight font-bold">
+                    <p className="text-[19px] leading-tight font-bold">
                         {SEASON_LABELS[moment.season]}
                     </p>
                 ) : null}
                 <p
                     className={cn(
                         "leading-tight",
-                        moment.season ? "text-[13px]" : "text-[17px] font-bold",
+                        moment.season ? "text-[15px]" : "text-[20px] font-bold",
                     )}
                 >
                     {moment.phase}
@@ -217,7 +230,7 @@ function ReadyButton({ moment, ready, onReady }: ClockProps) {
                 "flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-white",
                 ready
                     ? "bg-[#2f5d46] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)]"
-                    : "bg-[#e9b949] text-[#2b2205] shadow-[0_3px_0_#a67c1b] hover:brightness-105 active:translate-y-0.5 active:shadow-none",
+                    : "bg-[#f7f4ea] text-[#23352a] shadow-[0_3px_0_#2f5d46] ring-2 ring-[#2f5d46] ring-inset hover:bg-white active:translate-y-0.5 active:shadow-none",
             )}
         >
             {ready ? <Check className="size-4" /> : null}
@@ -236,7 +249,7 @@ function News({
             role="status"
             onPointerEnter={() => onPoint(true)}
             onPointerLeave={() => onPoint(false)}
-            className="absolute top-0 right-full mr-3 w-96 cursor-help bg-[#ffe28a] px-3.5 py-2 pr-10 text-[#2b2205] shadow-[0_8px_18px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-news_350ms_ease-out]"
+            className="relative w-[28rem] cursor-help border-l-[6px] border-[#2f5d46] bg-[#fbfaf5] px-3.5 py-2 pr-10 text-[#23352a] shadow-[0_8px_18px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-news_350ms_ease-out]"
         >
             <p className="text-[17px] leading-tight font-bold">{news.title}</p>
             <button

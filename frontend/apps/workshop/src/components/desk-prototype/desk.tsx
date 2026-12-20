@@ -560,7 +560,7 @@ export function Desk({
                 : null}
 
             {aside ? (
-                <p className="pointer-events-none absolute top-4 left-24 z-[95] rounded-full bg-[#23352a] px-4 py-1.5 text-[15px] font-semibold text-[#f7f4ea] motion-safe:animate-[desk-news_250ms_ease-out]">
+                <p className="pointer-events-none absolute top-4 left-1/2 z-[95] -translate-x-1/2 rounded-full bg-[#23352a] px-4 py-1.5 text-[15px] font-semibold text-[#f7f4ea] motion-safe:animate-[desk-news_250ms_ease-out]">
                     Pick up something to put next to the{" "}
                     {OBJECTS[aside.id].name.toLowerCase()}
                 </p>
@@ -746,7 +746,7 @@ function DeskObject({
                 >
                     <Face id={id} game={game} />
                     {pointedAt ? (
-                        <span className="absolute -inset-2.5 rounded-xl border-[5px] border-[#ffd34d] shadow-[0_0_26px_8px_rgba(255,211,77,0.65)]" />
+                        <span className="absolute -inset-2.5 rounded-xl border-[5px] border-[#f7f4ea] shadow-[0_0_0_3px_#2f5d46,0_0_26px_8px_rgba(247,244,234,0.55)]" />
                     ) : null}
                     {answer ? (
                         <span className="absolute inset-0 flex items-center justify-center">
@@ -759,7 +759,7 @@ function DeskObject({
                         // A "sign here" flag stuck to the paper's edge.
                         <span
                             className={cn(
-                                "absolute -right-5 bottom-7 rounded-r-sm bg-[#f0b429] py-1 pr-2 pl-3 text-[14px] leading-none font-bold whitespace-nowrap text-[#2b2205] shadow-md [clip-path:polygon(8px_0,100%_0,100%_100%,8px_100%,0_50%)]",
+                                "absolute -right-5 bottom-7 rounded-r-sm bg-[#2f5d46] py-1 pr-2 pl-3 text-[14px] leading-none font-bold whitespace-nowrap text-white shadow-md [clip-path:polygon(8px_0,100%_0,100%_100%,8px_100%,0_50%)]",
                                 late &&
                                     "bg-[#b3261e] text-white motion-safe:animate-[desk-nag_500ms_ease-in-out_infinite]",
                             )}

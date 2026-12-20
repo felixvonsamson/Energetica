@@ -242,9 +242,10 @@ type Place = readonly [number, number, number, number?];
  * facilities, and the archive holds what is over.
  */
 const PLACES: Record<ObjectId, Place> = {
-    tablet: [17, 29, -1],
-    newspaper: [43.5, 29, 1],
-    budget: [66, 25, -1],
+    // The top row leaves the top left to the clock.
+    tablet: [83, 29, 1],
+    newspaper: [56.5, 29, -1],
+    budget: [34, 25, 1],
     brochure: [64.4, 70.5, -1],
     loan: [78.2, 70, 1],
     ballot: [91, 71, -1],
@@ -269,7 +270,7 @@ export function deskPose(
     // Choosing facilities is a decision, so the brochure is in the inbox while
     // the player can buy. Otherwise it is there to read.
     if (id === "brochure" && moment.phase !== "Investment")
-        place = [66, 26, 1, 0.9];
+        place = [34, 26, -1, 0.9];
     if (id === "welcome" && moment.id === "before")
         place = [77.5, 70.5, -2, 1.3];
     if (answered)

@@ -27,6 +27,16 @@ import {
     workshopFacilityColor,
     workshopFacilityImages,
 } from "@energetica/facility-cards/lib/workshop-facilities";
+import { Button } from "@energetica/ui/components/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@energetica/ui/components/dialog";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
 import { Minus, Plus } from "lucide-react";
@@ -49,8 +59,8 @@ import {
     Title,
 } from "@/components/desk-prototype/objects";
 import { ClosingContext } from "@/components/desk-prototype/open-object";
-import { FacilityPriceTag, usePriceTag } from "@/components/facility-price-tag";
 import { WorkshopFacilityCard } from "@/components/workshop-facility-card";
+import { constructionLagWarning } from "@/lib/workshop-fleet";
 
 /** The real card's size. Every card is the same height. */
 const CARD = { width: 240, height: 301 };
@@ -156,6 +166,39 @@ function LifetimeLeft({ game, facility }: { game: Game; facility: Facility }) {
  * the hand is not in view.
  */
 function fly(id: FacilityId, from: Element | null, reduced: boolean) {
+    // Once the hand has made room for it.
+    flyBetween(
+        from,
+        () =>
+            document.querySelector(`[data-hand-target="${id}"]`) ??
+            document.querySelector("[data-slip]"),
+        reduced,
+        30,
+    );
+}
+
+/**
+ * A card taken out of the hand flies back to its place in the brochure, or
+ * lifts away if the brochure is not open. Call it before the hand changes, so
+ * the card is still there to copy.
+ */
+function flyBack(id: FacilityId, reduced: boolean) {
+    const inHand = document.querySelectorAll(`[data-hand-target="${id}"]`);
+    flyBetween(
+        inHand[inHand.length - 1] ?? null,
+        () => document.querySelector(`[data-catalog="${id}"] [data-card]`),
+        reduced,
+        0,
+    );
+}
+
+/** A copy of `from` flies to where `target` is after `delay` ms. */
+function flyBetween(
+    from: Element | null,
+    target: () => Element | null,
+    reduced: boolean,
+    delay: number,
+) {
     if (!from || reduced) return;
     const start = from.getBoundingClientRect();
     const copy = from.cloneNode(true) as HTMLElement;
@@ -167,17 +210,26 @@ function fly(id: FacilityId, from: Element | null, reduced: boolean) {
         pointerEvents: "none",
         transformOrigin: "top left",
     });
-    // Once the hand has made room for it.
-    setTimeout(() => {
-        const target =
-            document.querySelector(`[data-hand-target="${id}"]`) ??
-            document.querySelector("[data-slip]");
-        if (!target) return;
-        const end = target.getBoundingClientRect();
+    const go = () => {
+        const to = target();
+        document.body.append(copy);
+        if (!to) {
+            copy.animate(
+                [
+                    { transform: "none", opacity: 1 },
+                    {
+                        transform: "translateY(-60px) rotate(-4deg)",
+                        opacity: 0,
+                    },
+                ],
+                { duration: 320, easing: "ease-in" },
+            ).onfinish = () => copy.remove();
+            return;
+        }
+        const end = to.getBoundingClientRect();
         const scale = end.width / start.width;
         const dx = end.left - start.left;
         const dy = end.top - start.top;
-        document.body.append(copy);
         copy.animate(
             [
                 { transform: "none", opacity: 1 },
@@ -193,7 +245,9 @@ function fly(id: FacilityId, from: Element | null, reduced: boolean) {
             ],
             { duration: 460, easing: "ease-in-out" },
         ).onfinish = () => copy.remove();
-    }, 30);
+    };
+    if (delay > 0) setTimeout(go, delay);
+    else go();
 }
 
 /**
@@ -300,6 +354,13 @@ function AddTag({
 }) {
     const reason = refusal(game, facility);
     const inHand = game.hand[facility.id] ?? 0;
+    // A facility that takes Rounds to build asks first (#1414).
+    const [confirming, setConfirming] = useState<HTMLElement | null>(null);
+    const lagLabel = constructionLagLabel(facility.construction_lag_rounds);
+    const add = (button: HTMLElement) => {
+        fly(facility.id, source(button), game.reduced);
+        game.changeHand(facility.id, 1);
+    };
     const price = (
         <Money
             amount={facility.price}
@@ -308,42 +369,76 @@ function AddTag({
         />
     );
     const look = cn(
-        "flex items-center gap-2 rounded-md border border-[#a58a4a] bg-[#fdeebb] whitespace-nowrap text-[#2b2205] shadow-sm",
+        "flex items-center gap-2 rounded-md border border-[#2f5d46]/45 bg-[#fbfaf5] whitespace-nowrap text-[#23352a] shadow-sm",
         small ? "h-[25px] px-1.5 text-[13px]" : "h-8 px-2.5 text-[14px]",
     );
     if (!isInvesting(game)) return <span className={look}>{price}</span>;
     return (
-        <button
-            type="button"
-            disabled={reason !== null}
-            aria-label={`Add ${facility.name} to your hand${reason ? `: ${reason}` : ""}`}
-            onClick={(event) => {
-                event.stopPropagation();
-                fly(facility.id, source(event.currentTarget), game.reduced);
-                game.changeHand(facility.id, 1);
-            }}
-            className={cn(
-                look,
-                "cursor-pointer outline-none enabled:hover:bg-[#ffdf80] focus-visible:ring-2 focus-visible:ring-[#2f5d46] disabled:cursor-default disabled:bg-[#e4dfd0] disabled:text-[#2b2205]/65",
-            )}
-        >
-            {price}
-            <span className="flex items-center gap-0.5 font-semibold">
-                {reason && !small ? (
-                    reason
-                ) : (
-                    <>
-                        <Plus className="size-4" />
-                        {small ? null : "Add"}
-                    </>
+        <>
+            <button
+                type="button"
+                disabled={reason !== null}
+                aria-label={`Add ${facility.name} to your hand${reason ? `: ${reason}` : ""}`}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    if (facility.construction_lag_rounds > 0)
+                        setConfirming(event.currentTarget);
+                    else add(event.currentTarget);
+                }}
+                className={cn(
+                    look,
+                    "cursor-pointer outline-none enabled:hover:bg-[#e3ecdf] focus-visible:ring-2 focus-visible:ring-[#2f5d46] disabled:cursor-default disabled:bg-[#e4e2db] disabled:text-[#23352a]/60",
                 )}
-            </span>
-            {inHand > 0 ? (
-                <span className="rounded bg-[#2f5d46] px-1 text-[12px] font-bold text-white">
-                    ×{inHand}
+            >
+                {price}
+                <span className="flex items-center gap-0.5 font-semibold">
+                    {reason && !small ? (
+                        reason
+                    ) : (
+                        <>
+                            <Plus className="size-4" />
+                            {small ? null : "Add"}
+                        </>
+                    )}
                 </span>
-            ) : null}
-        </button>
+                {inHand > 0 ? (
+                    <span className="rounded bg-[#2f5d46] px-1 text-[12px] font-bold text-white">
+                        ×{inHand}
+                    </span>
+                ) : null}
+            </button>
+            <Dialog
+                open={confirming !== null}
+                onOpenChange={(open) => !open && setConfirming(null)}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{lagLabel}</DialogTitle>
+                        <DialogDescription>
+                            {constructionLagWarning(
+                                facility.name,
+                                facility.construction_lag_rounds,
+                            )}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button variant="outline">Cancel</Button>
+                        </DialogClose>
+                        <Button
+                            onClick={() => {
+                                const button = confirming;
+                                setConfirming(null);
+                                if (button && refusal(game, facility) === null)
+                                    add(button);
+                            }}
+                        >
+                            Add to your hand
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
 
@@ -371,7 +466,10 @@ function CountTag({
                 <button
                     type="button"
                     aria-label={`Remove one ${facility?.name}`}
-                    onClick={() => game.changeHand(id, -1)}
+                    onClick={() => {
+                        flyBack(id, game.reduced);
+                        game.changeHand(id, -1);
+                    }}
                     className={cn(chip, "right-full mr-1")}
                 >
                     <Minus className="size-4" />
@@ -447,7 +545,7 @@ export function BrochureContents({ game }: { game: Game }) {
             />
             <header className="grid grid-cols-2 gap-x-[52px] px-4 font-['Barlow_Condensed']">
                 <div className="border-b-[3px] border-[#1f2328] pb-1.5">
-                    <p className="bg-[#f2b705] px-1.5 text-[15px] leading-snug font-extrabold w-max">
+                    <p className="w-max bg-[#2f5d46] px-1.5 text-[15px] leading-snug font-extrabold text-white">
                         Gridworks
                     </p>
                     <h2 className="mt-1 text-[28px] leading-[0.95] font-extrabold">
@@ -485,50 +583,23 @@ export function BrochureContents({ game }: { game: Game }) {
 }
 
 /**
- * A: one card of the catalog, with Felix's price tag hanging under it. Hovering
- * the card or the tag turns the tag over, and a click adds the facility.
+ * A: one card of the brochure, with its price tag under it. The tag has one
+ * face: the price and "Add", or why the facility cannot be added. It used to
+ * turn over on hover to say "Click to add" and the counts, but the hand and the
+ * fleet beside the brochure already show the counts.
  */
 function CatalogCard({ game, facility }: { game: Game; facility: Facility }) {
     const { id } = facility;
-    const tag = usePriceTag({
-        facility,
-        owned: game.fleet[id] ?? 0,
-        selected: game.hand[id] ?? 0,
-        investmentOpen: isInvesting(game),
-        affordable: facility.price <= game.moneyLeft,
-        adding: false,
-        onAdd: () => {
-            fly(
-                id,
-                document.querySelector(`[data-catalog="${id}"] [data-card]`),
-                game.reduced,
-            );
-            game.changeHand(id, 1);
-        },
-    });
     return (
-        <div
-            data-catalog={id}
-            className="flex flex-col items-center"
-            onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget))
-                    tag.turnBack();
-            }}
-        >
-            <div className="relative" {...tag.hoverHandlers}>
-                {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the tag's buttons serve the keyboard */}
-                <div
-                    tabIndex={-1}
-                    onClick={tag.handleClick}
-                    className={cn(
-                        "relative outline-none",
-                        tag.flipped && tag.canAdd && "cursor-pointer",
-                    )}
-                >
-                    <Card game={game} id={id} />
-                </div>
-            </div>
-            <FacilityPriceTag tag={tag} />
+        <div data-catalog={id} className="flex flex-col items-center gap-2">
+            <Card game={game} id={id} />
+            <AddTag
+                game={game}
+                facility={facility}
+                source={() =>
+                    document.querySelector(`[data-catalog="${id}"] [data-card]`)
+                }
+            />
         </div>
     );
 }

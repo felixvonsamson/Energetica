@@ -10,7 +10,13 @@ import { workshopFacilityImages } from "@energetica/facility-cards/lib/workshop-
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
 import { BarChart3, RotateCw, Scale, Table2, Users } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+    type ReactNode,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 
 import {
     BrochureContents,
@@ -110,28 +116,7 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
             return <TabletFace game={game} />;
         case "newspaper":
         case "oldnews":
-            return (
-                <div
-                    className={cn(
-                        "size-full overflow-hidden border-b-[5px] border-[#cfccc1] px-3 pt-2",
-                        NEWS,
-                    )}
-                >
-                    <p className="border-b border-neutral-900 pb-1 text-center font-['UnifrakturMaguntia',serif] text-[25px] leading-none">
-                        The Megawatt Times
-                    </p>
-                    <p className="mt-1.5 text-center font-['Playfair_Display',serif] text-[19px] leading-[1.05] font-black">
-                        {id === "newspaper" && game.moment.round === 3
-                            ? "Carbon tax splits the room"
-                            : "Round 1 is over: who kept the lights on?"}
-                    </p>
-                    <div className="mt-2 columns-3 gap-2">
-                        {[7, 8, 6].map((lines) => (
-                            <Lines key={lines} count={lines} />
-                        ))}
-                    </div>
-                </div>
-            );
+            return <FrontPage />;
         case "welcome":
             return (
                 <div className="flex size-full flex-col justify-between rounded-[3px] border-[5px] border-[#f7f4ea] bg-[#2f5d46] p-2.5 text-[#f7f4ea]">
@@ -210,12 +195,12 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
     }
 }
 
-/** A supplier's catalogue: a yellow band, a photo and a heavy condensed title. */
+/** The brochure's cover: a green band, a photo and a heavy condensed title. */
 function BrochureCover({ game }: { game: Game }) {
     const forSale = game.facilities.filter((f) => f.for_sale).length;
     return (
         <div className="flex size-full flex-col overflow-hidden rounded-r-[3px] bg-[#f6f5f0] text-[#1f2328] shadow-[inset_7px_0_6px_-5px_rgba(0,0,0,0.35)]">
-            <p className="flex items-baseline justify-between bg-[#f2b705] px-3 py-1.5 font-['Barlow_Condensed'] text-[17px] leading-none font-extrabold">
+            <p className="flex items-baseline justify-between bg-[#2f5d46] px-3 py-1.5 text-white font-['Barlow_Condensed'] text-[17px] leading-none font-extrabold">
                 Gridworks
                 <span className="text-[13px] font-semibold">
                     Round {game.moment.round ?? 1}
@@ -448,6 +433,45 @@ function MiniCard({
         </div>
     );
 }
+
+/**
+ * The newspaper on the desk, folded in half: the top half of the real front
+ * page, laid out at its open width and scaled down to the face's width, with
+ * the fold along the bottom edge.
+ */
+function FrontPage() {
+    const outer = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(0);
+    useLayoutEffect(() => {
+        const box = outer.current;
+        if (!box) return;
+        const fit = () => setScale(box.clientWidth / PAPER_WIDTH);
+        fit();
+        const observer = new ResizeObserver(fit);
+        observer.observe(box);
+        return () => observer.disconnect();
+    }, []);
+    return (
+        <div
+            ref={outer}
+            className={cn("relative size-full overflow-hidden", NEWS)}
+        >
+            <div
+                inert
+                className="pointer-events-none absolute top-0 left-0 origin-top-left [&>div]:shadow-none!"
+                style={{ width: PAPER_WIDTH, transform: `scale(${scale})` }}
+            >
+                <RecapForRound round={1} />
+            </div>
+            {/* The fold: the paper curves away under itself. */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-linear-to-b from-transparent to-black/25" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-black/40" />
+        </div>
+    );
+}
+
+/** The width the paper is laid out at, before it is shrunk onto the face. */
+const PAPER_WIDTH = 900;
 
 /* -------------------------------------------------------------- picked up */
 
