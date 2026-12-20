@@ -19,19 +19,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import {
-    ACCOUNTS_LAYOUTS,
-    type AccountsLayout,
     AccountsSettingsContext,
-    BOTTOM_LINES,
-    type BottomLine,
     DIVIDER_EDGES,
     type DividerEdge,
-    setAccountsLayout,
 } from "@/components/desk-prototype/accounts";
 import { Desk, PHASE_MS } from "@/components/desk-prototype/desk";
 import {
-    MARKET_CASES,
-    type MarketCase,
     MarketSettingsContext,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
@@ -41,10 +34,7 @@ import { useWorkshopSocket } from "@/hooks/use-workshop";
 
 interface Search {
     moment?: string;
-    market?: string;
-    accounts?: string;
     dividers?: string;
-    bottom?: string;
 }
 
 const text = (value: unknown) =>
@@ -55,10 +45,7 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     staticData: { title: "Desk prototype" },
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
-        market: text(search.market),
-        accounts: text(search.accounts),
         dividers: text(search.dividers),
-        bottom: text(search.bottom),
     }),
 });
 
@@ -79,35 +66,16 @@ function DeskPrototype() {
         0,
         MOMENTS.findIndex((m) => m.id === search.moment),
     );
-    const market =
-        search.market && search.market in MARKET_CASES
-            ? (search.market as MarketCase)
-            : null;
-    // Tick length by capacity is settled: linear.
+    // Market Prices follows the desk's moment, and tick length by capacity
+    // is settled: linear.
     const ticks: TickMode = "linear";
-    const marketSettings = useMemo(
-        () => ({ case: market, ticks }),
-        [market, ticks],
-    );
-    const accounts = (
-        search.accounts && search.accounts in ACCOUNTS_LAYOUTS
-            ? search.accounts
-            : "B"
-    ) as AccountsLayout;
+    const marketSettings = useMemo(() => ({ case: null, ticks }), [ticks]);
     const dividers = (
         search.dividers && search.dividers in DIVIDER_EDGES
             ? search.dividers
             : "right"
     ) as DividerEdge;
-    const bottom = (
-        search.bottom && search.bottom in BOTTOM_LINES ? search.bottom : "fcf"
-    ) as BottomLine;
-    const accountsSettings = useMemo(
-        () => ({ layout: accounts, edge: dividers, bottomLine: bottom }),
-        [accounts, dividers, bottom],
-    );
-    // The desk sizes the open binder outside React's context.
-    setAccountsLayout(accounts);
+    const accountsSettings = useMemo(() => ({ edge: dividers }), [dividers]);
     // The money is a strip by the clock, so the budget paper is gone.
     const moment = useMemo(() => {
         const found = MOMENTS[momentIndex]!;
@@ -189,23 +157,7 @@ function DeskPrototype() {
                                         </BarButton>
                                     ) : null}
                                 </BarGroup>
-                                <BarGroup label="Accounts">
-                                    {(
-                                        Object.keys(
-                                            ACCOUNTS_LAYOUTS,
-                                        ) as AccountsLayout[]
-                                    ).map((key) => (
-                                        <BarButton
-                                            key={key}
-                                            on={key === accounts}
-                                            onClick={() =>
-                                                set({ accounts: key })
-                                            }
-                                        >
-                                            {key}: {ACCOUNTS_LAYOUTS[key]}
-                                        </BarButton>
-                                    ))}
-                                </BarGroup>
+
                                 <BarGroup label="Dividers">
                                     {(
                                         Object.keys(
@@ -220,44 +172,6 @@ function DeskPrototype() {
                                             }
                                         >
                                             {DIVIDER_EDGES[key]}
-                                        </BarButton>
-                                    ))}
-                                </BarGroup>
-                                <BarGroup label="Bottom line">
-                                    {(
-                                        Object.keys(
-                                            BOTTOM_LINES,
-                                        ) as BottomLine[]
-                                    ).map((key) => (
-                                        <BarButton
-                                            key={key}
-                                            on={key === bottom}
-                                            onClick={() => set({ bottom: key })}
-                                        >
-                                            {BOTTOM_LINES[key]}
-                                        </BarButton>
-                                    ))}
-                                </BarGroup>
-                                <BarGroup label="Market Prices shows">
-                                    <BarButton
-                                        on={market === null}
-                                        onClick={() =>
-                                            set({ market: undefined })
-                                        }
-                                    >
-                                        Same as desk
-                                    </BarButton>
-                                    {(
-                                        Object.keys(
-                                            MARKET_CASES,
-                                        ) as MarketCase[]
-                                    ).map((key) => (
-                                        <BarButton
-                                            key={key}
-                                            on={key === market}
-                                            onClick={() => set({ market: key })}
-                                        >
-                                            {MARKET_CASES[key]}
                                         </BarButton>
                                     ))}
                                 </BarGroup>

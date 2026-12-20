@@ -4,24 +4,34 @@
  * replaces the tablet's Balance sheet app (#1589).
  *
  * The figures are made up, so a Round can be seen part way through: they follow
- * the desk's moment, not the demo Run. The rows come from the real balance
- * sheet's `balanceSheetRows`, so the build can reuse it.
+ * the desk's moment, not the demo Run. The note's rows come from the real
+ * balance sheet's `balanceSheetRows`, so the build can reuse it.
  *
- * Three page layouts are compared on the prototype's bar:
+ * Each Round is a few leaves. The first is the statement, one table from the
+ * cash at the Round's start to the cash now, with a waterfall drawn alongside
+ * it. The leaves after it are Note 1, the operating detail by facility and
+ * season, which runs onto as many leaves as it needs. Nothing scrolls: pages
+ * are turned at their corners. Alone on the screen the binder lies open on two
+ * pages; sharing the screen it shows one.
  *
- * - A, "Statement": one column, operating then investing then financing, with the
- *   chart, the cash and the facilities in a row at the foot.
- * - B, "Sheet of tables": like a Numbers sheet, a few small tables placed on the
- *   page, with the summary and the chart on top.
- * - C, "Spread": the binder lies open on two pages. The left page sums the Round
- *   up as a bridge from the cash at its start to the cash at its end; the right
- *   page holds the operating detail.
+ * Amounts are in thousands of coins, with the minus sign at the cell's left
+ * edge, as in a spreadsheet's accounting format.
  */
 
-import { formatMoney } from "@energetica/core/format-utils";
-import { CoinIcon } from "@energetica/ui/components/coin-icon";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@energetica/ui/components/tooltip";
 import { cn } from "@energetica/ui/lib/utils";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+    createContext,
+    type ReactNode,
+    useContext,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 
 import type { MomentId } from "@/components/desk-prototype/model";
 import {
@@ -29,57 +39,24 @@ import {
     type PeriodSheet,
     type Row,
     balanceSheetRows,
-    financingLabel,
+    formatFuelVolume,
     UNIT_NAMES,
-    waterfallScale,
-    waterfallSteps,
-    type WaterfallStep,
 } from "@/lib/workshop-balance-sheet";
 import { SEASON_LABELS, type Season } from "@/lib/workshop-timeline";
 
 /* ------------------------------------------------------------ settings */
 
-export type AccountsLayout = "A" | "B" | "C";
-export const ACCOUNTS_LAYOUTS: Record<AccountsLayout, string> = {
-    A: "Statement",
-    B: "Sheet of tables",
-    C: "Spread",
-};
 export type DividerEdge = "right" | "top";
 export const DIVIDER_EDGES: Record<DividerEdge, string> = {
     right: "Right edge",
     top: "Top edge",
 };
-export type BottomLine = "fcf" | "net";
-export const BOTTOM_LINES: Record<BottomLine, string> = {
-    fcf: "Free cash flow",
-    net: "Net profit",
-};
-
-export interface AccountsSettings {
-    layout: AccountsLayout;
-    edge: DividerEdge;
-    bottomLine: BottomLine;
-}
-export const AccountsSettingsContext = createContext<AccountsSettings>({
-    layout: "B",
+export const AccountsSettingsContext = createContext<{ edge: DividerEdge }>({
     edge: "right",
-    bottomLine: "fcf",
 });
 
-/**
- * The open binder's size for each layout. Read by the desk's `openSize`, which
- * has no React context: the route sets it before the desk renders.
- */
-const SIZES: Record<AccountsLayout, readonly [number, number]> = {
-    A: [940, 800],
-    B: [1180, 800],
-    C: [1260, 800],
-};
-export const accountsSize = { current: SIZES.B };
-export function setAccountsLayout(layout: AccountsLayout) {
-    accountsSize.current = SIZES[layout];
-}
+/** The open binder's largest size: two pages side by side. */
+export const accountsSize = { current: [1260, 800] as const };
 
 /* ------------------------------------------------------- made-up figures */
 
@@ -168,7 +145,8 @@ const ROUND_PRICE = [1, 1, 1.08, 1.15, 1.2];
 interface RoundPlan {
     investments: { facility: FacilityId; count: number; cost: number }[];
     loan?: number;
-    payment?: { n: number; of: number; amount: number };
+    /** A repayment, split into what pays back the loan and its interest. */
+    payment?: { n: number; of: number; principal: number; interest: number };
     carbonTax: boolean;
     blackout?: { season: Season; share: number };
 }
@@ -192,7 +170,7 @@ const PLAN: Record<number, RoundPlan> = {
     },
     3: {
         investments: [],
-        payment: { n: 1, of: 2, amount: 35_000_000 },
+        payment: { n: 1, of: 2, principal: 25_000_000, interest: 10_000_000 },
         carbonTax: true,
     },
 };
@@ -399,8 +377,8 @@ interface RoundAccounts {
     /** Operations' cash after the carbon tax and the blackout cost. */
     operations: number;
     cashAtEnd: number;
-    /** What the player owns, and how many of them are new this Round. */
-    facilities: { name: string; count: number; added: number }[];
+    /** The loan's lines, with each repayment split in two. */
+    financingLines: { label: string; term: Term; value: number }[];
 }
 
 function roundAccounts(
@@ -453,17 +431,33 @@ function roundAccounts(
     if (plan.payment)
         financing.push({
             kind: "loan_payment",
-            amount: -plan.payment.amount,
+            amount: -(plan.payment.principal + plan.payment.interest),
             payment: plan.payment.n,
             payment_count: plan.payment.of,
             at_session_end: false,
         });
     const financingTotal = financing.reduce((s, l) => s + l.amount, 0);
     const net = operations - investmentTotal;
-    const fleet = fleetIn(invested ? round : round - 1);
-    const added = new Map(
-        investments.map((line) => [line.facility, line.count]),
-    );
+    const financingLines: RoundAccounts["financingLines"] = [];
+    if (plan.loan && invested)
+        financingLines.push({
+            label: "Loan received",
+            term: "loan",
+            value: plan.loan,
+        });
+    if (plan.payment)
+        financingLines.push(
+            {
+                label: `Loan repaid (${plan.payment.n} of ${plan.payment.of})`,
+                term: "principal",
+                value: -plan.payment.principal,
+            },
+            {
+                label: "Interest on the loan",
+                term: "interest",
+                value: -plan.payment.interest,
+            },
+        );
     return {
         sheet: {
             round,
@@ -483,13 +477,7 @@ function roundAccounts(
         cashAtStart,
         operations,
         cashAtEnd: cashAtStart + net + financingTotal,
-        facilities: (Object.entries(fleet) as [FacilityId, number][]).map(
-            ([id, count]) => ({
-                name: PLANTS[id]!.name,
-                count,
-                added: added.get(id) ?? 0,
-            }),
-        ),
+        financingLines,
     };
 }
 
@@ -514,38 +502,131 @@ export function accountsAt(moment: MomentId): RoundAccounts[] {
     return rounds;
 }
 
+/* ------------------------------------------------------------- the terms */
+
+/** Words a player may not know, each explained where it appears. */
+const TERMS = {
+    statement: "Where your cash came from and where it went during the Round.",
+    start: "The cash you had when the Round began.",
+    now: "The cash you have now: the cash at the start, plus everything below it.",
+    end: "The cash you had when the Round ended: the cash at the start, plus everything below it.",
+    operating:
+        "Cash from running your facilities: the electricity they sold and bought, minus what it cost to run them.",
+    facility:
+        "What this facility type earned, after its own running costs. Note 1 breaks it down by season.",
+    carbonTax:
+        "Tax on the CO₂ your facilities emitted, minus your share of what every player paid, which comes back to you.",
+    blackout:
+        "The grid went down this Round, so every player loses a share of their operating income.",
+    revenueTax: "A tax on revenue, charged in a Round a disaster hit.",
+    excessFuel:
+        "Fuel you bought beyond what your facilities burned. It went into your stock.",
+    investing:
+        "Cash spent on new facilities. Accountants call it capital expenditure, or capex.",
+    fcf: "Cash from operating activities minus cash spent on new facilities: what your company made this Round, before any loan.",
+    financing: "Cash borrowed, and paid back with interest.",
+    loan: "The money the bank lent you.",
+    principal: "The part of this repayment that pays back what you borrowed.",
+    interest:
+        "What the loan costs: you pay back more than you borrowed, and this is the difference.",
+    note: "Notes give the detail behind a line of the statement.",
+    sold: "Electricity this facility sold on the market.",
+    bought: "Electricity this storage facility bought to store and sell later.",
+    dumped: "Electricity this facility produced that nobody bought. Getting rid of it costs money.",
+    om: "Operation and maintenance: what it costs to keep this facility running.",
+    omFixed: "Paid whatever the facility produces.",
+    omVariable: "Grows with the electricity the facility sells.",
+    fuel: "The fuel this facility burned.",
+    operatingIncome:
+        "What your facilities earned, after their running costs, before any tax.",
+    emitted: "The carbon tax on the CO₂ your facilities emitted.",
+    share: "Your share of the carbon tax every player paid, which comes back to you.",
+} as const;
+type Term = keyof typeof TERMS;
+
+/** The term that explains a row of Note 1. */
+function termOf(row: Row): Term | undefined {
+    const id = row.id;
+    if (id.startsWith("facility-")) return "facility";
+    if (id === "operating") return "operatingIncome";
+    if (id === "carbon-tax") return "carbonTax";
+    if (id === "carbon-tax-emitted") return "emitted";
+    if (id === "carbon-tax-share") return "share";
+    if (id === "blackout-cost") return "blackout";
+    if (id === "revenue-tax") return "revenueTax";
+    if (id.startsWith("excess-fuel")) return "excessFuel";
+    if (id === "cash-from-operations") return "operating";
+    if (id.endsWith("-om-fixed")) return "omFixed";
+    if (id.endsWith("-om-variable")) return "omVariable";
+    if (id.endsWith("-om")) return "om";
+    if (id.endsWith("-sold")) return "sold";
+    if (id.endsWith("-bought")) return "bought";
+    if (id.endsWith("-dumped")) return "dumped";
+    if (id.includes("-fuel")) return "fuel";
+    return undefined;
+}
+
+/**
+ * A word or figure with something to say on hover: a dotted underline, and the
+ * explanation in a tooltip.
+ */
+function Hint({ tip, children }: { tip?: ReactNode; children: ReactNode }) {
+    if (!tip) return <>{children}</>;
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <button
+                    type="button"
+                    className="cursor-help bg-transparent p-0 text-left font-[inherit] text-inherit underline decoration-[#23352a]/30 decoration-dotted underline-offset-[3px] outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-[#2f5d46]"
+                >
+                    {children}
+                </button>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-64 text-[13px] leading-snug">
+                {tip}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
 /* ----------------------------------------------------------- formatting */
 
 const INK = "text-[#23352a]";
 const MUTED = "text-[#23352a]/60";
 const RULE = "border-[#23352a]/15";
 const NEGATIVE = "text-[#a8322a]";
+const PAPER = "#fbfaf5";
+/** Every divider is the same plain card: Rounds have no colours of their own. */
+const DIVIDER = "#e6e1cf";
 
-function amount(value: number): string {
-    const text = formatMoney(Math.abs(value));
-    return Math.round(value) < 0 ? `−${text}` : text;
+/** Thousands of coins, grouped with an apostrophe: 7'620'000 → "7'620". */
+function thousands(value: number): string {
+    return Math.round(Math.abs(value) / 1000)
+        .toString()
+        .replace(/\B(?=(\d{3})+(?!\d))/g, "'");
 }
 
-function Amount({
-    value,
-    signed = false,
-    className,
-}: {
-    value: number;
-    /** Writes "+" before a positive amount, for a change. */
-    signed?: boolean;
-    className?: string;
-}) {
+/**
+ * An amount filling its cell: the minus sign at the left edge, the digits at
+ * the right, both red when negative.
+ */
+function Figure({ value }: { value: number }) {
+    const negative = Math.round(value / 1000) < 0;
     return (
-        <span className={cn("tabular-nums", value < 0 && NEGATIVE, className)}>
-            {signed && value > 0 ? "+" : ""}
-            {amount(value)}
+        <span
+            className={cn(
+                "flex w-full justify-between gap-1 tabular-nums",
+                negative && NEGATIVE,
+            )}
+        >
+            <span aria-hidden>{negative ? "−" : ""}</span>
+            <span>
+                {negative ? <span className="sr-only">minus </span> : null}
+                {thousands(value)}
+            </span>
         </span>
     );
 }
-
-/** Every divider is the same plain card: Rounds have no colours of their own. */
-const DIVIDER = "#e6e1cf";
 
 /* ------------------------------------------------------------- on the desk */
 
@@ -559,21 +640,19 @@ export function AccountsFace({ moment }: { moment: MomentId }) {
                 <span
                     key={r.sheet.round}
                     className="absolute right-0 h-[22%] w-4 rounded-r-[3px] shadow-[1px_1px_1px_rgba(0,0,0,0.25)]"
-                    style={{
-                        top: `${10 + i * 22}%`,
-                        background: DIVIDER,
-                    }}
+                    style={{ top: `${10 + i * 22}%`, background: DIVIDER }}
                 />
             ))}
             <div className="absolute inset-y-0 right-3 left-0 flex overflow-hidden rounded-[4px] bg-[#2c4a3a] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
                 <div className="w-5 shrink-0 bg-[#223b2e]" />
-                <div className="flex flex-1 flex-col justify-between p-3 text-[#f7f4ea]">
-                    <div className="rounded-[2px] bg-[#fbfaf5] px-2 py-1.5 text-[#23352a] shadow-sm">
-                        {/* Only its name: the label is written once. */}
-                        <p className="font-titles text-[16px] leading-tight font-semibold">
-                            Accounts
-                        </p>
-                    </div>
+                <div className="flex-1 p-3">
+                    {/* Only its name: the label is written once. */}
+                    <p
+                        className="rounded-[2px] px-2 py-1.5 font-titles text-[16px] leading-tight font-semibold text-[#23352a] shadow-sm"
+                        style={{ background: PAPER }}
+                    >
+                        Accounts
+                    </p>
                 </div>
             </div>
         </div>
@@ -582,73 +661,234 @@ export function AccountsFace({ moment }: { moment: MomentId }) {
 
 /* -------------------------------------------------------------- picked up */
 
+/** Below this width the binder shows one page instead of two. */
+const SPREAD_WIDTH = 1000;
+
+function useSize<T extends HTMLElement>() {
+    const ref = useRef<T>(null);
+    const [size, setSize] = useState({ width: 0, height: 0 });
+    useLayoutEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+        const observer = new ResizeObserver(() =>
+            setSize({
+                width: element.clientWidth,
+                height: element.clientHeight,
+            }),
+        );
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    return [ref, size] as const;
+}
+
 export function AccountsContents({ moment }: { moment: MomentId }) {
-    const settings = useContext(AccountsSettingsContext);
+    const { edge } = useContext(AccountsSettingsContext);
     const rounds = accountsAt(moment);
     const liveRound = rounds.at(-1)?.sheet.round ?? 1;
-    // It opens on the Round the session is in.
+    // It opens on the Round the session is in, at its statement.
     const [picked, setPicked] = useState<number | null>(null);
+    const [leaf, setLeaf] = useState(0);
     const [seen, setSeen] = useState(moment);
     if (seen !== moment) {
         setSeen(moment);
         setPicked(null);
+        setLeaf(0);
     }
+    const [bodyRef, body] = useSize<HTMLDivElement>();
     const round = Math.min(picked ?? liveRound, liveRound);
     const accounts = rounds.find((r) => r.sheet.round === round);
     if (!accounts) return null;
+
+    const spread = body.width >= SPREAD_WIDTH;
+    // The room a page has, inside its margins, for Note 1's rows.
+    const noteLeaves = paginate(noteRows(accounts), body.height - 150);
+    const leaves: ReactNode[] = [
+        <StatementPage
+            key="statement"
+            accounts={accounts}
+            toNote={() => setLeaf(spread ? 0 : 1)}
+        />,
+        ...noteLeaves.map((rows, i) => (
+            <NotePage
+                key={rows[0]!.id}
+                accounts={accounts}
+                rows={rows}
+                continued={i > 0}
+            />
+        )),
+    ];
+    // A spread starts on an even leaf: the statement faces Note 1.
+    const first = spread ? leaf - (leaf % 2) : leaf;
+    const shown = spread ? [first, first + 1] : [first];
+    const last = leaves.length - 1;
+    const back = first > 0 ? () => setLeaf(first - (spread ? 2 : 1)) : null;
+    const forward =
+        shown.at(-1)! < last ? () => setLeaf(first + (spread ? 2 : 1)) : null;
 
     const dividers = (
         <Dividers
             rounds={rounds}
             selected={round}
-            onPick={setPicked}
-            edge={settings.edge}
+            onPick={(r) => {
+                setPicked(r);
+                setLeaf(0);
+            }}
+            edge={edge}
         />
     );
-    const page =
-        settings.layout === "A" ? (
-            <StatementPage accounts={accounts} />
-        ) : settings.layout === "B" ? (
-            <TablesPage accounts={accounts} />
-        ) : (
-            <SpreadPages accounts={accounts} />
-        );
 
     return (
         <div
             className={cn(
                 "flex size-full min-h-0 px-3 pb-3",
-                settings.edge === "right" ? "flex-row" : "flex-col",
+                edge === "right" ? "flex-row" : "flex-col",
             )}
         >
-            {settings.edge === "top" ? dividers : null}
+            {edge === "top" ? dividers : null}
             <div
-                className="relative min-h-0 min-w-0 flex-1 rounded-[2px] shadow-[0_1px_3px_rgba(0,0,0,0.3)]"
-                style={{ background: "#fbfaf5" }}
+                ref={bodyRef}
+                className={cn("relative flex min-h-0 min-w-0 flex-1", INK)}
             >
-                {settings.layout === "C" ? null : <Holes />}
-                {page}
+                {body.width === 0
+                    ? null
+                    : shown.map((index, i) => (
+                          <Page
+                              key={index}
+                              number={index + 1}
+                              // The rings are between two pages, or on the left
+                              // edge of one.
+                              holes={spread && i === 0 ? "right" : "left"}
+                              back={i === 0 ? back : null}
+                              forward={i === shown.length - 1 ? forward : null}
+                          >
+                              {leaves[index] ?? null}
+                          </Page>
+                      ))}
+                {spread && body.width > 0 ? <Rings /> : null}
             </div>
-            {settings.edge === "right" ? dividers : null}
+            {edge === "right" ? dividers : null}
         </div>
     );
 }
 
-/** The punched holes down the page's left edge, on the binder's rings. */
-function Holes() {
+/** A page of the binder: paper, holes on its ring side, corners to turn. */
+function Page({
+    number,
+    holes,
+    back,
+    forward,
+    children,
+}: {
+    number: number;
+    holes: "left" | "right";
+    back: (() => void) | null;
+    forward: (() => void) | null;
+    children: ReactNode;
+}) {
+    return (
+        <div
+            className={cn(
+                "relative min-w-0 flex-1 overflow-hidden rounded-[2px] shadow-[0_1px_3px_rgba(0,0,0,0.3)]",
+                holes === "left" ? "pl-14 pr-9" : "pr-14 pl-9",
+            )}
+            style={{ background: PAPER }}
+        >
+            <Holes side={holes} />
+            <div className="h-full pt-7 pb-12">{children}</div>
+            <p
+                className={cn(
+                    "absolute inset-x-0 bottom-4 text-center text-[12px]",
+                    MUTED,
+                )}
+            >
+                {number}
+            </p>
+            {back ? <Corner side="left" onClick={back} /> : null}
+            {forward ? <Corner side="right" onClick={forward} /> : null}
+        </div>
+    );
+}
+
+/** A dog-eared corner that turns the page. */
+function Corner({
+    side,
+    onClick,
+}: {
+    side: "left" | "right";
+    onClick: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-label={side === "right" ? "Turn the page" : "Turn back"}
+            className={cn(
+                "group absolute bottom-0 flex cursor-pointer items-end gap-2 p-0 text-[13px] font-semibold text-[#2f5d46] outline-none focus-visible:ring-2 focus-visible:ring-[#2f5d46]",
+                side === "right"
+                    ? "right-0 flex-row"
+                    : "left-0 flex-row-reverse",
+            )}
+        >
+            <span className="mb-3 opacity-80 group-hover:opacity-100">
+                {side === "right" ? "Turn the page" : "Turn back"}
+            </span>
+            <span
+                className={cn(
+                    "size-9 transition-[width,height] group-hover:size-11",
+                    side === "right"
+                        ? "bg-[linear-gradient(315deg,#86a07a_50%,#e9e5d6_50%)] shadow-[-2px_-2px_3px_rgba(0,0,0,0.15)]"
+                        : "bg-[linear-gradient(45deg,#86a07a_50%,#e9e5d6_50%)] shadow-[2px_-2px_3px_rgba(0,0,0,0.15)]",
+                )}
+            />
+        </button>
+    );
+}
+
+/** The punched holes along a page's ring side. */
+function Holes({ side }: { side: "left" | "right" }) {
     return (
         <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 flex w-7 flex-col justify-evenly py-16"
+            className={cn(
+                "pointer-events-none absolute inset-y-0 flex w-8 flex-col justify-evenly py-16",
+                side === "left" ? "left-0" : "right-0",
+            )}
         >
             {[0, 1, 2].map((i) => (
                 <span
                     key={i}
                     className="relative mx-auto size-3.5 rounded-full bg-[#2c4a3a] shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)]"
                 >
-                    <span className="absolute top-1/2 -left-3 h-1.5 w-5 -translate-y-1/2 rounded-full bg-[linear-gradient(#e8ebe6,#9aa59c)]" />
+                    {/* A lone page shows the ring through it at its edge. */}
+                    {side === "left" ? (
+                        <span className="absolute top-1/2 -left-3 h-1.5 w-5 -translate-y-1/2 rounded-full bg-[linear-gradient(#e8ebe6,#9aa59c)]" />
+                    ) : null}
                 </span>
             ))}
+        </div>
+    );
+}
+
+/**
+ * The ring mechanism between two pages: a metal bar on the spine with three
+ * rings, each through both pages' holes.
+ */
+function Rings() {
+    return (
+        <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-6 left-1/2 w-16 -translate-x-1/2"
+        >
+            <div className="absolute inset-y-0 left-1/2 w-5 -translate-x-1/2 rounded-[3px] bg-[linear-gradient(90deg,#9aa59c,#eef0ec_45%,#b8c0b9)] shadow-[0_1px_3px_rgba(0,0,0,0.4)]" />
+            <div className="absolute inset-0 flex flex-col justify-evenly py-10">
+                {[0, 1, 2].map((i) => (
+                    <span
+                        key={i}
+                        className="h-3 w-full rounded-full border-2 border-[#8d978f] bg-[linear-gradient(#f1f3ef,#a5afa7)] shadow-sm"
+                    />
+                ))}
+            </div>
         </div>
     );
 }
@@ -686,7 +926,7 @@ function Dividers({
                         aria-selected={on}
                         onClick={() => onPick(r.sheet.round)}
                         className={cn(
-                            "relative flex cursor-pointer items-center gap-1.5 font-titles text-[15px] font-semibold text-[#23352a] outline-none focus-visible:ring-2 focus-visible:ring-[#f7f4ea]",
+                            "relative flex cursor-pointer items-center font-titles text-[15px] font-semibold text-[#23352a] outline-none focus-visible:ring-2 focus-visible:ring-[#f7f4ea]",
                             edge === "right"
                                 ? "h-24 w-9 justify-center rounded-r-[5px] [writing-mode:vertical-rl]"
                                 : "h-9 rounded-t-[5px] px-4",
@@ -694,7 +934,7 @@ function Dividers({
                                 ? edge === "right"
                                     ? "-ml-px w-10 shadow-[2px_1px_2px_rgba(0,0,0,0.3)]"
                                     : "-mb-px h-10 shadow-[0_-1px_2px_rgba(0,0,0,0.3)]"
-                                : "opacity-85 hover:opacity-100",
+                                : "brightness-90 hover:brightness-100",
                         )}
                         style={{ background: DIVIDER }}
                     >
@@ -706,156 +946,410 @@ function Dividers({
     );
 }
 
-/* -------------------------------------------------------------- pieces */
+/* ---------------------------------------------------------- the statement */
 
-function PageTitle({
-    accounts,
-    className,
-}: {
-    accounts: RoundAccounts;
-    className?: string;
-}) {
-    return (
-        <header className={cn("flex items-baseline gap-3", className)}>
-            <h2 className="font-titles text-[30px] leading-none font-semibold">
-                Cash flow statement
-            </h2>
-            <p className={cn("text-[16px]", MUTED)}>
-                Round {accounts.sheet.round}
-            </p>
-        </header>
-    );
+interface Line {
+    /** Unique on the page: the section, then the label. */
+    id?: string;
+    kind: "heading" | "line" | "note" | "subtotal" | "fcf" | "cash";
+    label: string;
+    term?: Term;
+    /** Null leaves the amount blank: not known yet. */
+    value?: number | null;
+    /** The waterfall's bar: a change on the running cash, or cash from zero. */
+    bar?: { from: number; to: number };
 }
 
-function TableTitle({
-    children,
-    aside,
+/** The statement, top to bottom, from the cash at the start to the cash now. */
+function statementLines(accounts: RoundAccounts): Line[] {
+    const { sheet } = accounts;
+    const lines: Line[] = [];
+    let running = accounts.cashAtStart;
+    const change = (label: string, value: number, term?: Term) => {
+        lines.push({
+            kind: "line",
+            label,
+            term,
+            value,
+            bar: { from: running, to: running + value },
+        });
+        running += value;
+    };
+    const waiting = accounts.live && !accounts.trading && !accounts.closed;
+
+    lines.push({
+        kind: "cash",
+        label: "Cash at the start of the Round",
+        term: "start",
+        value: accounts.cashAtStart,
+        bar: { from: 0, to: accounts.cashAtStart },
+    });
+
+    lines.push({
+        kind: "heading",
+        label: "Operating activities",
+        term: "operating",
+    });
+    if (sheet.total) {
+        const total = sheet.total;
+        for (const row of balanceSheetRows(sheet, true)) {
+            if (row.level !== 0 || row.kind !== "line") continue;
+            if (["investments", "financing"].includes(row.id)) continue;
+            const value = row.roundAmount ?? row.cell(total).amount ?? 0;
+            const label =
+                row.id === "blackout-cost" ? "Blackout cost" : row.label;
+            change(label, value, termOf(row));
+        }
+    } else
+        lines.push({
+            kind: "note",
+            label: "Added as each season is settled.",
+        });
+    lines.push({
+        kind: "subtotal",
+        label: "Cash from operating activities",
+        value: sheet.total ? accounts.operations : null,
+    });
+
+    lines.push({
+        kind: "heading",
+        label: "Investing activities",
+        term: "investing",
+    });
+    if (waiting && sheet.investments.length === 0)
+        lines.push({
+            kind: "note",
+            label: "Added when the Investment phase ends.",
+        });
+    else if (sheet.investments.length === 0)
+        lines.push({ kind: "note", label: "Nothing bought this Round." });
+    for (const line of sheet.investments)
+        change(`${line.name} ×${line.count}`, -line.cost);
+    const invested = !(waiting && sheet.investments.length === 0);
+    lines.push({
+        kind: "subtotal",
+        label: "Cash from investing activities",
+        value: invested ? -sheet.investment_total : null,
+    });
+
+    lines.push({
+        kind: "fcf",
+        label: "Free cash flow",
+        term: "fcf",
+        value: sheet.total || invested ? sheet.net_profit : null,
+    });
+
+    lines.push({
+        kind: "heading",
+        label: "Financing activities",
+        term: "financing",
+    });
+    const pending = waiting && accounts.financingLines.length === 0;
+    if (pending)
+        lines.push({
+            kind: "note",
+            label: "Added when the Investment phase ends.",
+        });
+    else if (accounts.financingLines.length === 0)
+        lines.push({ kind: "note", label: "No loan." });
+    for (const line of accounts.financingLines)
+        change(line.label, line.value, line.term);
+    lines.push({
+        kind: "subtotal",
+        label: "Cash from financing activities",
+        value: pending ? null : sheet.financing_total,
+    });
+
+    lines.push({
+        kind: "cash",
+        label: accounts.closed ? "Cash at the end of the Round" : "Cash now",
+        term: accounts.closed ? "end" : "now",
+        value: accounts.cashAtEnd,
+        bar: { from: 0, to: accounts.cashAtEnd },
+    });
+    let section = "";
+    for (const line of lines) {
+        if (line.kind === "heading") section = line.label;
+        line.id = `${section}/${line.kind}/${line.label}`;
+    }
+    return lines;
+}
+
+function StatementPage({
+    accounts,
+    toNote,
 }: {
-    children: ReactNode;
-    aside?: ReactNode;
+    accounts: RoundAccounts;
+    toNote: () => void;
 }) {
+    const lines = statementLines(accounts);
+    const ends = lines.flatMap((l) => (l.bar ? [l.bar.from, l.bar.to] : []));
+    const high = Math.max(1, ...ends);
+    const low = Math.min(0, ...ends);
+    const at = (value: number) => ((value - low) / (high - low)) * 100;
+
     return (
-        <div className="mb-1.5 flex items-baseline justify-between gap-3">
-            <h3 className="font-titles text-[17px] leading-tight font-semibold">
-                {children}
-            </h3>
-            {aside ? (
-                <span className={cn("text-[12px]", MUTED)}>{aside}</span>
-            ) : null}
+        <div className="flex h-full flex-col">
+            <PageTitle
+                title={<Hint tip={TERMS.statement}>Cash flow statement</Hint>}
+                subtitle={`Round ${accounts.sheet.round}, in thousands of coins`}
+            />
+            <table className="mt-5 w-full border-collapse text-[14px]">
+                <colgroup>
+                    <col />
+                    <col className="w-[38%]" />
+                    <col className="w-28" />
+                </colgroup>
+                <thead>
+                    <tr className="border-b-2 border-[#23352a]/60">
+                        <th />
+                        <th />
+                        <th
+                            scope="col"
+                            className="pb-1 text-right font-semibold"
+                        >
+                            {accounts.closed
+                                ? `Round ${accounts.sheet.round}`
+                                : "So far"}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {lines.map((line) => (
+                        <tr
+                            key={line.id}
+                            className={cn(
+                                line.kind === "heading"
+                                    ? "h-8 align-bottom"
+                                    : "h-[25px]",
+                                (line.kind === "line" ||
+                                    line.kind === "note") &&
+                                    cn("border-b", RULE),
+                                line.kind === "subtotal" &&
+                                    "border-b border-t border-t-[#23352a]/50 border-b-transparent",
+                                (line.kind === "fcf" || line.kind === "cash") &&
+                                    "border-t-[3px] border-double border-[#23352a]/70",
+                            )}
+                        >
+                            <th
+                                scope="row"
+                                className={cn(
+                                    "pr-3 text-left whitespace-nowrap",
+                                    line.kind === "heading" &&
+                                        "pb-0.5 font-titles text-[16px] font-semibold",
+                                    line.kind === "line" && "pl-4 font-normal",
+                                    line.kind === "note" &&
+                                        cn("pl-4 font-normal", MUTED),
+                                    line.kind === "subtotal" &&
+                                        "pl-4 font-semibold",
+                                    (line.kind === "fcf" ||
+                                        line.kind === "cash") &&
+                                        "font-bold",
+                                )}
+                            >
+                                <Hint tip={line.term && TERMS[line.term]}>
+                                    {line.label}
+                                </Hint>
+                                {line.kind === "heading" &&
+                                line.term === "operating" &&
+                                accounts.sheet.total ? (
+                                    <button
+                                        type="button"
+                                        onClick={toNote}
+                                        className="ml-2 cursor-pointer font-sans text-[12px] font-semibold text-[#2f5d46] underline decoration-[#2f5d46]/40 underline-offset-2"
+                                    >
+                                        Note 1
+                                    </button>
+                                ) : null}
+                            </th>
+                            <td className="px-3">
+                                <div className="relative h-[25px]">
+                                    {line.bar ? (
+                                        <span
+                                            aria-hidden
+                                            className={cn(
+                                                "absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[2px]",
+                                                line.kind === "cash"
+                                                    ? "bg-[#23352a]"
+                                                    : line.bar.to >=
+                                                        line.bar.from
+                                                      ? "bg-[#6d9f78]"
+                                                      : "bg-[#d49a86]",
+                                            )}
+                                            style={{
+                                                left: `${at(Math.min(line.bar.from, line.bar.to))}%`,
+                                                width: `${Math.max(0.5, Math.abs(at(line.bar.to) - at(line.bar.from)))}%`,
+                                            }}
+                                        />
+                                    ) : null}
+                                </div>
+                            </td>
+                            <td
+                                className={cn(
+                                    "text-right",
+                                    line.kind !== "line" && "font-semibold",
+                                    (line.kind === "fcf" ||
+                                        line.kind === "cash") &&
+                                        "font-bold",
+                                )}
+                            >
+                                {line.value === undefined ||
+                                line.value === null ? null : (
+                                    <Figure value={line.value} />
+                                )}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
         </div>
     );
 }
 
-/** Something has moved cash this Round: a settled season or a purchase. */
-const started = (accounts: RoundAccounts) =>
-    accounts.sheet.total !== null || accounts.sheet.investments.length > 0;
-
-/** The Round column's heading: "so far" only while seasons are left. */
-function roundHeading(accounts: RoundAccounts) {
-    return accounts.closed ? `Round ${accounts.sheet.round}` : "So far";
+function PageTitle({
+    title,
+    subtitle,
+}: {
+    title: ReactNode;
+    subtitle: string;
+}) {
+    return (
+        <header>
+            <h2 className="font-titles text-[26px] leading-tight font-semibold">
+                {title}
+            </h2>
+            <p className={cn("text-[14px]", MUTED)}>{subtitle}</p>
+        </header>
+    );
 }
 
-function useBottomLineLabel() {
-    return BOTTOM_LINES[useContext(AccountsSettingsContext).bottomLine];
+/* ---------------------------------------------------------------- Note 1 */
+
+const ROW_HEIGHT = { 0: 25, 1: 25, 2: 21 } as const;
+
+/** Note 1's rows: the operating detail, down to the cash it brought in. */
+function noteRows(accounts: RoundAccounts): Row[] {
+    const { sheet } = accounts;
+    if (!sheet.total) return [];
+    const all = balanceSheetRows(sheet, true);
+    const rows = all.slice(
+        0,
+        all.findIndex((row) => row.id === "investments"),
+    );
+    rows.push({
+        id: "cash-from-operations",
+        label: "Cash from operating activities",
+        level: 0,
+        kind: "total",
+        cell: (p: PeriodSheet) => ({
+            amount: p.operating_income - p.carbon_tax,
+        }),
+        roundAmount: accounts.operations,
+    });
+    return rows;
 }
 
-/**
- * Operating cash, one column per season and one for the Round. Volumes and
- * rates are in each amount's tooltip, so all four seasons fit. A season not
- * settled yet is left blank.
- */
-function OperatingTable({
+/** Cuts the rows into leaves, each as tall as a page has room for. */
+function paginate(rows: Row[], room: number): Row[][] {
+    if (rows.length === 0) return [];
+    const leaves: Row[][] = [[]];
+    let used = 0;
+    for (const row of rows) {
+        const height = ROW_HEIGHT[row.level];
+        // A facility's first row does not start at the foot of a page.
+        const keep = row.level === 0 && row.kind === "line" ? 3 * 25 : height;
+        if (used + keep > room && leaves.at(-1)!.length > 0) {
+            leaves.push([]);
+            used = 0;
+        }
+        leaves.at(-1)!.push(row);
+        used += height;
+    }
+    return leaves;
+}
+
+function NotePage({
     accounts,
-    compact = false,
+    rows,
+    continued,
 }: {
     accounts: RoundAccounts;
-    compact?: boolean;
+    rows: Row[];
+    continued: boolean;
 }) {
     const { sheet } = accounts;
-    const all = balanceSheetRows(sheet, true);
-    const cut = all.findIndex((row) => row.id === "investments");
-    const rows = all.slice(0, cut);
-    const extra = rows.some(
-        (row) => row.id === "carbon-tax" || row.id === "blackout-cost",
-    );
-    if (extra || sheet.total)
-        rows.push({
-            id: "cash-from-operations",
-            label: "Cash from operations",
-            level: 0,
-            kind: "total",
-            cell: (p) => ({ amount: p.operating_income - p.carbon_tax }),
-            roundAmount: sheet.total ? accounts.operations : undefined,
-        });
-    const nothing = !sheet.total;
-
     return (
-        <table
-            className={cn(
-                "w-full border-collapse tabular-nums",
-                compact ? "text-[13px]" : "text-[14px]",
-            )}
-        >
-            <thead>
-                <tr className={cn("border-b-2", "border-[#23352a]/60")}>
-                    <th />
-                    {sheet.seasons.map((s) => (
+        <div className="flex h-full flex-col">
+            <PageTitle
+                title={
+                    <>
+                        <Hint tip={TERMS.note}>Note 1</Hint>
+                        {continued ? ", continued" : null}
+                    </>
+                }
+                subtitle="Operating activities by facility and season, in thousands of coins"
+            />
+            <table className="mt-5 w-full table-fixed border-collapse text-[13px]">
+                <colgroup>
+                    <col className="w-[38%]" />
+                </colgroup>
+                <thead>
+                    <tr className="h-[25px] border-b-2 border-[#23352a]/60">
+                        <th />
+                        {sheet.seasons.map((s) => (
+                            <th
+                                key={s.season}
+                                scope="col"
+                                className={cn(
+                                    "pl-3 text-right font-semibold",
+                                    s.status !== "settled" && MUTED,
+                                )}
+                            >
+                                {s.blackout_count > 0 ? (
+                                    <Hint tip="The grid went down this season.">
+                                        {SEASON_LABELS[s.season]}
+                                        <span
+                                            className={cn("ml-0.5", NEGATIVE)}
+                                        >
+                                            ⚡︎
+                                        </span>
+                                    </Hint>
+                                ) : (
+                                    SEASON_LABELS[s.season]
+                                )}
+                            </th>
+                        ))}
                         <th
-                            key={s.season}
                             scope="col"
-                            className={cn(
-                                "px-1.5 pb-1 text-right font-semibold",
-                                s.status !== "settled" && MUTED,
-                            )}
+                            className="bg-[#23352a]/[0.05] px-2 text-right font-semibold"
                         >
-                            {SEASON_LABELS[s.season]}
-                            {s.blackout_count > 0 ? (
-                                <span
-                                    className={cn("ml-1", NEGATIVE)}
-                                    title="Blackout"
-                                >
-                                    ⚡︎
-                                </span>
-                            ) : null}
+                            {accounts.closed
+                                ? `Round ${sheet.round}`
+                                : "So far"}
                         </th>
-                    ))}
-                    <th
-                        scope="col"
-                        className="bg-[#23352a]/[0.05] px-2 pb-1 text-right font-semibold"
-                    >
-                        {roundHeading(accounts)}
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                {nothing ? (
-                    <tr>
-                        <td
-                            colSpan={6}
-                            className={cn("py-3 text-[14px]", MUTED)}
-                        >
-                            Each season is added once it is settled.
-                        </td>
                     </tr>
-                ) : (
-                    rows.map((row) => (
-                        <OperatingRow key={row.id} row={row} sheet={sheet} />
-                    ))
-                )}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {rows.map((row) => (
+                        <NoteRow key={row.id} row={row} sheet={sheet} />
+                    ))}
+                </tbody>
+            </table>
+        </div>
     );
 }
 
-function OperatingRow({ row, sheet }: { row: Row; sheet: BalanceSheet }) {
+function NoteRow({ row, sheet }: { row: Row; sheet: BalanceSheet }) {
     const roundCell =
         row.roundAmount !== undefined
             ? { amount: row.roundAmount }
             : sheet.total
               ? row.cell(sheet.total)
               : null;
+    const term = termOf(row);
     return (
         <tr
+            style={{ height: ROW_HEIGHT[row.level] }}
             className={cn(
                 "border-b",
                 RULE,
@@ -867,40 +1361,41 @@ function OperatingRow({ row, sheet }: { row: Row; sheet: BalanceSheet }) {
             <th
                 scope="row"
                 className={cn(
-                    "py-[3px] pr-2 text-left whitespace-nowrap",
+                    "truncate pr-2 text-left",
                     row.level === 0
                         ? row.kind === "line"
                             ? "font-semibold"
                             : "font-bold"
                         : "font-normal",
                     row.level === 1 && "pl-4",
-                    row.level === 2 && cn("pl-8 text-[0.92em]", MUTED),
+                    row.level === 2 && cn("pl-8 text-[12px]", MUTED),
                 )}
             >
-                {row.label}
+                <Hint tip={term && TERMS[term]}>{row.label}</Hint>
             </th>
             {sheet.seasons.map((s) => (
-                <td key={s.season} className="px-1.5 text-right">
+                <td key={s.season} className="pl-3">
                     {s.sheet && row.roundAmount === undefined ? (
-                        <CellAmount row={row} cell={row.cell(s.sheet)} />
+                        <CellFigure row={row} cell={row.cell(s.sheet)} />
                     ) : null}
                 </td>
             ))}
             <td
                 className={cn(
-                    "bg-[#23352a]/[0.05] px-2 text-right",
+                    "bg-[#23352a]/[0.05] px-2",
                     row.level === 0 && "font-semibold",
                 )}
             >
                 {roundCell && roundCell.amount !== null ? (
-                    <CellAmount row={row} cell={roundCell} />
+                    <CellFigure row={row} cell={roundCell} />
                 ) : null}
             </td>
         </tr>
     );
 }
 
-function CellAmount({
+/** An amount in Note 1, with its volume and rate on hover where it has them. */
+function CellFigure({
     row,
     cell,
 }: {
@@ -909,434 +1404,35 @@ function CellAmount({
 }) {
     if (cell.amount === null) return null;
     const names = row.unit ? UNIT_NAMES[row.unit] : null;
+    const volume =
+        cell.volume === undefined
+            ? null
+            : row.unit === "fuel"
+              ? formatFuelVolume(cell.volume)
+              : Math.round(cell.volume)
+                    .toString()
+                    .replace(/\B(?=(\d{3})+(?!\d))/g, "'");
     const tip =
-        names && cell.volume !== undefined
-            ? `${formatMoney(cell.volume)} ${names.volume}${
-                  cell.rate !== undefined
-                      ? ` × ${cell.rate.toFixed(cell.rate < 10 ? 2 : 0)} ${names.rate}`
-                      : ""
-              }`
-            : undefined;
+        names && volume !== null ? (
+            <>
+                {volume} {names.volume}
+                {cell.rate !== undefined
+                    ? ` × ${cell.rate.toFixed(cell.rate < 10 ? 2 : 0)} ${names.rate}`
+                    : ""}
+            </>
+        ) : undefined;
+    if (!tip) return <Figure value={cell.amount} />;
     return (
-        <span
-            title={tip}
-            className={cn(
-                tip &&
-                    "cursor-help underline decoration-[#23352a]/25 decoration-dotted underline-offset-[3px]",
-            )}
-        >
-            <Amount value={cell.amount} />
-        </span>
-    );
-}
-
-/** A small two-column table: a label and an amount per line. */
-function ListTable({
-    lines,
-    total,
-}: {
-    lines: { label: string; value: number | null; muted?: boolean }[];
-    total?: { label: string; value: number };
-}) {
-    return (
-        <table className="w-full border-collapse text-[14px] tabular-nums">
-            <tbody>
-                {lines.map((line) => (
-                    <tr key={line.label} className={cn("border-b", RULE)}>
-                        <th
-                            scope="row"
-                            className={cn(
-                                "py-[3px] pr-2 text-left font-normal",
-                                line.muted && MUTED,
-                            )}
-                        >
-                            {line.label}
-                        </th>
-                        <td className="text-right">
-                            {line.value === null ? null : (
-                                <Amount value={line.value} />
-                            )}
-                        </td>
-                    </tr>
-                ))}
-                {total ? (
-                    <tr className="border-t border-[#23352a]/50">
-                        <th
-                            scope="row"
-                            className="py-[3px] pr-2 text-left font-bold"
-                        >
-                            {total.label}
-                        </th>
-                        <td className="text-right font-bold">
-                            <Amount value={total.value} />
-                        </td>
-                    </tr>
-                ) : null}
-            </tbody>
-        </table>
-    );
-}
-
-function Investing({ accounts }: { accounts: RoundAccounts }) {
-    const { sheet } = accounts;
-    return (
-        <section>
-            <TableTitle>Investing</TableTitle>
-            {sheet.investments.length === 0 ? (
-                <p className={cn("text-[14px]", MUTED)}>
-                    {accounts.live && !accounts.trading
-                        ? "Added when this Investment phase ends."
-                        : "Nothing bought this Round."}
-                </p>
-            ) : (
-                <ListTable
-                    lines={sheet.investments.map((line) => ({
-                        label: `${line.name} ×${line.count}`,
-                        value: -line.cost,
-                    }))}
-                    total={
-                        sheet.investments.length > 1
-                            ? {
-                                  label: "Investments",
-                                  value: -sheet.investment_total,
-                              }
-                            : undefined
-                    }
-                />
-            )}
-        </section>
-    );
-}
-
-function Financing({ accounts }: { accounts: RoundAccounts }) {
-    const { sheet } = accounts;
-    if (sheet.financing.length === 0) return null;
-    return (
-        <section>
-            <TableTitle>Financing</TableTitle>
-            <ListTable
-                lines={sheet.financing.map((line) => ({
-                    label: financingLabel(line),
-                    value: line.amount,
-                }))}
-            />
-        </section>
-    );
-}
-
-/** The cash at the Round's start, what moved it, and where it ended. */
-function Cash({ accounts }: { accounts: RoundAccounts }) {
-    const { sheet } = accounts;
-    const label = useBottomLineLabel();
-    return (
-        <section>
-            <TableTitle>Cash</TableTitle>
-            <ListTable
-                lines={[
-                    {
-                        label: "At the start of the Round",
-                        value: accounts.cashAtStart,
-                    },
-                    ...(started(accounts)
-                        ? [{ label, value: sheet.net_profit }]
-                        : []),
-                    ...(sheet.financing.length > 0
-                        ? [{ label: "Financing", value: sheet.financing_total }]
-                        : []),
-                ]}
-                total={{
-                    label: accounts.closed ? "At the end of the Round" : "Now",
-                    value: accounts.cashAtEnd,
-                }}
-            />
-        </section>
-    );
-}
-
-/** The fleet, as the assets the Round's cash bought. */
-function Facilities({ accounts }: { accounts: RoundAccounts }) {
-    if (accounts.facilities.length === 0) return null;
-    return (
-        <section>
-            <TableTitle>Facilities you own</TableTitle>
-            <table className="w-full border-collapse text-[14px] tabular-nums">
-                <tbody>
-                    {accounts.facilities.map((f) => (
-                        <tr key={f.name} className={cn("border-b", RULE)}>
-                            <th
-                                scope="row"
-                                className="py-[3px] pr-2 text-left font-normal"
-                            >
-                                {f.name}
-                            </th>
-                            <td className={cn("pr-2 text-right", MUTED)}>
-                                {f.added > 0 ? `${f.added} new` : null}
-                            </td>
-                            <td className="w-8 text-right font-semibold">
-                                {f.count}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </section>
-    );
-}
-
-/** The bottom line, with its value large. */
-function BottomLineFigure({
-    accounts,
-    large = false,
-}: {
-    accounts: RoundAccounts;
-    large?: boolean;
-}) {
-    const label = useBottomLineLabel();
-    if (!started(accounts)) return null;
-    return (
-        <div
-            className={cn(
-                "flex items-baseline justify-between gap-4 border-t-[3px] border-double border-[#23352a]/80 pt-2",
-            )}
-        >
-            <span
-                className={cn(
-                    "font-semibold",
-                    large ? "text-[17px]" : "text-[15px]",
-                )}
-            >
-                {label}
-                {accounts.closed ? null : (
-                    <span className={cn("font-normal", MUTED)}> so far</span>
-                )}
-            </span>
-            <span
-                className={cn(
-                    "flex items-center gap-1.5 font-titles font-semibold",
-                    large ? "text-[30px]" : "text-[20px]",
-                )}
-            >
-                <Amount value={accounts.sheet.net_profit} />
-                <CoinIcon className={large ? "size-6" : "size-4"} />
-            </span>
-        </div>
-    );
-}
-
-/* ------------------------------------------------------------- the chart */
-
-/** The Round's waterfall, down to the bottom line. */
-function Waterfall({ accounts }: { accounts: RoundAccounts }) {
-    const label = useBottomLineLabel();
-    const { sheet } = accounts;
-    if (!sheet.total) return null;
-    const steps = waterfallSteps(sheet.total, sheet).map((step) =>
-        step.label === "Net profit" ? { ...step, label } : step,
-    );
-    return <Bars steps={steps} />;
-}
-
-/**
- * The cash bridge: from the cash at the Round's start, through each flow, to
- * the cash at its end.
- */
-function CashBridge({ accounts }: { accounts: RoundAccounts }) {
-    const { sheet } = accounts;
-    const t = sheet.total;
-    const steps: WaterfallStep[] = [];
-    let running = 0;
-    const total = (label: string, value: number) => {
-        steps.push({ label, value, kind: "subtotal", from: 0, to: value });
-        running = value;
-    };
-    const change = (label: string, value: number) => {
-        if (value === 0) return;
-        steps.push({
-            label,
-            value,
-            kind: "change",
-            from: running,
-            to: running + value,
-        });
-        running += value;
-    };
-    total("Cash at the start", accounts.cashAtStart);
-    if (t) {
-        change("Market income", t.market_income);
-        change("Dumping cost", -t.dump_cost);
-        change("O&M", -t.om_total);
-        change("Fuel cost", -t.fuel_total);
-        change("Carbon tax", -t.carbon_tax);
-        change("Blackout cost", -sheet.blackout_cost);
-    }
-    change("Investments", -sheet.investment_total);
-    change("Financing", sheet.financing_total);
-    total(accounts.closed ? "Cash at the end" : "Cash now", accounts.cashAtEnd);
-    return <Bars steps={steps} />;
-}
-
-function Bars({ steps }: { steps: WaterfallStep[] }) {
-    const at = waterfallScale(steps);
-    return (
-        <div className="relative text-[13px]">
-            <div
-                aria-hidden
-                className="absolute inset-0 grid grid-cols-[128px_minmax(0,1fr)_64px] gap-2.5"
-            >
-                <div className="relative col-start-2">
-                    <div
-                        className="absolute inset-y-0 border-l border-dotted border-[#23352a]/40"
-                        style={{ left: `${at(0)}%` }}
-                    />
-                </div>
-            </div>
-            {steps.map((step) => (
-                <div
-                    key={step.label}
-                    className={cn(
-                        "relative grid grid-cols-[128px_minmax(0,1fr)_64px] items-center gap-2.5 py-[2px]",
-                        step.kind === "subtotal" && "font-bold",
-                    )}
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <button
+                    type="button"
+                    className="block w-full cursor-help bg-transparent p-0 font-[inherit] text-inherit underline decoration-[#23352a]/30 decoration-dotted underline-offset-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[#2f5d46]"
                 >
-                    <span className="truncate">{step.label}</span>
-                    <div className="relative h-3.5">
-                        <div
-                            className={cn(
-                                "absolute top-0.5 h-2.5 rounded-[2px]",
-                                step.kind === "subtotal"
-                                    ? "bg-[#23352a]"
-                                    : step.value! >= 0
-                                      ? "bg-[#6d9f78]"
-                                      : "bg-[#d49a86]",
-                            )}
-                            style={{
-                                left: `${at(Math.min(step.from, step.to))}%`,
-                                width: `${Math.max(0.4, Math.abs(at(step.to) - at(step.from)))}%`,
-                            }}
-                        />
-                    </div>
-                    <Amount
-                        value={step.value ?? 0}
-                        signed={step.kind === "change"}
-                        className="text-right"
-                    />
-                </div>
-            ))}
-        </div>
-    );
-}
-
-/* ------------------------------------------------------------ the layouts */
-
-/** A: one column, the three sections in order, the extras at the foot. */
-function StatementPage({ accounts }: { accounts: RoundAccounts }) {
-    return (
-        <div className={cn("h-full overflow-auto py-7 pr-9 pl-12", INK)}>
-            <PageTitle accounts={accounts} />
-            <section className="mt-6">
-                <TableTitle>Operating</TableTitle>
-                <OperatingTable accounts={accounts} />
-            </section>
-            <div className="mt-6 grid grid-cols-2 gap-8">
-                <Investing accounts={accounts} />
-                <Financing accounts={accounts} />
-            </div>
-            <div className="mt-6">
-                <BottomLineFigure accounts={accounts} large />
-            </div>
-            <div className="mt-8 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-8">
-                <section>
-                    <TableTitle>The Round in one chart</TableTitle>
-                    {accounts.sheet.total ? (
-                        <Waterfall accounts={accounts} />
-                    ) : (
-                        <p className={cn("text-[14px]", MUTED)}>
-                            Drawn once the first season is settled.
-                        </p>
-                    )}
-                </section>
-                <div className="flex flex-col gap-6">
-                    <Cash accounts={accounts} />
-                    <Facilities accounts={accounts} />
-                </div>
-            </div>
-        </div>
-    );
-}
-
-/** B: a few small tables placed on the sheet, the summary first. */
-function TablesPage({ accounts }: { accounts: RoundAccounts }) {
-    return (
-        <div className={cn("h-full overflow-auto py-7 pr-9 pl-12", INK)}>
-            <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-10 gap-y-7">
-                <div className="flex flex-col gap-5">
-                    <PageTitle accounts={accounts} />
-                    <BottomLineFigure accounts={accounts} large />
-                    <Cash accounts={accounts} />
-                </div>
-                <section className="self-end">
-                    {accounts.sheet.total ? (
-                        <Waterfall accounts={accounts} />
-                    ) : null}
-                </section>
-                <section className="col-span-2">
-                    <TableTitle aside="Hover an amount for its volume and rate">
-                        Operating
-                    </TableTitle>
-                    <OperatingTable accounts={accounts} />
-                </section>
-                <div className="col-span-2 grid grid-cols-3 gap-10">
-                    <Investing accounts={accounts} />
-                    <Financing accounts={accounts} />
-                    <Facilities accounts={accounts} />
-                </div>
-            </div>
-        </div>
-    );
-}
-
-/** C: two pages. The summary on the left, the operating detail on the right. */
-function SpreadPages({ accounts }: { accounts: RoundAccounts }) {
-    return (
-        <div
-            className={cn(
-                "grid h-full grid-cols-[minmax(0,0.85fr)_44px_minmax(0,1.15fr)]",
-                INK,
-            )}
-        >
-            <div className="overflow-auto py-7 pr-5 pl-8">
-                <PageTitle accounts={accounts} />
-                <div className="mt-5 flex flex-col gap-6">
-                    <section>
-                        <TableTitle>From cash to cash</TableTitle>
-                        <CashBridge accounts={accounts} />
-                    </section>
-                    <BottomLineFigure accounts={accounts} large />
-                    <div className="grid grid-cols-2 gap-6">
-                        <Investing accounts={accounts} />
-                        <Financing accounts={accounts} />
-                    </div>
-                    <Facilities accounts={accounts} />
-                </div>
-            </div>
-            {/* The binder's rings, between the pages. */}
-            <div
-                aria-hidden
-                className="relative flex flex-col items-center justify-evenly bg-[linear-gradient(90deg,transparent,rgba(0,0,0,0.12)_45%,rgba(0,0,0,0.18)_50%,rgba(0,0,0,0.12)_55%,transparent)] py-16"
-            >
-                {[0, 1, 2].map((i) => (
-                    <span
-                        key={i}
-                        className="h-3 w-11 rounded-full border-2 border-[#8d978f] bg-[linear-gradient(#f1f3ef,#a5afa7)] shadow-sm"
-                    />
-                ))}
-            </div>
-            <div className="overflow-auto py-7 pr-7 pl-5">
-                <TableTitle aside="Hover an amount for its volume and rate">
-                    Operating
-                </TableTitle>
-                <OperatingTable accounts={accounts} compact />
-            </div>
-        </div>
+                    <Figure value={cell.amount} />
+                </button>
+            </TooltipTrigger>
+            <TooltipContent className="text-[13px]">{tip}</TooltipContent>
+        </Tooltip>
     );
 }
