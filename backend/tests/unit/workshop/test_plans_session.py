@@ -23,7 +23,6 @@ from energetica.workshop.session import (
     Recap,
     RoundLockedError,
     TradingPeriod,
-    WorkshopSession,
 )
 
 from ..._workshop_harness import SessionHarness
@@ -34,22 +33,14 @@ pytestmark = pytest.mark.usefixtures("no_demand_growth")
 FULL_SEASON = RoundFormat(trading_format="full_season", storage="all")
 
 
-def _session(harness: SessionHarness, *, round_count: int = 3, players: int = 2) -> WorkshopSession:
-    """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
-    session = harness.open(round_count=round_count)
-    for seat_id in range(1, players + 1):
-        harness.enter(session, f"p{seat_id}", cash=1_000_000_000.0)
-    return session
-
-
 def test_each_round_starts_with_its_own_copy_of_the_default_plan(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=4)
+    session = harness.open_with_players(round_count=4)
 
     assert session.plans == plans_from(DEFAULT_PLAN, round_count=4)
 
 
 def test_no_round_is_locked_before_the_session_starts(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
 
     assert session.locked_rounds() == 0
     session.set_levers(1, LeverChanges(fuel_procurement="manual"))
@@ -58,7 +49,7 @@ def test_no_round_is_locked_before_the_session_starts(harness: SessionHarness) -
 
 
 def test_round_one_locks_when_the_session_starts_and_the_next_round_at_each_recap(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
     session.advance()
     assert session.locked_rounds() == 1
     with pytest.raises(RoundLockedError):
@@ -82,7 +73,7 @@ def test_round_one_locks_when_the_session_starts_and_the_next_round_at_each_reca
 
 
 def test_a_round_the_session_does_not_have_is_refused(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
 
     for round_number in (0, 4):
         with pytest.raises(NoSuchRoundError):
@@ -92,7 +83,7 @@ def test_a_round_the_session_does_not_have_is_refused(harness: SessionHarness) -
 
 
 def test_a_lever_change_carries_to_every_later_round_and_survives_a_restart(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=4)
+    session = harness.open_with_players(round_count=4)
 
     session.set_levers(2, LeverChanges(trading_format="full_season", storage="all"))
 
@@ -103,7 +94,7 @@ def test_a_lever_change_carries_to_every_later_round_and_survives_a_restart(harn
 
 
 def test_a_lever_change_that_would_leave_a_later_round_invalid_is_refused(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=3)
+    session = harness.open_with_players(round_count=3)
     session.set_levers(2, LeverChanges(trading_format="full_season"))
     session.set_levers(3, LeverChanges(storage="all"))
     plans = session.plans
@@ -117,7 +108,7 @@ def test_a_lever_change_that_would_leave_a_later_round_invalid_is_refused(harnes
 
 
 def test_each_round_runs_with_its_own_levers(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
     session.set_levers(2, LeverChanges(clearings_per_day=96, fuel_procurement="manual"))
     session.advance()
     harness.keep_the_lights_on(session)
@@ -132,7 +123,7 @@ def test_each_round_runs_with_its_own_levers(harness: SessionHarness) -> None:
 
 
 def test_the_timers_stay_live_and_apply_to_the_next_phase_that_opens(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
     session.set_timers(PhaseTimers(investment_minutes=3, price_setting_minutes=2))
     session.advance()
     assert session.phase_timer is not None
@@ -148,7 +139,7 @@ def test_the_timers_stay_live_and_apply_to_the_next_phase_that_opens(harness: Se
 
 
 def test_round_one_holds_no_events(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
 
     with pytest.raises(NoEventsInRoundOneError):
         session.plan_event(1, PlannedEvent(event="climate.flood", severity="major", season="spring"))
@@ -156,14 +147,14 @@ def test_round_one_holds_no_events(harness: SessionHarness) -> None:
 
 
 def test_an_event_planned_without_the_season_it_needs_is_refused(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
 
     with pytest.raises(InvalidPickError):
         session.plan_event(2, PlannedEvent(event="climate.flood", severity="major"))
 
 
 def test_planned_events_fire_at_their_round_and_season_and_never_carry(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
     wildfire = PlannedEvent(event="climate.wildfire", severity="major", season="summer")
     recession = PlannedEvent(event="demand.recession", severity="base")
     assert session.plan_event(2, wildfire)
@@ -183,7 +174,7 @@ def test_planned_events_fire_at_their_round_and_season_and_never_carry(harness: 
 
 
 def test_a_planned_event_can_be_dropped_before_its_round_locks(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
     session.plan_event(2, PlannedEvent(event="climate.wildfire", severity="major", season="summer"))
 
     assert not session.unplan_event(2, "climate.wildfire", "spring")
@@ -192,7 +183,7 @@ def test_a_planned_event_can_be_dropped_before_its_round_locks(harness: SessionH
 
 
 def test_an_event_planned_for_a_season_after_a_blackout_still_fires(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=2, players=1)
+    session = harness.open_with_players(round_count=2, players=1)
     wildfire = PlannedEvent(event="climate.wildfire", severity="major", season="summer")
     session.plan_event(2, wildfire)
     session.advance()
@@ -212,7 +203,7 @@ def test_an_event_planned_for_a_season_after_a_blackout_still_fires(harness: Ses
 
 
 def test_picks_the_catalog_no_longer_allows_are_dropped_on_restart(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players()
     session.plan_event(2, PlannedEvent(event="climate.wildfire", severity="major", season="summer"))
     # The wildfire has no minor severity, as if a catalog edit had removed the one planned.
     harness.path.write_text(harness.path.read_text().replace('"major"', '"minor"'))

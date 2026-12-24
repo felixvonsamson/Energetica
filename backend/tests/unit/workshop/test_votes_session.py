@@ -22,20 +22,12 @@ from energetica.workshop.votes import CARBON_TAX_RATE, VoteOutcome
 from ..._workshop_harness import SessionHarness
 
 
-def _session(harness: SessionHarness, *, round_count: int = 3, players: int = 3) -> WorkshopSession:
-    """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
-    session = harness.open(round_count=round_count)
-    for seat_id in range(1, players + 1):
-        harness.enter(session, f"p{seat_id}", cash=1_000_000_000.0)
-    return session
-
-
 def _vote_in_round_one(harness: SessionHarness) -> WorkshopSession:
     """A session in Round 1's Investment phase, which holds a vote.
 
     The facilitator cannot propose a vote for Round 1, but a default plan could, and it keeps the tests short.
     """
-    session = _session(harness)
+    session = harness.open_with_players(players=3)
     harness.set_plans(session, with_levers(session.plans, 1, LeverChanges(carbon_tax_vote=True)))
     session.advance()
     return session
@@ -50,7 +42,7 @@ def test_a_round_holds_a_vote_when_its_plan_proposes_one(harness: SessionHarness
 
 
 def test_the_facilitator_cannot_propose_a_vote_for_round_one(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players(players=3)
 
     with pytest.raises(NoVoteInRoundOneError):
         session.set_levers(1, LeverChanges(carbon_tax_vote=True))
@@ -58,7 +50,7 @@ def test_the_facilitator_cannot_propose_a_vote_for_round_one(harness: SessionHar
 
 
 def test_a_round_whose_plan_proposes_no_vote_refuses_a_ballot(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players(players=3)
     session.advance()
 
     assert not session.vote_held()
@@ -141,7 +133,7 @@ def test_a_failed_vote_turns_the_lever_off_in_the_later_rounds(harness: SessionH
 
 
 def test_a_vote_turns_the_lever_off_even_where_it_was_turned_on_on_its_own(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=4)
+    session = harness.open_with_players(round_count=4, players=3)
     harness.set_plans(session, with_levers(session.plans, 1, LeverChanges(carbon_tax_vote=True)))
     harness.set_plans(session, with_levers(session.plans, 2, LeverChanges(carbon_tax_vote=False)))
     session.set_levers(3, LeverChanges(carbon_tax_vote=True))
@@ -200,7 +192,7 @@ def test_the_vote_and_its_ballots_survive_a_restart(harness: SessionHarness) -> 
 
 
 def test_the_recap_announces_a_vote_planned_for_the_next_round(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players(players=3)
     session.set_levers(2, LeverChanges(carbon_tax_vote=True))
     session.advance()
     harness.keep_the_lights_on(session)
@@ -213,7 +205,7 @@ def test_the_recap_announces_a_vote_planned_for_the_next_round(harness: SessionH
 
 
 def test_the_recap_announces_no_vote_when_none_is_planned(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_players(players=3)
     session.advance()
     harness.keep_the_lights_on(session)
 

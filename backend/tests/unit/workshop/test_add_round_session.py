@@ -13,7 +13,6 @@ from energetica.workshop.session import (
     Investment,
     LastRecapOpenError,
     Recap,
-    WorkshopSession,
 )
 
 from ..._workshop_harness import SessionHarness
@@ -22,16 +21,8 @@ from ..._workshop_harness import SessionHarness
 pytestmark = pytest.mark.usefixtures("no_demand_growth")
 
 
-def _session(harness: SessionHarness, *, round_count: int = 3, players: int = 2) -> WorkshopSession:
-    """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
-    session = harness.open(round_count=round_count)
-    for seat_id in range(1, players + 1):
-        harness.enter(session, f"p{seat_id}", cash=1_000_000_000.0)
-    return session
-
-
 def test_an_added_round_is_played_before_the_session_finishes(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=1)
+    session = harness.open_with_players(round_count=1)
     session.advance()
     harness.keep_the_lights_on(session)
 
@@ -48,7 +39,7 @@ def test_an_added_round_is_played_before_the_session_finishes(harness: SessionHa
 
 
 def test_the_added_round_copies_the_last_rounds_levers_without_its_events(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=2)
+    session = harness.open_with_players(round_count=2)
     session.set_levers(2, LeverChanges(trading_format="full_season", storage="all", fuel_procurement="manual"))
     session.plan_event(2, PlannedEvent(event="demand.recession", severity="base"))
 
@@ -60,7 +51,7 @@ def test_the_added_round_copies_the_last_rounds_levers_without_its_events(harnes
 
 
 def test_the_added_round_can_be_planned_and_survives_a_restart(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=1)
+    session = harness.open_with_players(round_count=1)
     session.advance()
     session.add_round()
 
@@ -73,7 +64,7 @@ def test_the_added_round_can_be_planned_and_survives_a_restart(harness: SessionH
 
 
 def test_no_round_can_be_added_once_the_last_recap_opens(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=1)
+    session = harness.open_with_players(round_count=1)
     session.advance()
     harness.keep_the_lights_on(session)
     harness.advance_to(session, Recap(round=1))
@@ -87,7 +78,7 @@ def test_no_round_can_be_added_once_the_last_recap_opens(harness: SessionHarness
 
 
 def test_prices_stay_those_of_the_length_the_session_started_with(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=3)
+    session = harness.open_with_players(round_count=3)
     session.advance()
     nuclear = session.facility_price(FacilityId.NUCLEAR_REACTOR)
 
@@ -101,7 +92,7 @@ def test_prices_stay_those_of_the_length_the_session_started_with(harness: Sessi
 
 
 def test_a_round_added_before_the_session_starts_prices_for_the_new_length(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=3)
+    session = harness.open_with_players(round_count=3)
 
     session.add_round()
 
@@ -109,7 +100,7 @@ def test_a_round_added_before_the_session_starts_prices_for_the_new_length(harne
 
 
 def test_residual_value_keeps_the_price_the_session_started_with(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=3, players=1)
+    session = harness.open_with_players(round_count=3, players=1)
     session.advance()
     harness.keep_the_lights_on(session)
     session.select(1, FacilityId.NUCLEAR_REACTOR)
@@ -123,7 +114,7 @@ def test_residual_value_keeps_the_price_the_session_started_with(harness: Sessio
 
 
 def test_a_loan_payment_due_after_the_old_end_is_taken_as_the_added_round_starts(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=3, players=1)
+    session = harness.open_with_players(round_count=3, players=1)
     harness.advance_to(session, Investment(round=1))
     harness.keep_the_lights_on(session)
     harness.advance_to(session, Investment(round=2))
@@ -140,7 +131,7 @@ def test_a_loan_payment_due_after_the_old_end_is_taken_as_the_added_round_starts
 
 
 def test_the_loan_can_be_taken_in_what_was_the_last_round(harness: SessionHarness) -> None:
-    session = _session(harness, round_count=1)
+    session = harness.open_with_players(round_count=1)
     session.advance()
 
     session.add_round()

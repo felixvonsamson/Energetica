@@ -10,7 +10,7 @@ from energetica.workshop.demand_block import PER_PLAYER_BASE_AMPLITUDE
 from energetica.workshop.events import FiredEvent, InvalidPickError
 from energetica.workshop.facilities import CATALOG, FacilityId, Fuel
 from energetica.workshop.round_plan import PlannedEvent
-from energetica.workshop.session import Investment, Recap, TradingPeriod, WorkshopSession
+from energetica.workshop.session import Investment, Recap, TradingPeriod
 
 from ..._workshop_harness import SessionHarness
 
@@ -21,29 +21,15 @@ PLAYERS = 2
 BASE_AMPLITUDE = PER_PLAYER_BASE_AMPLITUDE * PLAYERS
 
 
-def _session(harness: SessionHarness, *, round_count: int = 3) -> WorkshopSession:
-    """A session in Round 1's Investment phase, in which two players each pick six coal burners and a wind turbine:
-    enough to keep the lights on.
-    """
-    session = harness.open(round_count=round_count)
-    for seat_id in range(1, PLAYERS + 1):
-        harness.enter(session, f"p{seat_id}", cash=1_000_000_000.0)
-    session.advance()
-    harness.keep_the_lights_on(session)
-    for seat_id in range(1, PLAYERS + 1):
-        session.select(seat_id, FacilityId.ONSHORE_WIND_TURBINE)
-    return session
-
-
 def test_an_invalid_pick_is_refused(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     with pytest.raises(InvalidPickError):
         session.plan_event(2, PlannedEvent(event="climate.flood", severity="minor", season="spring"))
     assert session.plans[1].events == []
 
 
 def test_fired_events_survive_a_restart(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     session.plan_event(2, PlannedEvent(event="demand.recession", severity="base"))
     harness.advance_to(session, Investment(round=2))
     reloaded = harness.open()
@@ -52,7 +38,7 @@ def test_fired_events_survive_a_restart(harness: SessionHarness) -> None:
 
 
 def test_a_climate_event_moves_demand_in_its_trading_period_only(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     heatwave = PlannedEvent(event="climate.heatwave", severity="major", season="summer")
     session.plan_event(2, heatwave)
     harness.advance_to(session, TradingPeriod(round=2, season="spring"))
@@ -67,7 +53,7 @@ def test_a_climate_event_moves_demand_in_its_trading_period_only(harness: Sessio
 
 
 def test_a_demand_shift_fires_with_its_round_and_lasts(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     session.plan_event(2, PlannedEvent(event="demand.ev_tipping_point", severity="base"))
     harness.advance_to(session, TradingPeriod(round=1, season="spring"))
     assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE)
@@ -80,7 +66,7 @@ def test_a_demand_shift_fires_with_its_round_and_lasts(harness: SessionHarness) 
 
 
 def test_a_disaster_taxes_every_players_revenue_in_its_period(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     session.plan_event(2, PlannedEvent(event="climate.flood", severity="major", season="spring"))
     harness.advance_to(session, TradingPeriod(round=2, season="spring"))
     harness.close_and_settle(session)
@@ -96,7 +82,7 @@ def test_a_disaster_taxes_every_players_revenue_in_its_period(harness: SessionHa
 
 
 def test_a_facility_price_shock_moves_the_price_for_its_round_only(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     session.plan_event(2, PlannedEvent(event="geo.wind_supply_war", severity="base"))
     harness.advance_to(session, Recap(round=1))
     session.advance()  # Round 2's Investment phase: the shock fires
@@ -116,7 +102,7 @@ def test_a_facility_price_shock_moves_the_price_for_its_round_only(harness: Sess
 
 
 def test_a_fuel_shock_lands_with_its_trading_period(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     session.plan_event(2, PlannedEvent(event="geo.gas_pipeline_disruption", severity="base", season="summer"))
     # The same slot: it takes the gas disruption's place.
     session.plan_event(
@@ -131,7 +117,7 @@ def test_a_fuel_shock_lands_with_its_trading_period(harness: SessionHarness) -> 
 
 
 def test_session_emissions_count_running_but_not_building(harness: SessionHarness) -> None:
-    session = _session(harness)
+    session = harness.open_with_fleets_selected(players=PLAYERS)
     assert session.emissions() == 0
     session.advance()  # close the Investment phase
     session.buy_selections()

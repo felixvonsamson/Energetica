@@ -226,6 +226,24 @@ class SessionHarness:
     #
     # A position set here is not saved until the session's next change.
 
+    def open_with_players(self, *, round_count: int = DEFAULT_ROUND_COUNT, players: int = 2) -> WorkshopSession:
+        """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
+        session = self.open(round_count=round_count)
+        for seat_id in range(1, players + 1):
+            self.enter(session, f"p{seat_id}", cash=1_000_000_000.0)
+        return session
+
+    def open_with_fleets_selected(self, *, round_count: int = DEFAULT_ROUND_COUNT, players: int = 2) -> WorkshopSession:
+        """A session in Round 1's Investment phase, in which ``players`` players with plenty of money each pick six coal
+        burners and a wind turbine: enough to keep the lights on.
+        """
+        session = self.open_with_players(round_count=round_count, players=players)
+        session.advance()
+        self.keep_the_lights_on(session)
+        for player in self.players(session):
+            session.select(player.seat_id, FacilityId.ONSHORE_WIND_TURBINE)
+        return session
+
     @staticmethod
     def seat(session: WorkshopSession, name: str, *, team: str | None = None) -> Seat:
         """The seat named ``name``, created the first time.
