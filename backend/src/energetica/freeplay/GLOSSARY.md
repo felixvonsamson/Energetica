@@ -33,7 +33,7 @@ One event in the **action log**, of one of four types: `init_engine` (always the
 ### Upgrading
 
 **Migration**:
-A step that converts stored data from the shape an older version of the code wrote into the shape the newer version expects, so the newer code can read it. A **schema migration** changes the tables of a SQL database, such as `lobby.db`. A **state migration** changes a run's saved state, such as a persistent-world **save** or a Workshop session. A code change that reads the same data but simulates differently is not a migration: nothing needs converting.
+A step that converts stored data from the shape an older version of the code wrote into the shape the newer version expects, so the newer code can read it. A **schema migration** changes the tables of a SQL database, such as `lobby.db`. A **state migration** changes a run's saved state, such as a persistent-world **save** or a Workshop Run's [session state](../workshop/GLOSSARY.md). A code change that reads the same data but simulates differently is not a migration: nothing needs converting.
 
 **State version**:
 The number stored with a piece of persisted data that says which **migrations** it has had. Data with no state version is at version 0.

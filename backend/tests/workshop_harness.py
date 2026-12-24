@@ -25,7 +25,6 @@ from energetica.workshop.facilities import FacilityId, Fuel
 from energetica.workshop.fleet import OwnedFacility, Purchase
 from energetica.workshop.fuel import FuelPrice
 from energetica.workshop.loan import Loan
-from energetica.workshop.network import WorkshopNetwork
 from energetica.workshop.player import WORKSHOP_STARTING_BUDGET, WorkshopPlayer
 from energetica.workshop.round_plan import RoundPlan
 from energetica.workshop.seats import Seat
@@ -97,7 +96,6 @@ def constructed_player(
     return WorkshopPlayer(
         seat_id=seat_id,
         name=name,
-        network=WorkshopNetwork(),
         money=cash,
         owned_facilities=list(owned),
         purchases=list(purchases),

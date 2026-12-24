@@ -118,7 +118,7 @@ def create_workshop_app(
             "status": "ok",
             "version": {"backend": backend_version(), "frontend": frontend_version(APP_BUNDLE_SUBPATH)},
             "uptime_s": int(time.monotonic() - started_at),
-            "workshop": {"checkpoint": session.checkpoint.model_dump(), "players": len(session.network.players())},
+            "workshop": {"checkpoint": session.checkpoint.model_dump(), "players": len(session.players())},
         }
 
     return app

@@ -151,7 +151,7 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
         else WorkshopPhaseTimerOut(remaining_seconds=phase_timer.remaining(session.clock()).total_seconds()),
         players=[
             WorkshopMemberOut(seat_id=player.seat_id, name=player.name, team=player.team)
-            for player in session.network.players()
+            for player in session.players()
         ],
         teams=None
         if session.teams is None
