@@ -10,6 +10,7 @@ helper gives, add a helper here. That keeps this module the only one that knows 
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -19,21 +20,31 @@ import pytest
 
 from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop import session as session_module
+from energetica.workshop.blackout import Blackout
 from energetica.workshop.facilities import FacilityId, Fuel
-from energetica.workshop.fleet import OwnedFacility
+from energetica.workshop.fleet import OwnedFacility, Purchase
 from energetica.workshop.fuel import FuelPrice
-from energetica.workshop.player import WorkshopPlayer
+from energetica.workshop.loan import Loan
+from energetica.workshop.network import WorkshopNetwork
+from energetica.workshop.player import WORKSHOP_STARTING_BUDGET, WorkshopPlayer
 from energetica.workshop.round_plan import RoundPlan
+from energetica.workshop.seats import Seat
 from energetica.workshop.session import DEFAULT_ROUND_COUNT, Checkpoint, Finished, TradingPeriod, WorkshopSession
+from energetica.workshop.trading import TradingResult
+from energetica.workshop.unlocks import Unlock
 
-WORKSHOP_CONFIG = InstanceConfig.model_validate(
-    {
-        "name": "Workshop",
-        "advertised": False,
-        "starts_at": "2026-03-01T00:00:00Z",
-        "run": {"mode": "workshop"},
-    }
-)
+
+def workshop_config(teams: list[dict[str, Any]] | None = None) -> InstanceConfig:
+    """The config of a Workshop Run, with the ``teams`` as its file lists them, or without any."""
+    run: dict[str, Any] = {"mode": "workshop"}
+    if teams is not None:
+        run["teams"] = teams
+    return InstanceConfig.model_validate(
+        {"name": "Workshop", "advertised": False, "starts_at": "2026-03-01T00:00:00Z", "run": run}
+    )
+
+
+WORKSHOP_CONFIG = workshop_config()
 
 
 class Clock:
@@ -71,18 +82,29 @@ def _player(session: WorkshopSession, seat_id: int) -> WorkshopPlayer:
     return player
 
 
-def enter(session: WorkshopSession, name: str, *, team: str | None = None) -> WorkshopPlayer:
-    """Enter the seat named ``name``, creating it the first time, and return its player.
-
-    Seats get ids in the order they are created, from 1. In a Run with teams, a seat created without a ``team`` goes on
-    the team whose config lists ``name``.
-    """
-    seat = next((seat for seat in session.seats() if seat.name == name), None)
-    if seat is None:
-        if team is None and session.teams is not None:
-            team = next(team.name for team in session.teams if name in team.members)
-        seat = session.create_seat(name, team=team)
-    return session.join(seat.seat_id)
+def constructed_player(
+    seat_id: int = 1,
+    name: str = "alice",
+    *,
+    cash: float = WORKSHOP_STARTING_BUDGET,
+    owned: Iterable[OwnedFacility] = (),
+    purchases: Iterable[Purchase] = (),
+    trading_results: Iterable[TradingResult] = (),
+    stored_energy: dict[FacilityId, float] | None = None,
+    loan: Loan | None = None,
+) -> WorkshopPlayer:
+    """A player in no session, for a test of a function that only reads players."""
+    return WorkshopPlayer(
+        seat_id=seat_id,
+        name=name,
+        network=WorkshopNetwork(),
+        money=cash,
+        owned_facilities=list(owned),
+        purchases=list(purchases),
+        trading_results=list(trading_results),
+        stored_energy=dict(stored_energy or {}),
+        loan=loan,
+    )
 
 
 class SessionHarness:
@@ -95,17 +117,32 @@ class SessionHarness:
         """The clock of every session :meth:`open` returns."""
         self._monkeypatch = monkeypatch
 
-    def open(self, *, round_count: int = DEFAULT_ROUND_COUNT) -> WorkshopSession:
+    def open(
+        self,
+        config: InstanceConfig = WORKSHOP_CONFIG,
+        *,
+        round_count: int = DEFAULT_ROUND_COUNT,
+        path: Path | None = None,
+    ) -> WorkshopSession:
         """Start a session of ``round_count`` Rounds or, if this harness has already started one, open it again from its
-        file as a restart does.
+        file as a restart does. A test that plays two sessions side by side gives each its own ``path``.
         """
-        return WorkshopSession.open(WORKSHOP_CONFIG, self.path, round_count=round_count, clock=self.clock)
+        return WorkshopSession.open(
+            config, self.path if path is None else path, round_count=round_count, clock=self.clock
+        )
 
-    def fail_next_save(self) -> None:
-        """Make the next save of a session raise ``OSError``. The saves after it work again."""
+    def fail_next_save(self, *, at: Checkpoint | None = None) -> None:
+        """Make the next save of a session raise ``OSError``. The saves after it work again.
+
+        Given ``at``, only a save of the session at that checkpoint fails, and those before it work. An advance that
+        wrongly saved part of its work before moving on would then be caught.
+        """
         real_write = session_module.write_atomically
 
         def failing_write(path: Path, text: str) -> None:
+            if at is not None and json.loads(text)["checkpoint"] != at.model_dump(mode="json"):
+                real_write(path, text)
+                return
             self._monkeypatch.setattr(session_module, "write_atomically", real_write)
             raise OSError("disk full")
 
@@ -191,16 +228,39 @@ class SessionHarness:
     #
     # A position set here is not saved until the session's next change.
 
+    @staticmethod
+    def seat(session: WorkshopSession, name: str, *, team: str | None = None) -> Seat:
+        """The seat named ``name``, created the first time.
+
+        Seats get ids in the order they are created, from 1. In a Run with teams, a seat created without a ``team``
+        goes on the team whose config lists ``name``.
+        """
+        seat = next((seat for seat in session.seats() if seat.name == name), None)
+        if seat is None:
+            if team is None and session.teams is not None:
+                team = next(team.name for team in session.teams if name in team.members)
+            seat = session.create_seat(name, team=team)
+        return seat
+
     @classmethod
     def enter(
-        cls, session: WorkshopSession, name: str, *, team: str | None = None, cash: float | None = None
+        cls,
+        session: WorkshopSession,
+        name: str,
+        *,
+        team: str | None = None,
+        cash: float | None = None,
+        owned: Iterable[OwnedFacility] | None = None,
     ) -> WorkshopPlayer:
-        """Enter the seat named ``name``, creating it the first time, and return its player as :meth:`player` does. They
-        hold the starting budget unless ``cash`` is given.
+        """Enter the seat that :meth:`seat` gives for ``name``, and return its player as :meth:`player` does. A new
+        player holds the starting budget unless ``cash`` is given, and owns nothing unless ``owned`` is given.
         """
-        seat_id = enter(session, name, team=team).seat_id
+        seat_id = cls.seat(session, name, team=team).seat_id
+        session.join(seat_id)
         if cash is not None:
             cls.set_cash(session, seat_id, cash)
+        if owned is not None:
+            cls.set_owned_facilities(session, seat_id, owned)
         return cls.player(session, seat_id)
 
     @staticmethod
@@ -212,6 +272,21 @@ class SessionHarness:
     def set_owned_facilities(session: WorkshopSession, seat_id: int, owned: Iterable[OwnedFacility]) -> None:
         """Have the player own exactly ``owned``, without having paid for them."""
         _player(session, seat_id).owned_facilities = list(owned)
+
+    @staticmethod
+    def set_purchases(session: WorkshopSession, seat_id: int, purchases: Iterable[Purchase]) -> None:
+        """Have the player have bought exactly ``purchases``, without having paid for them or owning them."""
+        _player(session, seat_id).purchases = list(purchases)
+
+    @staticmethod
+    def set_stored_energy(session: WorkshopSession, seat_id: int, stored: dict[FacilityId, float]) -> None:
+        """Have the player's storage hold exactly ``stored``, in Wh for each type, even if they own none of it."""
+        _player(session, seat_id).stored_energy = dict(stored)
+
+    @staticmethod
+    def set_trading_results(session: WorkshopSession, seat_id: int, results: Iterable[TradingResult]) -> None:
+        """Have the player's completed Trading periods have gone exactly as ``results``, oldest first."""
+        _player(session, seat_id).trading_results = list(results)
 
     @staticmethod
     def set_fuel_stock(session: WorkshopSession, seat_id: int, stock: dict[Fuel, float]) -> None:
@@ -227,6 +302,23 @@ class SessionHarness:
     def set_plans(session: WorkshopSession, plans: list[RoundPlan]) -> None:
         """Give the Rounds ``plans``, including ones the facilitator could not make."""
         session.plans = list(plans)
+
+    @staticmethod
+    def set_unlocks(session: WorkshopSession, unlocks: Iterable[Unlock]) -> None:
+        """Have exactly ``unlocks`` be unlocked."""
+        session.unlocks = list(unlocks)
+
+    @staticmethod
+    def set_blackouts(session: WorkshopSession, blackouts: Iterable[Blackout]) -> None:
+        """Have exactly ``blackouts`` have happened, oldest first."""
+        session.blackouts = list(blackouts)
+
+    @staticmethod
+    def set_checkpoint(session: WorkshopSession, checkpoint: Checkpoint) -> None:
+        """Put the session at ``checkpoint`` without playing what comes before it. Nothing else changes, so the current
+        phase's timer keeps running. Use :meth:`advance_to` instead unless playing there would be too slow.
+        """
+        session.checkpoint = checkpoint
 
     @classmethod
     def keep_the_lights_on(cls, session: WorkshopSession) -> None:

@@ -4,41 +4,21 @@ from __future__ import annotations
 
 import pytest
 
-from energetica.identity.instance_config import InstanceConfig, Team
+from energetica.identity.instance_config import Team
 from energetica.workshop.blackout import blackout_cost
 from energetica.workshop.facilities import CATALOG, FacilityId
 from energetica.workshop.fleet import OwnedFacility, Purchase
 from energetica.workshop.loan import LOAN_COST, Loan
-from energetica.workshop.network import WorkshopNetwork
-from energetica.workshop.player import WorkshopPlayer, round_start_money
+from energetica.workshop.player import round_start_money
 from energetica.workshop.score import Score, ranked, ranked_teams, residual_value, score
-from energetica.workshop.setup import open_workshop_run
 from energetica.workshop.trading import FacilityPerformance, TradingResult
 
-from ._seat_helpers import seat
+from ...workshop_harness import constructed_player
 
 GAS = FacilityId.GAS_BURNER  # lifetime 3, no construction lag
 NUCLEAR = FacilityId.NUCLEAR_REACTOR  # lifetime 6, construction lag 1
 BATTERIES = FacilityId.LITHIUM_ION_BATTERIES  # lifetime 1
 ROUNDS = 5
-
-WORKSHOP_CONFIG = InstanceConfig.model_validate(
-    {
-        "name": "Workshop",
-        "advertised": False,
-        "starts_at": "2026-03-01T00:00:00Z",
-        "run": {"mode": "workshop"},
-    }
-)
-
-
-@pytest.fixture
-def network() -> WorkshopNetwork:
-    return open_workshop_run(WORKSHOP_CONFIG)
-
-
-def _player(network: WorkshopNetwork, seat_id: int, name: str) -> WorkshopPlayer:
-    return network.join(seat(seat_id, name))
 
 
 def _result(
@@ -105,11 +85,10 @@ def test_a_facility_priced_for_a_short_session_is_worth_that_price() -> None:
     assert residual_value(owned, completed_rounds=3, price_round_count=3) == 53_000_000
 
 
-def test_stored_energy_is_not_worth_anything(network: WorkshopNetwork) -> None:
-    empty, full = _player(network, 1, "empty"), _player(network, 2, "full")
-    for player in (empty, full):
-        player.owned_facilities = [OwnedFacility(facility=FacilityId.PUMPED_HYDRO, built_round=ROUNDS)]
-    full.stored_energy = {FacilityId.PUMPED_HYDRO: 4e9}
+def test_stored_energy_is_not_worth_anything() -> None:
+    owned = [OwnedFacility(facility=FacilityId.PUMPED_HYDRO, built_round=ROUNDS)]
+    empty = constructed_player(1, "empty", owned=owned)
+    full = constructed_player(2, "full", owned=owned, stored_energy={FacilityId.PUMPED_HYDRO: 4e9})
 
     assert (
         score(full, completed_rounds=ROUNDS, price_round_count=ROUNDS).residual_value
@@ -117,24 +96,23 @@ def test_stored_energy_is_not_worth_anything(network: WorkshopNetwork) -> None:
     )
 
 
-def test_the_score_is_operating_profit_less_investments_and_carbon_tax_plus_residual_value(
-    network: WorkshopNetwork,
-) -> None:
-    alice = _player(network, 1, "alice")
-    alice.trading_results = [
-        _result(1, 50_000.0),
-        _result(3, 25_000.0, emissions=1_000.0, carbon_tax_rate=2.0, carbon_tax_share=500.0),
-    ]
-    alice.owned_facilities = [
-        OwnedFacility(facility=GAS, built_round=4),
-        OwnedFacility(facility=NUCLEAR, built_round=ROUNDS),
-    ]
-    # The price paid counts, price shock and all, and so does a facility that has since retired.
-    alice.purchases = [
-        Purchase(facility=GAS, round=1, price=30_000.0),
-        Purchase(facility=GAS, round=4, price=45_000.0),
-        Purchase(facility=NUCLEAR, round=ROUNDS, price=200_000.0),
-    ]
+def test_the_score_is_operating_profit_less_investments_and_carbon_tax_plus_residual_value() -> None:
+    alice = constructed_player(
+        trading_results=[
+            _result(1, 50_000.0),
+            _result(3, 25_000.0, emissions=1_000.0, carbon_tax_rate=2.0, carbon_tax_share=500.0),
+        ],
+        owned=[
+            OwnedFacility(facility=GAS, built_round=4),
+            OwnedFacility(facility=NUCLEAR, built_round=ROUNDS),
+        ],
+        # The price paid counts, price shock and all, and so does a facility that has since retired.
+        purchases=[
+            Purchase(facility=GAS, round=1, price=30_000.0),
+            Purchase(facility=GAS, round=4, price=45_000.0),
+            Purchase(facility=NUCLEAR, round=ROUNDS, price=200_000.0),
+        ],
+    )
 
     result = score(alice, completed_rounds=ROUNDS, price_round_count=ROUNDS)
 
@@ -146,9 +124,10 @@ def test_the_score_is_operating_profit_less_investments_and_carbon_tax_plus_resi
     assert result.score == pytest.approx(75_000.0 - 275_000.0 - 1_500.0 + residual)
 
 
-def test_a_carbon_tax_share_above_what_the_player_paid_raises_their_score(network: WorkshopNetwork) -> None:
-    alice = _player(network, 1, "alice")
-    alice.trading_results = [_result(1, 0.0, emissions=100.0, carbon_tax_rate=1.0, carbon_tax_share=400.0)]
+def test_a_carbon_tax_share_above_what_the_player_paid_raises_their_score() -> None:
+    alice = constructed_player(
+        trading_results=[_result(1, 0.0, emissions=100.0, carbon_tax_rate=1.0, carbon_tax_share=400.0)]
+    )
 
     result = score(alice, completed_rounds=ROUNDS, price_round_count=ROUNDS)
 
@@ -165,32 +144,34 @@ def test_a_carbon_tax_share_above_what_the_player_paid_raises_their_score(networ
         pytest.param(200_000_000.0 - blackout_cost(50_000.0, 2), id="after a blackout cost"),
     ],
 )
-def test_cash_has_no_effect_on_the_score(network: WorkshopNetwork, money: float) -> None:
-    alice = _player(network, 1, "alice")
-    alice.trading_results = [_result(1, 50_000.0)]
-    alice.purchases = [Purchase(facility=GAS, round=1, price=30_000.0)]
-    before = score(alice, completed_rounds=ROUNDS, price_round_count=ROUNDS)
+def test_cash_has_no_effect_on_the_score(money: float) -> None:
+    results, purchases = [_result(1, 50_000.0)], [Purchase(facility=GAS, round=1, price=30_000.0)]
+    before = constructed_player(trading_results=results, purchases=purchases)
+    after = constructed_player(trading_results=results, purchases=purchases, cash=money)
 
-    alice.money = money
+    assert score(after, completed_rounds=ROUNDS, price_round_count=ROUNDS) == score(
+        before, completed_rounds=ROUNDS, price_round_count=ROUNDS
+    )
 
-    assert score(alice, completed_rounds=ROUNDS, price_round_count=ROUNDS) == before
 
+def test_the_scoreboard_ranks_the_highest_score_first() -> None:
+    players = [
+        constructed_player(seat_id, name, trading_results=[_result(1, profit)])
+        for seat_id, (name, profit) in enumerate((("low", 100.0), ("high", 900.0), ("middle", 500.0)), start=1)
+    ]
 
-def test_the_scoreboard_ranks_the_highest_score_first(network: WorkshopNetwork) -> None:
-    for seat_id, (name, profit) in enumerate((("low", 100.0), ("high", 900.0), ("middle", 500.0)), start=1):
-        _player(network, seat_id, name).trading_results = [_result(1, profit)]
-
-    board = ranked(network.players(), completed_rounds=ROUNDS, price_round_count=ROUNDS)
+    board = ranked(players, completed_rounds=ROUNDS, price_round_count=ROUNDS)
 
     assert [row.name for row in board] == ["high", "middle", "low"]
 
 
-def test_a_mid_game_score_leaves_out_what_happened_after_the_last_completed_round(network: WorkshopNetwork) -> None:
-    alice = _player(network, 1, "alice")
-    alice.trading_results = [_result(1, 50_000.0), _result(2, 25_000.0), _result(3, 10_000.0)]
-    alice.owned_facilities = [OwnedFacility(facility=GAS, built_round=1), OwnedFacility(facility=GAS, built_round=3)]
-    alice.purchases = [Purchase(facility=GAS, round=1, price=30_000.0), Purchase(facility=GAS, round=3, price=40_000.0)]
-    alice.loan = Loan(round=3)
+def test_a_mid_game_score_leaves_out_what_happened_after_the_last_completed_round() -> None:
+    alice = constructed_player(
+        trading_results=[_result(1, 50_000.0), _result(2, 25_000.0), _result(3, 10_000.0)],
+        owned=[OwnedFacility(facility=GAS, built_round=1), OwnedFacility(facility=GAS, built_round=3)],
+        purchases=[Purchase(facility=GAS, round=1, price=30_000.0), Purchase(facility=GAS, round=3, price=40_000.0)],
+        loan=Loan(round=3),
+    )
 
     result = score(alice, completed_rounds=2, price_round_count=ROUNDS)
 
@@ -202,19 +183,19 @@ def test_a_mid_game_score_leaves_out_what_happened_after_the_last_completed_roun
     assert result.score == pytest.approx(75_000.0 - 30_000.0 + residual)
 
 
-def test_a_loan_counts_from_the_round_it_was_taken_in(network: WorkshopNetwork) -> None:
-    alice = _player(network, 1, "alice")
-    alice.loan = Loan(round=2)
+def test_a_loan_counts_from_the_round_it_was_taken_in() -> None:
+    alice = constructed_player(loan=Loan(round=2))
 
     assert score(alice, completed_rounds=1, price_round_count=ROUNDS).investments == 0.0
     assert score(alice, completed_rounds=2, price_round_count=ROUNDS).investments == LOAN_COST
 
 
-def test_before_the_first_round_completes_everyone_scores_nothing(network: WorkshopNetwork) -> None:
-    alice = _player(network, 1, "alice")
-    alice.trading_results = [_result(1, 50_000.0)]
-    alice.owned_facilities = [OwnedFacility(facility=GAS, built_round=1)]
-    alice.purchases = [Purchase(facility=GAS, round=1, price=30_000.0)]
+def test_before_the_first_round_completes_everyone_scores_nothing() -> None:
+    alice = constructed_player(
+        trading_results=[_result(1, 50_000.0)],
+        owned=[OwnedFacility(facility=GAS, built_round=1)],
+        purchases=[Purchase(facility=GAS, round=1, price=30_000.0)],
+    )
 
     assert score(alice, completed_rounds=0, price_round_count=ROUNDS).score == 0.0
 

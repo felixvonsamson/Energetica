@@ -45,6 +45,7 @@ from energetica.workshop.session import Investment, TradingPeriod, WorkshopSessi
 from energetica.workshop.trading import TradingOutcome
 from energetica.workshop.votes import CARBON_TAX_RATE
 
+from ...workshop_harness import SessionHarness
 from .. import _session_helpers
 from .. import _socketio_helpers as socket
 from .._session_helpers import grant_facilitator, make_account
@@ -104,12 +105,7 @@ def _player(client: TestClient, name: str, *, team: str | None = None) -> int:
     It drops any lobby session, which would otherwise win, and enters the seat by its code as a player does. In a Run
     with teams, a seat created without a ``team`` goes on the team whose config lists ``name``.
     """
-    session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
-    seat = next((seat for seat in session.seats() if seat.name == name), None)
-    if seat is None:
-        if team is None and session.teams is not None:
-            team = next(team.name for team in session.teams if name in team.members)
-        seat = session.create_seat(name, team=team)
+    seat = SessionHarness.seat(client.app.state.workshop_session, name, team=team)  # type: ignore[attr-defined]
     client.cookies.delete(SESSION_COOKIE_NAME)
     assert client.post(SEAT_ENTER_URL, json={"code": seat.code}).status_code == 200
     return seat.seat_id
@@ -161,9 +157,7 @@ def _advance(client: TestClient) -> Response:
         client.post(ADVANCE_URL)
     period = session.checkpoint
     if isinstance(period, TradingPeriod):
-        job = session.start_settlement()
-        if job is not None:
-            session.finish_settlement(job, session.run_settlement(job))
+        SessionHarness.settle_now(session)
         deadline = time.monotonic() + 5
         while session.settled_period != period and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -519,13 +513,15 @@ def test_a_run_with_an_unreadable_credentials_file_still_starts(session_path: Pa
     assert client.get(SESSION_URL).status_code == 200
 
 
-def test_credentials_that_expire_while_the_run_is_up_are_no_longer_served(session_path: Path, clock: _Clock) -> None:
-    _write_credentials(session_path, clock.now + timedelta(days=7))
+def test_credentials_that_expire_while_the_run_is_up_are_no_longer_served(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    _write_credentials(session_path, harness.clock.now + timedelta(days=7))
     config = load_instance_config()
     assert config is not None
-    client = TestClient(create_workshop_app(config, session_path=session_path, clock=clock))
+    client = TestClient(create_workshop_app(config, session_path=session_path, clock=harness.clock))
     _facilitator(client)
-    clock.tick(days=7)
+    harness.clock.tick(days=7)
 
     assert client.get(CREDENTIALS_URL).json() is None
     assert not session_path.with_name("workshop_credentials.json").exists()
@@ -568,9 +564,7 @@ def test_the_session_lists_every_blackout_with_when_it_happened(session_path: Pa
     # Closes the price-setting window, then settles the period as the app does in the background.
     client.post(ADVANCE_URL)
     session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
-    job = session.start_settlement()
-    assert job is not None
-    session.finish_settlement(job, session.run_settlement(job))
+    assert SessionHarness.settle_now(session)
 
     body = client.get(SESSION_URL).json()
     assert body["checkpoint"] == _checkpoint("trading_period", 1, "spring")
@@ -792,12 +786,13 @@ def test_the_fleet_shows_how_long_each_owned_facility_has_left(session_path: Pat
     account_id = _player(client, "alice")
     client.post(ENTER_URL)
     # Handed to the player directly, so the test is about the fleet alone and not about buying.
-    alice = app.state.workshop_session.network.members[account_id]
-    alice.owned_facilities.extend(
+    SessionHarness.set_owned_facilities(
+        app.state.workshop_session,
+        account_id,
         [
             OwnedFacility(facility=FacilityId.ONSHORE_WIND_TURBINE, built_round=1),
             OwnedFacility(facility=FacilityId.NUCLEAR_REACTOR, built_round=1),
-        ]
+        ],
     )
 
     assert client.get(FLEET_URL).json() == [
@@ -824,21 +819,8 @@ def test_the_catalog_and_fleet_need_entry(session_path: Path, url: str) -> None:
 # --- the investment selection (#999) --------------------------------------------------------
 
 
-class _Clock:
-    """A clock the test moves by hand."""
-
-    def __init__(self) -> None:
-        self.now = datetime(2026, 10, 4, 9, 0, tzinfo=timezone.utc)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-    def tick(self, **elapsed: float) -> None:
-        self.now += timedelta(**elapsed)
-
-
 def _investing(
-    session_path: Path, clock: _Clock, *usernames: str, levers: LeverChanges | None = None
+    session_path: Path, harness: SessionHarness, *usernames: str, levers: LeverChanges | None = None
 ) -> tuple[FastAPI, TestClient, int, list[int]]:
     """An app in Round 1's Investment phase, with each of ``usernames`` entered and holding 50,000,000. Round 1 runs
     with ``levers``, by default those of the default plan.
@@ -846,29 +828,26 @@ def _investing(
     Returns the app, a client left signed in as the facilitator, and the facilitator's and players'
     account ids.
     """
-    app = create_workshop_app(load_instance_config(), session_path=session_path, clock=clock)
+    app = create_workshop_app(load_instance_config(), session_path=session_path, clock=harness.clock)
     client = TestClient(app)
     account_ids = []
     for username in usernames:
         account_ids.append(_player(client, username))
         client.post(ENTER_URL)
-        app.state.workshop_session.player(account_ids[-1]).money = 50_000_000.0
+        harness.set_cash(app.state.workshop_session, account_ids[-1], 50_000_000.0)
     facilitator = _facilitator(client)
     if levers is not None:
         # Set as a default plan would: the facilitator cannot propose a vote for Round 1.
         session: WorkshopSession = app.state.workshop_session
-        session.plans = with_levers(session.plans, 1, levers)
+        harness.set_plans(session, with_levers(session.plans, 1, levers))
     client.post(ADVANCE_URL)
     return app, client, facilitator, account_ids
 
 
-@pytest.fixture
-def clock() -> _Clock:
-    return _Clock()
-
-
-def test_a_player_selects_facilities_to_buy_when_the_investment_phase_closes(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_a_player_selects_facilities_to_buy_when_the_investment_phase_closes(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
 
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
@@ -885,8 +864,8 @@ def test_a_player_selects_facilities_to_buy_when_the_investment_phase_closes(ses
     assert client.get(FLEET_URL).json() == []
 
 
-def test_a_player_removes_a_facility_from_their_selection(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_a_player_removes_a_facility_from_their_selection(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
 
@@ -897,7 +876,7 @@ def test_a_player_removes_a_facility_from_their_selection(session_path: Path, cl
 
 
 def _investing_after(
-    session_path: Path, clock: _Clock, trading_format: TradingFormat
+    session_path: Path, harness: SessionHarness, trading_format: TradingFormat
 ) -> tuple[FastAPI, TestClient, int]:
     """An app in Round 2's Investment phase after a Round 1 played in ``trading_format``, with Alice entered,
     signed in, and holding 100,000,000 and 450,000,000 Wh of battery energy her facilities cannot hold.
@@ -905,21 +884,21 @@ def _investing_after(
     Returns the app, the client, and Alice's account id.
     """
     app, client, _, [alice] = _investing(
-        session_path, clock, "alice", levers=LeverChanges(trading_format=trading_format)
+        session_path, harness, "alice", levers=LeverChanges(trading_format=trading_format)
     )
     # Set directly: playing a full-season Round through is slow.
     session: WorkshopSession = app.state.workshop_session
-    session.checkpoint = Investment(round=2)
-    player = session.player(alice)
-    assert player is not None
-    player.stored_energy[FacilityId.LITHIUM_ION_BATTERIES] = 450_000_000.0
-    player.money = 100_000_000.0
+    harness.set_checkpoint(session, Investment(round=2))
+    harness.set_stored_energy(session, alice, {FacilityId.LITHIUM_ION_BATTERIES: 450_000_000.0})
+    harness.set_cash(session, alice, 100_000_000.0)
     authenticate(client, alice)
     return app, client, alice
 
 
-def test_the_selection_says_how_much_stored_energy_it_does_not_yet_hold(session_path: Path, clock: _Clock) -> None:
-    _, client, _ = _investing_after(session_path, clock, "full_season")
+def test_the_selection_says_how_much_stored_energy_it_does_not_yet_hold(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    _, client, _ = _investing_after(session_path, harness, "full_season")
 
     assert client.get(SELECTION_URL).json()["stored_energy_at_risk"] == {"lithium_ion_batteries": 450_000_000.0}
     response = client.post(SELECTION_URL, json={"facility": "lithium_ion_batteries"})
@@ -929,19 +908,20 @@ def test_the_selection_says_how_much_stored_energy_it_does_not_yet_hold(session_
 
 
 def test_the_selection_puts_no_stored_energy_at_risk_after_a_representative_week(
-    session_path: Path, clock: _Clock
+    session_path: Path, harness: SessionHarness
 ) -> None:
-    _, client, _ = _investing_after(session_path, clock, "representative_week")
+    _, client, _ = _investing_after(session_path, harness, "representative_week")
 
     assert client.get(SELECTION_URL).json()["stored_energy_at_risk"] == {}
 
 
-def test_the_selection_puts_no_stored_energy_at_risk_in_round_1(session_path: Path, clock: _Clock) -> None:
+def test_the_selection_puts_no_stored_energy_at_risk_in_round_1(session_path: Path, harness: SessionHarness) -> None:
     app, client, _, [alice] = _investing(
-        session_path, clock, "alice", levers=LeverChanges(trading_format="full_season")
+        session_path, harness, "alice", levers=LeverChanges(trading_format="full_season")
     )
     authenticate(client, alice)
-    app.state.workshop_session.player(alice).stored_energy[FacilityId.LITHIUM_ION_BATTERIES] = 500_000_000.0
+    stored = {FacilityId.LITHIUM_ION_BATTERIES: 500_000_000.0}
+    harness.set_stored_energy(app.state.workshop_session, alice, stored)
 
     assert client.get(SELECTION_URL).json()["stored_energy_at_risk"] == {}
 
@@ -956,13 +936,13 @@ def test_the_selection_puts_no_stored_energy_at_risk_in_round_1(session_path: Pa
     ids=["too expensive", "not offered", "not selected"],
 )
 def test_a_selection_change_the_rules_forbid_is_an_error(
-    session_path: Path, clock: _Clock, request_selection: Callable[[TestClient], Response], error: str
+    session_path: Path, harness: SessionHarness, request_selection: Callable[[TestClient], Response], error: str
 ) -> None:
-    app, client, _, [alice] = _investing(session_path, clock, "alice")
+    app, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
-    app.state.workshop_session.player(alice).money = 100_000_000.0
+    harness.set_cash(app.state.workshop_session, alice, 100_000_000.0)
     client.post(SELECTION_URL, json={"facility": "nuclear_reactor"})
-    app.state.workshop_session.player(alice).money = 90_000_000.0
+    harness.set_cash(app.state.workshop_session, alice, 90_000_000.0)
 
     response = request_selection(client)
 
@@ -970,10 +950,10 @@ def test_a_selection_change_the_rules_forbid_is_an_error(
     assert response.json()["game_exception_type"] == error
 
 
-def test_selecting_once_the_investment_timer_runs_out_is_an_error(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_selecting_once_the_investment_timer_runs_out_is_an_error(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
-    clock.tick(minutes=8)
+    harness.clock.tick(minutes=8)
 
     response = client.post(SELECTION_URL, json={"facility": "gas_burner"})
 
@@ -981,8 +961,8 @@ def test_selecting_once_the_investment_timer_runs_out_is_an_error(session_path: 
     assert response.json()["game_exception_type"] == "WORKSHOP_INVESTMENT_CLOSED"
 
 
-def test_a_facilitator_has_no_selection(session_path: Path, clock: _Clock) -> None:
-    _, client, _, _ = _investing(session_path, clock)
+def test_a_facilitator_has_no_selection(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, _ = _investing(session_path, harness)
 
     assert client.get(SELECTION_URL).status_code == 403
     assert client.post(SELECTION_URL, json={"facility": "gas_burner"}).status_code == 403
@@ -993,8 +973,8 @@ def test_a_facilitator_has_no_selection(session_path: Path, clock: _Clock) -> No
 LOAN_URL = "/api/v1/workshop/loan"
 
 
-def test_a_player_takes_the_loan_and_cancels_it(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_a_player_takes_the_loan_and_cancels_it(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     assert client.get(LOAN_URL).json() == {
         "amount": 50_000_000.0,
@@ -1034,9 +1014,9 @@ def test_a_player_takes_the_loan_and_cancels_it(session_path: Path, clock: _Cloc
     ids=["taken twice", "cancel needed"],
 )
 def test_a_loan_change_the_rules_forbid_is_an_error(
-    session_path: Path, clock: _Clock, request_loan: Callable[[TestClient], Response], error: str
+    session_path: Path, harness: SessionHarness, request_loan: Callable[[TestClient], Response], error: str
 ) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(LOAN_URL)
     client.post(SELECTION_URL, json={"facility": "nuclear_reactor"})
@@ -1047,8 +1027,8 @@ def test_a_loan_change_the_rules_forbid_is_an_error(
     assert response.json()["game_exception_type"] == error
 
 
-def test_cancelling_without_a_loan_is_an_error(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_cancelling_without_a_loan_is_an_error(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
 
     response = client.delete(LOAN_URL)
@@ -1057,20 +1037,22 @@ def test_cancelling_without_a_loan_is_an_error(session_path: Path, clock: _Clock
     assert response.json()["game_exception_type"] == "WORKSHOP_NO_LOAN"
 
 
-def test_a_facilitator_has_no_loan(session_path: Path, clock: _Clock) -> None:
-    _, client, _, _ = _investing(session_path, clock)
+def test_a_facilitator_has_no_loan(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, _ = _investing(session_path, harness)
 
     assert client.get(LOAN_URL).status_code == 403
     assert client.post(LOAN_URL).status_code == 403
 
 
-def test_players_buy_their_own_selections_when_the_facilitator_advances(session_path: Path, clock: _Clock) -> None:
-    _, client, facilitator, [alice, bob] = _investing(session_path, clock, "alice", "bob")
+def test_players_buy_their_own_selections_when_the_facilitator_advances(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    _, client, facilitator, [alice, bob] = _investing(session_path, harness, "alice", "bob")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
     authenticate(client, bob)
     client.post(SELECTION_URL, json={"facility": "small_water_dam"})
-    clock.tick(minutes=8)
+    harness.clock.tick(minutes=8)
 
     authenticate(client, facilitator)
     client.post(ADVANCE_URL)
@@ -1089,16 +1071,16 @@ def test_players_buy_their_own_selections_when_the_facilitator_advances(session_
 
 
 def test_selections_are_bought_as_soon_as_the_investment_timer_runs_out(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workshop_app, "PHASE_CHECK_INTERVAL_SECONDS", 0.01)
-    app, client, _, [alice] = _investing(session_path, clock, "alice")
+    app, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
 
     # Entering the client runs the app's startup, which starts the purchase task.
     with client:
-        clock.tick(minutes=8)
+        harness.clock.tick(minutes=8)
         _wait_for_fleet(client, size=1)
 
         assert [owned["facility"] for owned in client.get(FLEET_URL).json()] == ["gas_burner"]
@@ -1106,7 +1088,7 @@ def test_selections_are_bought_as_soon_as_the_investment_timer_runs_out(
 
 
 def test_a_failed_notification_does_not_stop_later_purchases(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workshop_app, "PHASE_CHECK_INTERVAL_SECONDS", 0.01)
 
@@ -1114,12 +1096,12 @@ def test_a_failed_notification_does_not_stop_later_purchases(
         raise ConnectionError("the Socket.IO server is down")
 
     monkeypatch.setattr(workshop_app, "invalidate_session", failing_invalidate)
-    _, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+    _, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
 
     with client:
-        clock.tick(minutes=8)
+        harness.clock.tick(minutes=8)
         _wait_for_fleet(client, size=1)
         # On to Round 2's Investment phase: four Trading periods, the Recap, then Investment.
         authenticate(client, facilitator)
@@ -1127,17 +1109,17 @@ def test_a_failed_notification_does_not_stop_later_purchases(
             _advance(client)
         authenticate(client, alice)
         client.post(SELECTION_URL, json={"facility": "small_water_dam"})
-        clock.tick(minutes=8)
+        harness.clock.tick(minutes=8)
         _wait_for_fleet(client, size=2)
 
         assert [owned["facility"] for owned in client.get(FLEET_URL).json()] == ["gas_burner", "small_water_dam"]
 
 
 def test_a_trading_period_settles_as_soon_as_its_price_setting_window_runs_out(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workshop_app, "PHASE_CHECK_INTERVAL_SECONDS", 0.01)
-    app, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+    app, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
     authenticate(client, facilitator)
@@ -1145,7 +1127,7 @@ def test_a_trading_period_settles_as_soon_as_its_price_setting_window_runs_out(
     authenticate(client, alice)
 
     with client:
-        clock.tick(minutes=5)
+        harness.clock.tick(minutes=5)
         deadline = time.monotonic() + 5
         while not app.state.workshop_session.player(alice).trading_results and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -1166,22 +1148,22 @@ def _wait_for_fleet(client: TestClient, *, size: int) -> None:
 # --- price setting (#1002) ------------------------------------------------------------------
 
 
-def _trading(session_path: Path, clock: _Clock) -> tuple[TestClient, int, int]:
+def _trading(session_path: Path, harness: SessionHarness) -> tuple[TestClient, int, int]:
     """An app in Round 1's spring Trading period, its price-setting window open. Alice owns a gas burner.
 
     Returns a client left signed in as Alice, and the facilitator's and Alice's account ids.
     """
-    app, client, facilitator, [alice] = _investing(session_path, clock, "alice")
-    app.state.workshop_session.player(alice).owned_facilities.append(
-        OwnedFacility(facility=FacilityId.GAS_BURNER, built_round=1)
+    app, client, facilitator, [alice] = _investing(session_path, harness, "alice")
+    harness.set_owned_facilities(
+        app.state.workshop_session, alice, [OwnedFacility(facility=FacilityId.GAS_BURNER, built_round=1)]
     )
     _advance(client)
     authenticate(client, alice)
     return client, facilitator, alice
 
 
-def test_a_player_reads_their_prices_and_the_price_range(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _trading(session_path, clock)
+def test_a_player_reads_their_prices_and_the_price_range(session_path: Path, harness: SessionHarness) -> None:
+    client, _, _ = _trading(session_path, harness)
 
     response = client.get(PRICES_URL)
 
@@ -1197,8 +1179,8 @@ def test_a_player_reads_their_prices_and_the_price_range(session_path: Path, clo
     }
 
 
-def test_a_player_sets_a_price_while_the_window_is_open(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _trading(session_path, clock)
+def test_a_player_sets_a_price_while_the_window_is_open(session_path: Path, harness: SessionHarness) -> None:
+    client, _, _ = _trading(session_path, harness)
 
     client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": 80.0})
     response = client.put(f"{PRICES_URL}/lithium_ion_batteries/buy", json={"price": -25.0})
@@ -1219,9 +1201,9 @@ def test_a_player_sets_a_price_while_the_window_is_open(session_path: Path, cloc
     ids=["below the floor", "above the ceiling", "buy price for a facility that is not storage"],
 )
 def test_a_price_the_rules_forbid_is_an_error(
-    session_path: Path, clock: _Clock, url: str, price: float, error: str
+    session_path: Path, harness: SessionHarness, url: str, price: float, error: str
 ) -> None:
-    client, _, _ = _trading(session_path, clock)
+    client, _, _ = _trading(session_path, harness)
 
     response = client.put(url, json={"price": price})
 
@@ -1229,16 +1211,16 @@ def test_a_price_the_rules_forbid_is_an_error(
     assert response.json()["game_exception_type"] == error
 
 
-def test_a_price_must_be_given(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _trading(session_path, clock)
+def test_a_price_must_be_given(session_path: Path, harness: SessionHarness) -> None:
+    client, _, _ = _trading(session_path, harness)
 
     assert client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": None}).status_code == 422
     assert client.put(f"{PRICES_URL}/gas_burner/sell", json={}).status_code == 422
 
 
-def test_setting_a_price_once_the_window_runs_out_is_an_error(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _trading(session_path, clock)
-    clock.tick(minutes=5)
+def test_setting_a_price_once_the_window_runs_out_is_an_error(session_path: Path, harness: SessionHarness) -> None:
+    client, _, _ = _trading(session_path, harness)
+    harness.clock.tick(minutes=5)
 
     response = client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": 80.0})
 
@@ -1246,8 +1228,8 @@ def test_setting_a_price_once_the_window_runs_out_is_an_error(session_path: Path
     assert response.json()["game_exception_type"] == "WORKSHOP_PRICE_SETTING_CLOSED"
 
 
-def test_a_settled_periods_room_prices_are_the_ones_it_ran_at(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+def test_a_settled_periods_room_prices_are_the_ones_it_ran_at(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, alice = _trading(session_path, harness)
     client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": 80.0})
 
     authenticate(client, facilitator)
@@ -1260,8 +1242,8 @@ def test_a_settled_periods_room_prices_are_the_ones_it_ran_at(session_path: Path
     assert spring["players"][0]["sell"] == {"gas_burner": {"price": 80.0, "previous": None, "default": 90.0}}
 
 
-def test_everyone_in_the_run_reads_the_rooms_prices(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, _ = _trading(session_path, clock)
+def test_everyone_in_the_run_reads_the_rooms_prices(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, _ = _trading(session_path, harness)
     client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": 80.0})
     alice_sees = client.get(MARKET_PRICES_URL.format(round=1, season="spring")).json()
 
@@ -1276,8 +1258,8 @@ def test_everyone_in_the_run_reads_the_rooms_prices(session_path: Path, clock: _
     )
 
 
-def test_a_period_that_has_not_started_has_no_room_prices(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _trading(session_path, clock)
+def test_a_period_that_has_not_started_has_no_room_prices(session_path: Path, harness: SessionHarness) -> None:
+    client, _, _ = _trading(session_path, harness)
 
     response = client.get(MARKET_PRICES_URL.format(round=1, season="summer"))
 
@@ -1285,8 +1267,8 @@ def test_a_period_that_has_not_started_has_no_room_prices(session_path: Path, cl
     assert response.json()["game_exception_type"] == "WORKSHOP_NO_MARKET_PRICES"
 
 
-def test_a_facilitator_has_no_prices(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, _ = _trading(session_path, clock)
+def test_a_facilitator_has_no_prices(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, _ = _trading(session_path, harness)
     authenticate(client, facilitator)
 
     assert client.get(PRICES_URL).status_code == 403
@@ -1296,27 +1278,25 @@ def test_a_facilitator_has_no_prices(session_path: Path, clock: _Clock) -> None:
 # --- fuel (#1009) ---------------------------------------------------------------------------
 
 
-def _fuel_trading(session_path: Path, clock: _Clock, *, manual: bool = True) -> tuple[TestClient, int, int]:
+def _fuel_trading(session_path: Path, harness: SessionHarness, *, manual: bool = True) -> tuple[TestClient, int, int]:
     """An app in Round 1's spring price-setting window, with Alice owning six gas burners, enough to meet demand.
     Fuel procurement is manual unless ``manual`` is false.
 
     Returns a client left signed in as Alice, and the facilitator's and Alice's account ids.
     """
     levers = LeverChanges(fuel_procurement="manual" if manual else "automatic")
-    app, client, facilitator, [alice] = _investing(session_path, clock, "alice", levers=levers)
+    app, client, facilitator, [alice] = _investing(session_path, harness, "alice", levers=levers)
     session: WorkshopSession = app.state.workshop_session
-    session.network.members[alice].owned_facilities.extend(
-        [OwnedFacility(facility=FacilityId.GAS_BURNER, built_round=1)] * 6
-    )
+    harness.set_owned_facilities(session, alice, [OwnedFacility(facility=FacilityId.GAS_BURNER, built_round=1)] * 6)
     _advance(client)
     authenticate(client, alice)
     return client, facilitator, alice
 
 
-def test_a_player_reads_the_fuel_they_buy_this_season(session_path: Path, clock: _Clock) -> None:
-    client, _, alice = _fuel_trading(session_path, clock)
+def test_a_player_reads_the_fuel_they_buy_this_season(session_path: Path, harness: SessionHarness) -> None:
+    client, _, alice = _fuel_trading(session_path, harness)
     session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
-    need = season_need(Fuel.GAS, session.network.members[alice].owned_facilities, current_round=1)
+    need = season_need(Fuel.GAS, harness.player(session, alice).owned_facilities, current_round=1)
 
     response = client.get(FUEL_URL)
 
@@ -1372,8 +1352,10 @@ def _unburned_fuel_line(session: WorkshopSession, fuel: Fuel, name: str) -> dict
     }
 
 
-def test_under_automatic_procurement_a_player_sees_prices_but_orders_nothing(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _fuel_trading(session_path, clock, manual=False)
+def test_under_automatic_procurement_a_player_sees_prices_but_orders_nothing(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    client, _, _ = _fuel_trading(session_path, harness, manual=False)
 
     body = client.get(FUEL_URL).json()
 
@@ -1385,8 +1367,10 @@ def test_under_automatic_procurement_a_player_sees_prices_but_orders_nothing(ses
     ]
 
 
-def test_a_player_sets_their_order_and_it_is_capped_by_the_stockpile_limit(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _fuel_trading(session_path, clock)
+def test_a_player_sets_their_order_and_it_is_capped_by_the_stockpile_limit(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    client, _, _ = _fuel_trading(session_path, harness)
 
     response = client.put(f"{FUEL_URL}/gas", json={"quantity": 1_000.0})
     capped = client.put(f"{FUEL_URL}/gas", json={"quantity": 1e15})
@@ -1404,9 +1388,9 @@ def test_a_player_sets_their_order_and_it_is_capped_by_the_stockpile_limit(sessi
     ids=["automatic procurement", "a fuel the player does not burn"],
 )
 def test_an_order_the_rules_forbid_is_an_error(
-    session_path: Path, clock: _Clock, manual: bool, fuel: str, error: str
+    session_path: Path, harness: SessionHarness, manual: bool, fuel: str, error: str
 ) -> None:
-    client, _, _ = _fuel_trading(session_path, clock, manual=manual)
+    client, _, _ = _fuel_trading(session_path, harness, manual=manual)
 
     response = client.put(f"{FUEL_URL}/{fuel}", json={"quantity": 100.0})
 
@@ -1414,9 +1398,9 @@ def test_an_order_the_rules_forbid_is_an_error(
     assert response.json()["game_exception_type"] == error
 
 
-def test_ordering_once_the_window_runs_out_is_an_error(session_path: Path, clock: _Clock) -> None:
-    client, _, _ = _fuel_trading(session_path, clock)
-    clock.tick(minutes=5)
+def test_ordering_once_the_window_runs_out_is_an_error(session_path: Path, harness: SessionHarness) -> None:
+    client, _, _ = _fuel_trading(session_path, harness)
+    harness.clock.tick(minutes=5)
 
     response = client.put(f"{FUEL_URL}/gas", json={"quantity": 100.0})
 
@@ -1425,16 +1409,18 @@ def test_ordering_once_the_window_runs_out_is_an_error(session_path: Path, clock
 
 
 @pytest.mark.parametrize("body", [{"quantity": -1.0}, {"quantity": None}, {}], ids=["negative", "null", "missing"])
-def test_an_order_must_be_a_quantity(session_path: Path, clock: _Clock, body: dict) -> None:
-    client, _, _ = _fuel_trading(session_path, clock)
+def test_an_order_must_be_a_quantity(session_path: Path, harness: SessionHarness, body: dict) -> None:
+    client, _, _ = _fuel_trading(session_path, harness)
 
     assert client.put(f"{FUEL_URL}/gas", json=body).status_code == 422
     assert client.put(f"{FUEL_URL}/wood", json={"quantity": 1.0}).status_code == 422
 
 
-def test_before_the_first_season_every_fuel_is_at_its_catalog_price(session_path: Path, clock: _Clock) -> None:
+def test_before_the_first_season_every_fuel_is_at_its_catalog_price(
+    session_path: Path, harness: SessionHarness
+) -> None:
     # As on the control room, so a player has a fuel price to plan with in Round 1's Investment phase.
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
 
     body = client.get(FUEL_URL).json()
@@ -1444,15 +1430,15 @@ def test_before_the_first_season_every_fuel_is_at_its_catalog_price(session_path
     ]
 
 
-def test_the_facilitator_has_no_fuel(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, _ = _fuel_trading(session_path, clock)
+def test_the_facilitator_has_no_fuel(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, _ = _fuel_trading(session_path, harness)
     authenticate(client, facilitator)
 
     assert client.get(FUEL_URL).status_code == 403
 
 
-def test_the_fuel_paid_for_shows_on_the_balance_sheet(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _fuel_trading(session_path, clock)
+def test_the_fuel_paid_for_shows_on_the_balance_sheet(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, alice = _fuel_trading(session_path, harness)
     # As much as the stockpile limit allows, more than the season burns, so some is left over.
     line = _gas_line(client.put(f"{FUEL_URL}/gas", json={"quantity": 1e15}).json())
     quantity, price = line["order"], line["price"]
@@ -1475,8 +1461,8 @@ def test_the_fuel_paid_for_shows_on_the_balance_sheet(session_path: Path, clock:
     assert _gas_line(client.get(FUEL_URL).json())["stock"] > 0
 
 
-def test_a_player_reads_that_their_fuel_ran_out_last_season(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _fuel_trading(session_path, clock)
+def test_a_player_reads_that_their_fuel_ran_out_last_season(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, alice = _fuel_trading(session_path, harness)
     client.put(f"{FUEL_URL}/gas", json={"quantity": 1_000.0})
 
     authenticate(client, facilitator)
@@ -1486,17 +1472,17 @@ def test_a_player_reads_that_their_fuel_ran_out_last_season(session_path: Path, 
     assert _gas_line(client.get(FUEL_URL).json())["ran_out"] is True
 
 
-def test_a_run_out_from_an_earlier_period_is_not_reported(session_path: Path, clock: _Clock) -> None:
+def test_a_run_out_from_an_earlier_period_is_not_reported(session_path: Path, harness: SessionHarness) -> None:
     # A player with nothing operating in a period gets no result for it, so their last result can be older than
     # the last settled period. Its warning is not about last season.
-    client, facilitator, alice = _fuel_trading(session_path, clock)
+    client, facilitator, alice = _fuel_trading(session_path, harness)
     client.put(f"{FUEL_URL}/gas", json={"quantity": 1_000.0})
     authenticate(client, facilitator)
     _advance(client)
     authenticate(client, alice)
     session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
-    results = session.network.members[alice].trading_results
-    results[-1] = results[-1].model_copy(update={"season": "winter"})
+    [*earlier, last] = harness.player(session, alice).trading_results
+    harness.set_trading_results(session, alice, [*earlier, last.model_copy(update={"season": "winter"})])
 
     assert _gas_line(client.get(FUEL_URL).json())["ran_out"] is False
 
@@ -1512,8 +1498,10 @@ TIMERS_URL = "/api/v1/workshop/timers"
 # --- balance sheet (#1008) ------------------------------------------------------------------
 
 
-def test_a_players_balance_sheet_fills_in_as_the_rounds_seasons_settle(session_path: Path, clock: _Clock) -> None:
-    app, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+def test_a_players_balance_sheet_fills_in_as_the_rounds_seasons_settle(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    app, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
     authenticate(client, facilitator)
@@ -1713,11 +1701,13 @@ def test_the_facilities_on_offer_follow_the_rounds_storage_lever(session_path: P
     assert {"lithium_ion_batteries", "hydrogen_storage", "pumped_hydro"} <= offered
 
 
-def test_storage_a_player_owns_is_still_listed_once_it_is_no_longer_for_sale(session_path: Path, clock: _Clock) -> None:
+def test_storage_a_player_owns_is_still_listed_once_it_is_no_longer_for_sale(
+    session_path: Path, harness: SessionHarness
+) -> None:
     # Hydrogen storage lasts three Rounds, so Alice's still works in Round 2, when no storage is for sale.
-    app, client, facilitator, [alice] = _investing(session_path, clock, "alice")
-    app.state.workshop_session.player(alice).owned_facilities.append(
-        OwnedFacility(facility=FacilityId.HYDROGEN_STORAGE, built_round=1)
+    app, client, facilitator, [alice] = _investing(session_path, harness, "alice")
+    harness.set_owned_facilities(
+        app.state.workshop_session, alice, [OwnedFacility(facility=FacilityId.HYDROGEN_STORAGE, built_round=1)]
     )
     client.patch(LEVERS_URL.format(round=2), json=_levers(storage="off"))
     while client.get(SESSION_URL).json()["checkpoint"] != _checkpoint("investment", 2):
@@ -1733,10 +1723,10 @@ def test_storage_a_player_owns_is_still_listed_once_it_is_no_longer_for_sale(ses
 
 
 def test_advancing_while_the_investment_phase_is_open_closes_it_and_buys_the_selections(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workshop_app, "PHASE_CHECK_INTERVAL_SECONDS", 0.01)
-    _, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+    _, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
 
@@ -1756,7 +1746,7 @@ GRID_KEEPING_FLEET = [OwnedFacility(facility=FacilityId.COMBINED_CYCLE, built_ro
 
 
 def test_the_session_shows_the_simulation_running_and_cannot_advance_meanwhile(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workshop_app, "PHASE_CHECK_INTERVAL_SECONDS", 0.01)
     release = threading.Event()
@@ -1768,12 +1758,12 @@ def test_the_session_shows_the_simulation_running_and_cannot_advance_meanwhile(
         return real_simulate(*args, on_day_done=on_day_done, **kwargs)
 
     monkeypatch.setattr(session_module, "simulate_trading_period", held_after_the_first_day)
-    app, client, _, [alice] = _investing(session_path, clock, "alice")
-    app.state.workshop_session.player(alice).owned_facilities.extend(GRID_KEEPING_FLEET)
+    app, client, _, [alice] = _investing(session_path, harness, "alice")
+    harness.set_owned_facilities(app.state.workshop_session, alice, GRID_KEEPING_FLEET)
     _advance(client)
 
     with client:
-        clock.tick(minutes=5)
+        harness.clock.tick(minutes=5)
         deadline = time.monotonic() + 5
         while client.get(SESSION_URL).json()["settlement"] is None and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -1792,10 +1782,10 @@ def test_the_session_shows_the_simulation_running_and_cannot_advance_meanwhile(
 
 
 def test_advancing_before_the_window_runs_out_closes_it_and_the_period_settles_in_the_background(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    app, client, _, [alice] = _investing(session_path, clock, "alice")
-    app.state.workshop_session.player(alice).owned_facilities.extend(GRID_KEEPING_FLEET)
+    app, client, _, [alice] = _investing(session_path, harness, "alice")
+    harness.set_owned_facilities(app.state.workshop_session, alice, GRID_KEEPING_FLEET)
     _advance(client)
 
     with client:
@@ -1864,8 +1854,10 @@ def test_a_seats_first_entry_tells_every_open_page_to_reread_the_session(session
         assert socket.poll(client, facilitator_sid) == [invalidate]
 
 
-def test_setting_a_price_tells_every_open_page_to_reread_the_rooms_prices(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+def test_setting_a_price_tells_every_open_page_to_reread_the_rooms_prices(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    client, facilitator, alice = _trading(session_path, harness)
 
     with client:
         authenticate(client, facilitator)
@@ -1882,9 +1874,9 @@ def test_setting_a_price_tells_every_open_page_to_reread_the_rooms_prices(sessio
 
 
 def test_a_burst_of_price_changes_rereads_the_rooms_prices_at_most_every_half_second(
-    session_path: Path, clock: _Clock
+    session_path: Path, harness: SessionHarness
 ) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+    client, facilitator, alice = _trading(session_path, harness)
     invalidate = [
         "invalidate",
         {"queries": [["workshop", "session", "market-prices"], ["workshop", "session", "control-room"]]},
@@ -1917,7 +1909,7 @@ def _poll_until(client: TestClient, sid: str, event: str) -> list:
 
 
 def test_a_running_simulation_tells_every_open_page_how_far_it_has_got(
-    session_path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    session_path: Path, harness: SessionHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workshop_app, "PHASE_CHECK_INTERVAL_SECONDS", 0.01)
     release = threading.Event()
@@ -1929,8 +1921,8 @@ def test_a_running_simulation_tells_every_open_page_how_far_it_has_got(
         return real_simulate(*args, on_day_done=on_day_done, **kwargs)
 
     monkeypatch.setattr(session_module, "simulate_trading_period", held_after_the_first_day)
-    app, client, _, [alice] = _investing(session_path, clock, "alice")
-    app.state.workshop_session.player(alice).owned_facilities.extend(GRID_KEEPING_FLEET)
+    app, client, _, [alice] = _investing(session_path, harness, "alice")
+    harness.set_owned_facilities(app.state.workshop_session, alice, GRID_KEEPING_FLEET)
     _advance(client)
     invalidate = ["invalidate", {"queries": [["workshop", "session"]]}]
 
@@ -1999,8 +1991,10 @@ def test_instance_app_starts_workshop_without_the_persistent_world(session_path:
 PERIOD_URL = "/api/v1/workshop/periods/1/spring"
 
 
-def test_everyone_reviews_a_settled_period_at_each_settlement_point(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+def test_everyone_reviews_a_settled_period_at_each_settlement_point(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    client, facilitator, alice = _trading(session_path, harness)
     client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": 80.0})
     response = client.get(PERIOD_URL)
     assert response.status_code == 404
@@ -2039,8 +2033,8 @@ def test_everyone_reviews_a_settled_period_at_each_settlement_point(session_path
         assert order["demands"]["price"][0] is None
 
 
-def test_everyone_reads_a_settled_period_s_overview(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+def test_everyone_reads_a_settled_period_s_overview(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, alice = _trading(session_path, harness)
     authenticate(client, facilitator)
     _advance(client)
     authenticate(client, alice)
@@ -2057,8 +2051,8 @@ def test_everyone_reads_a_settled_period_s_overview(session_path: Path, clock: _
     assert len(overview["hourly_price"]) == 7 * 24
 
 
-def test_a_period_has_only_the_days_and_points_it_simulated(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+def test_a_period_has_only_the_days_and_points_it_simulated(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, alice = _trading(session_path, harness)
     authenticate(client, facilitator)
     _advance(client)
     authenticate(client, alice)
@@ -2073,8 +2067,8 @@ def test_a_period_has_only_the_days_and_points_it_simulated(session_path: Path, 
     assert client.get("/api/v1/workshop/periods/1/summer").status_code == 404
 
 
-def test_reviewing_a_period_needs_entry(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, _ = _trading(session_path, clock)
+def test_reviewing_a_period_needs_entry(session_path: Path, harness: SessionHarness) -> None:
+    client, facilitator, _ = _trading(session_path, harness)
     authenticate(client, facilitator)
     _advance(client)
     _stranger(client)
@@ -2087,13 +2081,15 @@ def test_reviewing_a_period_needs_entry(session_path: Path, clock: _Clock) -> No
 UNLOCKS_URL = "/api/v1/workshop/unlocks"
 
 
-def test_the_facilitator_sees_how_far_each_technology_is_from_unlocking(session_path: Path, clock: _Clock) -> None:
-    app, client, facilitator, [alice, _] = _investing(session_path, clock, "alice", "bob")
+def test_the_facilitator_sees_how_far_each_technology_is_from_unlocking(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    app, client, facilitator, [alice, _] = _investing(session_path, harness, "alice", "bob")
     authenticate(client, alice)
     client.post(SELECTION_URL, json={"facility": "gas_burner"})
     authenticate(client, facilitator)
     client.post(ADVANCE_URL)  # closes the Investment phase
-    app.state.workshop_session.buy_selections()  # as the app does in the background
+    harness.settle_now(app.state.workshop_session)  # as the app does in the background
 
     response = client.get(UNLOCKS_URL)
 
@@ -2116,8 +2112,8 @@ def test_the_facilitator_sees_how_far_each_technology_is_from_unlocking(session_
     assert len(technologies) == 7
 
 
-def test_the_progress_shows_the_round_an_upgrade_unlocked_from(session_path: Path, clock: _Clock) -> None:
-    _, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+def test_the_progress_shows_the_round_an_upgrade_unlocked_from(session_path: Path, harness: SessionHarness) -> None:
+    _, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     # Past nuclear's threshold of half one starting budget, and bought with the loan.
     client.post(LOAN_URL)
@@ -2141,8 +2137,8 @@ def test_players_never_see_unlock_progress(session_path: Path) -> None:
     assert client.get(UNLOCKS_URL).status_code == 403
 
 
-def test_the_recap_locks_the_next_rounds_storage_it_announced(session_path: Path, clock: _Clock) -> None:
-    _, client, _, _ = _investing(session_path, clock, "alice")
+def test_the_recap_locks_the_next_rounds_storage_it_announced(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, _ = _investing(session_path, harness, "alice")
     client.patch(LEVERS_URL.format(round=2), json=_levers(trading_format="full_season", storage="all"))
     while client.get(SESSION_URL).json()["checkpoint"]["kind"] != "recap":
         _advance(client)
@@ -2164,12 +2160,12 @@ EVENTS_URL = "/api/v1/workshop/events"
 PLANNED_EVENTS_URL = "/api/v1/workshop/plans/{round}/events"
 
 
-def _keeping_the_lights_on(session_path: Path, clock: _Clock) -> tuple[FastAPI, TestClient, int, int]:
+def _keeping_the_lights_on(session_path: Path, harness: SessionHarness) -> tuple[FastAPI, TestClient, int, int]:
     """An app in Round 1's first Trading period, in which alice owns enough coal and gas burners to meet demand.
 
     Returns the app, a client left signed in as the facilitator, and the facilitator's and alice's account ids.
     """
-    app, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+    app, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     for facility in ["coal_burner"] * 3 + ["gas_burner"] * 2:
         client.post(SELECTION_URL, json={"facility": facility})
@@ -2273,8 +2269,8 @@ def test_round_one_holds_no_events(session_path: Path) -> None:
     assert response.json()["game_exception_type"] == "WORKSHOP_NO_EVENTS_IN_ROUND_ONE"
 
 
-def test_a_climate_event_fires_at_the_season_it_is_planned_for(session_path: Path, clock: _Clock) -> None:
-    _, client, facilitator, alice = _keeping_the_lights_on(session_path, clock)
+def test_a_climate_event_fires_at_the_season_it_is_planned_for(session_path: Path, harness: SessionHarness) -> None:
+    _, client, facilitator, alice = _keeping_the_lights_on(session_path, harness)
 
     client.put(
         PLANNED_EVENTS_URL.format(round=2),
@@ -2307,8 +2303,8 @@ def test_a_climate_event_fires_at_the_season_it_is_planned_for(session_path: Pat
     assert summer["sheet"]["revenue_tax"] == pytest.approx(0.18 * summer["sheet"]["sale_revenue"])
 
 
-def test_a_facility_price_shock_shows_in_the_catalog_for_its_round(session_path: Path, clock: _Clock) -> None:
-    _, client, facilitator, alice = _keeping_the_lights_on(session_path, clock)
+def test_a_facility_price_shock_shows_in_the_catalog_for_its_round(session_path: Path, harness: SessionHarness) -> None:
+    _, client, facilitator, alice = _keeping_the_lights_on(session_path, harness)
     client.put(PLANNED_EVENTS_URL.format(round=2), json={"event": "geo.wind_supply_war", "severity": "base"})
     while client.get(SESSION_URL).json()["checkpoint"]["kind"] != "investment":
         _advance(client)
@@ -2321,8 +2317,8 @@ def test_a_facility_price_shock_shows_in_the_catalog_for_its_round(session_path:
 # --- the Recap (#1013) ----------------------------------------------------------------------
 
 
-def test_everyone_reads_the_recap_once_it_opens_and_not_before(session_path: Path, clock: _Clock) -> None:
-    _, client, facilitator, alice = _keeping_the_lights_on(session_path, clock)
+def test_everyone_reads_the_recap_once_it_opens_and_not_before(session_path: Path, harness: SessionHarness) -> None:
+    _, client, facilitator, alice = _keeping_the_lights_on(session_path, harness)
     client.put(PLANNED_EVENTS_URL.format(round=2), json={"event": "geo.wind_supply_war", "severity": "base"})
 
     authenticate(client, alice)
@@ -2379,10 +2375,9 @@ def test_everyone_reads_the_scoreboard_all_game(session_path: Path) -> None:
     session: WorkshopSession = client.app.state.workshop_session  # type: ignore[attr-defined]
     # Cash plays no part in the score, so the richer player still ranks below the one who invested less.
     for account_id, money, investment in ((alice, 900_000.0, 400_000.0), (bob, 100_000.0, 100_000.0)):
-        player = session.player(account_id)
-        assert player is not None
-        player.money = money
-        player.purchases = [Purchase(facility=FacilityId.GAS_BURNER, round=1, price=investment)]
+        SessionHarness.set_cash(session, account_id, money)
+        purchase = Purchase(facility=FacilityId.GAS_BURNER, round=1, price=investment)
+        SessionHarness.set_purchases(session, account_id, [purchase])
     facilitator_view = client.get(SCOREBOARD_URL)
     authenticate(client, alice)
     player_view = client.get(SCOREBOARD_URL)
@@ -2543,9 +2538,9 @@ VOTE_URL = "/api/v1/workshop/vote"
 BALLOT_URL = "/api/v1/workshop/vote/ballot"
 
 
-def test_players_vote_and_everyone_learns_only_the_result(session_path: Path, clock: _Clock) -> None:
+def test_players_vote_and_everyone_learns_only_the_result(session_path: Path, harness: SessionHarness) -> None:
     _, client, facilitator, [alice, bob, carol] = _investing(
-        session_path, clock, "alice", "bob", "carol", levers=LeverChanges(carbon_tax_vote=True)
+        session_path, harness, "alice", "bob", "carol", levers=LeverChanges(carbon_tax_vote=True)
     )
 
     responses = []
@@ -2570,8 +2565,8 @@ def test_players_vote_and_everyone_learns_only_the_result(session_path: Path, cl
     assert set(vote) == {"round", "held", "tax_rate", "ballot", "passed"}
 
 
-def test_a_ballot_is_refused_in_a_round_that_holds_no_vote(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_a_ballot_is_refused_in_a_round_that_holds_no_vote(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
 
     response = client.put(BALLOT_URL, json={"ballot": "yes"})
@@ -2581,9 +2576,9 @@ def test_a_ballot_is_refused_in_a_round_that_holds_no_vote(session_path: Path, c
     assert client.get(VOTE_URL).json()["held"] is False
 
 
-def test_a_ballot_is_refused_once_the_investment_phase_closes(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice", levers=LeverChanges(carbon_tax_vote=True))
-    clock.tick(hours=1)
+def test_a_ballot_is_refused_once_the_investment_phase_closes(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice", levers=LeverChanges(carbon_tax_vote=True))
+    harness.clock.tick(hours=1)
     authenticate(client, alice)
 
     response = client.put(BALLOT_URL, json={"ballot": "yes"})
@@ -2592,8 +2587,8 @@ def test_a_ballot_is_refused_once_the_investment_phase_closes(session_path: Path
     assert response.json()["game_exception_type"] == "WORKSHOP_INVESTMENT_CLOSED"
 
 
-def test_only_a_player_casts_a_ballot(session_path: Path, clock: _Clock) -> None:
-    _, client, _, _ = _investing(session_path, clock, "alice", levers=LeverChanges(carbon_tax_vote=True))
+def test_only_a_player_casts_a_ballot(session_path: Path, harness: SessionHarness) -> None:
+    _, client, _, _ = _investing(session_path, harness, "alice", levers=LeverChanges(carbon_tax_vote=True))
 
     assert client.put(BALLOT_URL, json={"ballot": "yes"}).status_code == 403
 
@@ -2608,9 +2603,9 @@ def test_the_facilitator_cannot_propose_a_vote_for_round_one(session_path: Path)
     assert response.json()["game_exception_type"] == "WORKSHOP_NO_VOTE_IN_ROUND_ONE"
 
 
-def test_a_passed_carbon_tax_cannot_be_proposed_again(session_path: Path, clock: _Clock) -> None:
+def test_a_passed_carbon_tax_cannot_be_proposed_again(session_path: Path, harness: SessionHarness) -> None:
     _, client, facilitator, [alice] = _investing(
-        session_path, clock, "alice", levers=LeverChanges(carbon_tax_vote=True)
+        session_path, harness, "alice", levers=LeverChanges(carbon_tax_vote=True)
     )
     authenticate(client, alice)
     client.put(BALLOT_URL, json={"ballot": "yes"})
@@ -2628,8 +2623,10 @@ def test_a_passed_carbon_tax_cannot_be_proposed_again(session_path: Path, clock:
 CONTROL_ROOM_URL = "/api/v1/workshop/control-room"
 
 
-def test_everyone_in_the_run_reads_the_control_room_and_it_names_no_player(session_path: Path, clock: _Clock) -> None:
-    client, facilitator, alice = _trading(session_path, clock)
+def test_everyone_in_the_run_reads_the_control_room_and_it_names_no_player(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    client, facilitator, alice = _trading(session_path, harness)
     client.put(f"{PRICES_URL}/gas_burner/sell", json={"price": 80.0})
 
     for account in (alice, facilitator):
@@ -2648,9 +2645,9 @@ def test_reading_the_control_room_needs_entry(session_path: Path) -> None:
 
 
 def test_changing_a_selection_tells_every_open_page_to_reread_the_control_room(
-    session_path: Path, clock: _Clock
+    session_path: Path, harness: SessionHarness
 ) -> None:
-    _, client, facilitator, [alice] = _investing(session_path, clock, "alice")
+    _, client, facilitator, [alice] = _investing(session_path, harness, "alice")
     invalidate = ["invalidate", {"queries": [["workshop", "session", "control-room"]]}]
 
     with client:
@@ -2661,8 +2658,10 @@ def test_changing_a_selection_tells_every_open_page_to_reread_the_control_room(
         assert socket.poll(client, facilitator_sid) == [invalidate]
 
 
-def test_the_control_room_counts_selected_facilities_in_the_rounds_capacity(session_path: Path, clock: _Clock) -> None:
-    _, client, _, [alice] = _investing(session_path, clock, "alice")
+def test_the_control_room_counts_selected_facilities_in_the_rounds_capacity(
+    session_path: Path, harness: SessionHarness
+) -> None:
+    _, client, _, [alice] = _investing(session_path, harness, "alice")
     authenticate(client, alice)
     before = client.get(CONTROL_ROOM_URL).json()["capacity"]
 

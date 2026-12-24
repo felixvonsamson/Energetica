@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.control_room import (
     FUEL_HISTORY_POINTS,
     HISTORY_SEASONS,
@@ -23,55 +21,31 @@ from energetica.workshop.round_plan import LeverChanges, PlannedEvent
 from energetica.workshop.seasons import SEASONS
 from energetica.workshop.session import Investment, TradingPeriod, WorkshopSession
 
-from ._seat_helpers import enter
-
-WORKSHOP_CONFIG = InstanceConfig.model_validate(
-    {
-        "name": "Workshop",
-        "advertised": False,
-        "starts_at": "2026-03-01T00:00:00Z",
-        "run": {"mode": "workshop"},
-    }
-)
+from ...workshop_harness import SessionHarness
 
 
-class _Clock:
-    """A clock that never moves: every window stays open until the facilitator closes it."""
-
-    def __call__(self) -> datetime:
-        return datetime(2026, 10, 4, 9, 0, tzinfo=timezone.utc)
-
-
-def _open(path: Path, round_count: int = 3) -> WorkshopSession:
-    return WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=_Clock())
-
-
-def _investing(path: Path, round_count: int = 3) -> WorkshopSession:
+def _investing(harness: SessionHarness, path: Path | None = None) -> WorkshopSession:
     """A session in Round 1's Investment phase, in which one player picks enough coal burners and a wind turbine to
-    keep the lights on.
+    keep the lights on. It is saved to ``path`` instead of the harness's own if one is given.
     """
-    session = _open(path, round_count)
-    enter(session, "p1").money = 1_000_000_000.0
-    session.advance()
-    for _ in range(6):
-        session.select(1, FacilityId.COAL_BURNER)
+    session = harness.open(path=path)
+    harness.enter(session, "p1", cash=1_000_000_000.0)
+    harness.advance_to(session, Investment(round=1))
+    harness.keep_the_lights_on(session)
     session.select(1, FacilityId.ONSHORE_WIND_TURBINE)
     return session
 
 
-def _settle_next(session: WorkshopSession) -> None:
+def _settle_next(harness: SessionHarness, session: WorkshopSession) -> None:
     """Advance to the next Trading period and settle it, as the facilitator and the app do."""
-    session.advance()
+    harness.advance(session)
     while not isinstance(session.checkpoint, TradingPeriod):
-        session.advance()
-    session.advance()
-    job = session.start_settlement()
-    assert job is not None
-    session.finish_settlement(job, session.run_settlement(job))
+        harness.advance(session)
+    harness.close_and_settle(session)
 
 
-def test_a_session_that_has_not_started_shows_only_the_fuel_catalog_prices(tmp_path: Path) -> None:
-    room = _open(tmp_path / "session.json").control_room()
+def test_a_session_that_has_not_started_shows_only_the_fuel_catalog_prices(harness: SessionHarness) -> None:
+    room = harness.open().control_room()
 
     assert room.alarms == []
     assert room.emissions == []
@@ -86,9 +60,9 @@ def test_a_session_that_has_not_started_shows_only_the_fuel_catalog_prices(tmp_p
     assert all(fuel.history[-1] == CATALOG_FUEL_PRICES[fuel.fuel] for fuel in room.fuels)
 
 
-def test_a_settled_season_shows_its_prices_generation_and_duration_curve(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
-    _settle_next(session)
+def test_a_settled_season_shows_its_prices_generation_and_duration_curve(harness: SessionHarness) -> None:
+    session = _investing(harness)
+    _settle_next(harness, session)
 
     room = session.control_room()
 
@@ -110,8 +84,8 @@ def test_a_settled_season_shows_its_prices_generation_and_duration_curve(tmp_pat
     assert not round_one.complete
 
 
-def test_the_open_price_setting_window_shows_live_prices(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
+def test_the_open_price_setting_window_shows_live_prices(harness: SessionHarness) -> None:
+    session = _investing(harness)
     session.advance()  # Close the Investment phase.
     session.advance()  # Spring opens.
     session.set_price(1, FacilityId.COAL_BURNER, "sell", 80.0)
@@ -122,23 +96,24 @@ def test_the_open_price_setting_window_shows_live_prices(tmp_path: Path) -> None
     assert prices.boxes["coal"].median == 80.0
 
 
-def test_the_summaries_of_settled_seasons_are_read_back_from_their_records_after_a_restart(tmp_path: Path) -> None:
-    path = tmp_path / "session.json"
-    session = _investing(path)
-    _settle_next(session)
+def test_the_summaries_of_settled_seasons_are_read_back_from_their_records_after_a_restart(
+    harness: SessionHarness,
+) -> None:
+    session = _investing(harness)
+    _settle_next(harness, session)
     before = session.control_room()
 
-    after = _open(path).control_room()
+    after = harness.open().control_room()
 
     assert after.seasons == before.seasons
     assert after.duration_curve == before.duration_curve
 
 
 @pytest.mark.usefixtures("no_demand_growth")
-def test_charts_over_seasons_show_at_most_the_last_eight(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
+def test_charts_over_seasons_show_at_most_the_last_eight(harness: SessionHarness) -> None:
+    session = _investing(harness)
     for _ in range(HISTORY_SEASONS + 1):
-        _settle_next(session)
+        _settle_next(harness, session)
 
     room = session.control_room()
 
@@ -149,16 +124,10 @@ def test_charts_over_seasons_show_at_most_the_last_eight(tmp_path: Path) -> None
     assert [emissions.complete for emissions in room.emissions] == [True, True, False]
 
 
-def test_an_open_vote_shows_in_the_carbon_tax_status_and_the_alarms(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
+def test_an_open_vote_shows_in_the_carbon_tax_status_and_the_alarms(harness: SessionHarness) -> None:
+    session = _investing(harness)
     session.set_levers(2, LeverChanges(carbon_tax_vote=True))
-    while session.checkpoint != Investment(round=2):
-        if isinstance(session.checkpoint, TradingPeriod) and session.settled_period != session.checkpoint:
-            session.advance()
-            job = session.start_settlement()
-            assert job is not None
-            session.finish_settlement(job, session.run_settlement(job))
-        session.advance()
+    harness.advance_to(session, Investment(round=2))
 
     room = session.control_room()
 
@@ -167,9 +136,9 @@ def test_an_open_vote_shows_in_the_carbon_tax_status_and_the_alarms(tmp_path: Pa
     assert [emissions.complete for emissions in room.emissions] == [True, False]
 
 
-def test_each_fuels_history_ends_with_this_seasons_price(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
-    _settle_next(session)
+def test_each_fuels_history_ends_with_this_seasons_price(harness: SessionHarness) -> None:
+    session = _investing(harness)
+    _settle_next(harness, session)
     session.advance()  # Summer opens.
 
     room = session.control_room()
@@ -184,12 +153,12 @@ def test_each_fuels_history_ends_with_this_seasons_price(tmp_path: Path) -> None
 
 
 @pytest.mark.usefixtures("no_demand_growth")
-def test_the_peak_is_each_seasons_in_its_trading_period_and_else_the_rounds(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
+def test_the_peak_is_each_seasons_in_its_trading_period_and_else_the_rounds(harness: SessionHarness) -> None:
+    session = _investing(harness)
     round_peak = session.control_room().capacity
     season_peaks = []
     for _ in SEASONS:
-        _settle_next(session)
+        _settle_next(harness, session)
         season_peaks.append(session.control_room().capacity)
 
     assert (round_peak.round, round_peak.season) == (1, None)
@@ -204,32 +173,23 @@ def test_the_peak_is_each_seasons_in_its_trading_period_and_else_the_rounds(tmp_
         assert outlook.round_all_tiers_peak == pytest.approx(round_peak.all_tiers_peak)
 
 
-def _advance_to(session: WorkshopSession, checkpoint: Investment | TradingPeriod) -> None:
-    """Advance to ``checkpoint``, settling each Trading period on the way."""
-    while session.checkpoint != checkpoint:
-        if isinstance(session.checkpoint, TradingPeriod) and session.settled_period != session.checkpoint:
-            session.advance()
-            job = session.start_settlement()
-            assert job is not None
-            session.finish_settlement(job, session.run_settlement(job))
-        session.advance()
-
-
 @pytest.mark.usefixtures("no_demand_growth")
-def test_a_seasonal_event_counts_towards_the_peak_while_planned_and_alarms_once_it_fires(tmp_path: Path) -> None:
-    calm = _investing(tmp_path / "calm.json")
-    cold = _investing(tmp_path / "cold.json")
+def test_a_seasonal_event_counts_towards_the_peak_while_planned_and_alarms_once_it_fires(
+    harness: SessionHarness, tmp_path: Path
+) -> None:
+    calm = _investing(harness)
+    cold = _investing(harness, tmp_path / "cold.json")
     cold.plan_event(2, PlannedEvent(event="climate.cold_snap", severity="major", season="winter"))
     magnitude = EVENTS["climate.cold_snap"].magnitude["major"]
     for session in (calm, cold):
-        _advance_to(session, Investment(round=2))
+        harness.advance_to(session, Investment(round=2))
 
     # Winter has the Round's highest demand, so a cold snap then raises the Round's peak by its whole magnitude.
     planned = cold.control_room()
     assert planned.capacity.must_serve_peak == pytest.approx(calm.control_room().capacity.must_serve_peak * magnitude)
     assert not any(alarm.kind == "event" and alarm.season == "winter" for alarm in planned.alarms)
 
-    _advance_to(cold, TradingPeriod(round=2, season="winter"))
+    harness.advance_to(cold, TradingPeriod(round=2, season="winter"))
     fired = cold.control_room()
 
     assert fired.capacity.season == "winter"
@@ -238,8 +198,8 @@ def test_a_seasonal_event_counts_towards_the_peak_while_planned_and_alarms_once_
     assert fired.alarms[0].season == "winter"
 
 
-def test_selected_facilities_count_towards_the_rounds_capacity(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
+def test_selected_facilities_count_towards_the_rounds_capacity(harness: SessionHarness) -> None:
+    session = _investing(harness)
     coal = CATALOG[FacilityId.COAL_BURNER].base_power_generation
     before = session.control_room().capacity.room.controllable
 
@@ -248,13 +208,15 @@ def test_selected_facilities_count_towards_the_rounds_capacity(tmp_path: Path) -
     assert session.control_room().capacity.room.controllable == pytest.approx(before + coal)
 
 
-def test_a_drought_cuts_hydros_capacity_in_its_season_and_in_the_rounds_outlook(tmp_path: Path) -> None:
-    calm = _investing(tmp_path / "calm.json")
-    dry = _investing(tmp_path / "dry.json")
+def test_a_drought_cuts_hydros_capacity_in_its_season_and_in_the_rounds_outlook(
+    harness: SessionHarness, tmp_path: Path
+) -> None:
+    calm = _investing(harness)
+    dry = _investing(harness, tmp_path / "dry.json")
     dry.plan_event(2, PlannedEvent(event="climate.drought", severity="major", season="summer"))
     for session in (calm, dry):
         session.select(1, FacilityId.SMALL_WATER_DAM)
-        _advance_to(session, Investment(round=2))
+        harness.advance_to(session, Investment(round=2))
     hydro = HYDRO_GUARANTEED_SHARE * CATALOG[FacilityId.SMALL_WATER_DAM].base_power_generation
 
     # The Round's outlook counts its driest season.
@@ -262,21 +224,21 @@ def test_a_drought_cuts_hydros_capacity_in_its_season_and_in_the_rounds_outlook(
         pytest.approx(hydro / 2)
     )
     for session in (calm, dry):
-        _advance_to(session, TradingPeriod(round=2, season="spring"))
+        harness.advance_to(session, TradingPeriod(round=2, season="spring"))
     # Each session draws its own weather, so only the parts that do not depend on it compare.
     assert dry.control_room().capacity.room.controllable == pytest.approx(
         calm.control_room().capacity.room.controllable
     )
     assert dry.control_room().capacity.room.total == pytest.approx(calm.control_room().capacity.room.total)
     for session in (calm, dry):
-        _advance_to(session, TradingPeriod(round=2, season="summer"))
+        harness.advance_to(session, TradingPeriod(round=2, season="summer"))
     assert calm.control_room().capacity.room.controllable - dry.control_room().capacity.room.controllable == (
         pytest.approx(hydro / 2)
     )
 
 
-def test_facilities_under_construction_do_not_count(tmp_path: Path) -> None:
-    session = _investing(tmp_path / "session.json")
+def test_facilities_under_construction_do_not_count(harness: SessionHarness) -> None:
+    session = _investing(harness)
     before = session.control_room().capacity.room
 
     # A nuclear reactor takes Rounds to build.
@@ -285,9 +247,9 @@ def test_facilities_under_construction_do_not_count(tmp_path: Path) -> None:
     assert session.control_room().capacity.room == before
 
 
-def test_a_room_with_nothing_built_is_sure_to_black_out(tmp_path: Path) -> None:
-    session = _open(tmp_path / "session.json")
-    enter(session, "p1")
+def test_a_room_with_nothing_built_is_sure_to_black_out(harness: SessionHarness) -> None:
+    session = harness.open()
+    harness.enter(session, "p1")
 
     outlook = session.control_room().capacity
 

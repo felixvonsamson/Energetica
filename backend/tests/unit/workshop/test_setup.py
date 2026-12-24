@@ -15,9 +15,8 @@ from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop import network as network_module
 from energetica.workshop.network import WorkshopNetwork
 from energetica.workshop.player import WORKSHOP_STARTING_BUDGET, WorkshopPlayer
+from energetica.workshop.seats import Seat, new_code, new_token
 from energetica.workshop.setup import NotAWorkshopRunError, open_workshop_run
-
-from ._seat_helpers import seat
 
 # The persistent world's per-network cap (`energetica.freeplay.constants`). Restated rather than
 # imported: this module tests Workshop, which may not import from the persistent world.
@@ -41,6 +40,11 @@ FREEPLAY_CONFIG = InstanceConfig.model_validate(
         "run": {"mode": "freeplay"},
     }
 )
+
+
+def seat(seat_id: int, name: str) -> Seat:
+    """A seat on its own, to join a network directly without a session."""
+    return Seat(seat_id=seat_id, name=name, team=None, code=new_code(), token=new_token())
 
 
 @pytest.fixture
