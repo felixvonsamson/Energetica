@@ -167,9 +167,9 @@ export interface paths {
         put?: never;
         /**
          * Enter
-         * @description Enter the Run. A seat gets a player in the shared Network the first time someone enters it, and the same
-         *     player every time after. The facilitator runs the session rather than plays, so is placed nowhere. A seat's first
-         *     entry tells every open page, so the facilitator sees the new player arrive.
+         * @description Enter the Run. A seat gets a player the first time someone enters it, and the same player every time after. The
+         *     facilitator runs the session rather than plays, so gets no player. A seat's first entry tells every open page, so
+         *     the facilitator sees the new player arrive.
          */
         post: operations["enter_api_v1_workshop_enter_post"];
         delete?: never;

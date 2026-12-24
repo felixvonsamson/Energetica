@@ -181,9 +181,9 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
 @router.post(":enter")
 async def enter(entrant: Entered, session: Session, request: Request) -> WorkshopEntryOut:
     """
-    Enter the Run. A seat gets a player in the shared Network the first time someone enters it, and the same
-    player every time after. The facilitator runs the session rather than plays, so is placed nowhere. A seat's first
-    entry tells every open page, so the facilitator sees the new player arrive.
+    Enter the Run. A seat gets a player the first time someone enters it, and the same player every time after. The
+    facilitator runs the session rather than plays, so gets no player. A seat's first entry tells every open page, so
+    the facilitator sees the new player arrive.
     """
     if entrant.seat is None:
         return WorkshopEntryOut(role="facilitator", player=None)
