@@ -41,7 +41,7 @@ from energetica.workshop.round_format import TradingFormat
 from energetica.workshop.round_plan import LeverChanges, with_levers
 from energetica.workshop.seasons import representative_week
 from energetica.workshop.seats import SEAT_COOKIE_NAME
-from energetica.workshop.session import Investment, TradingPeriod, WorkshopSession
+from energetica.workshop.session import Investment, Recap, SessionState, TradingPeriod, WorkshopSession
 from energetica.workshop.trading import TradingOutcome
 from energetica.workshop.votes import CARBON_TAX_RATE
 
@@ -1799,6 +1799,103 @@ def test_advancing_before_the_window_runs_out_closes_it_and_the_period_settles_i
 
         assert len(app.state.workshop_session.player(alice).trading_results) == 1
         assert client.post(ADVANCE_URL).json()["checkpoint"] == _checkpoint("trading_period", 1, "summer")
+
+
+# --- answers while the session changes (#1611) ----------------------------------------------
+
+
+def _closing_summer_out_of_gas(session_path: Path, harness: SessionHarness) -> tuple[int, Callable[..., object]]:
+    """A session whose summer is waiting to be settled, in which Alice ran out of gas in spring and will again. Returns
+    her seat, and the change that settles summer.
+    """
+    client, facilitator, alice = _fuel_trading(session_path, harness)
+    client.put(f"{FUEL_URL}/gas", json={"quantity": 1_000.0})
+    authenticate(client, facilitator)
+    _advance(client)  # settles spring and opens summer
+    authenticate(client, alice)
+    client.put(f"{FUEL_URL}/gas", json={"quantity": 2_000.0})
+    authenticate(client, facilitator)
+    client.post(ADVANCE_URL)  # closes summer's window
+    return alice, harness.settle_now
+
+
+def _recap_before_batteries_retire(session_path: Path, harness: SessionHarness) -> tuple[int, Callable[..., object]]:
+    """A session at the Recap of a full-season Round 1, in which Alice has no money left and owns batteries that retire
+    after it. Returns her seat, and the change that opens Round 2.
+    """
+    app, _, _, [alice] = _investing(
+        session_path, harness, "alice", levers=LeverChanges(trading_format="full_season", storage="all")
+    )
+    session: WorkshopSession = app.state.workshop_session
+    batteries = OwnedFacility(facility=FacilityId.LITHIUM_ION_BATTERIES, built_round=1)
+    harness.set_owned_facilities(session, alice, [batteries])
+    harness.set_stored_energy(session, alice, {FacilityId.LITHIUM_ION_BATTERIES: 100_000_000.0})
+    harness.set_cash(session, alice, 0.0)
+    session.advance()  # closes the Investment phase
+    # Set directly: playing a full-season Round through is slow.
+    harness.set_checkpoint(session, Recap(round=1))
+    # Saves the position set above.
+    session.create_seat("bob")
+    return alice, WorkshopSession.advance
+
+
+@pytest.mark.parametrize(
+    ("position", "url"),
+    [
+        (_closing_summer_out_of_gas, BALANCE_SHEET_URL.format(round=1)),
+        (_closing_summer_out_of_gas, FUEL_URL),
+        (_recap_before_batteries_retire, FLEET_URL),
+        (_recap_before_batteries_retire, SELECTION_URL),
+    ],
+    ids=["balance sheet", "fuel", "fleet", "selection"],
+)
+def test_an_answer_never_mixes_the_session_from_before_and_after_a_change(
+    session_path: Path,
+    harness: SessionHarness,
+    monkeypatch: pytest.MonkeyPatch,
+    position: Callable[[Path, SessionHarness], tuple[int, Callable[..., object]]],
+    url: str,
+) -> None:
+    alice, change = position(session_path, harness)
+    saved = session_path.read_bytes()
+
+    def reopen() -> tuple[TestClient, WorkshopSession]:
+        session_path.write_bytes(saved)
+        app = create_workshop_app(load_instance_config(), session_path=session_path, clock=harness.clock)
+        client = TestClient(app)
+        authenticate(client, alice)
+        return client, app.state.workshop_session
+
+    client, session = reopen()
+    before = client.get(url).json()
+    change(session)
+    after = client.get(url).json()
+    assert before != after
+
+    read_state = WorkshopSession.state.fget
+    assert read_state is not None
+    # Answer the request again and again, with the change happening right after its first look at the session, then
+    # right after its second, and so on until it looks too few times for the change to happen.
+    for change_after in range(1, 100):
+        client, session = reopen()
+        looks = 0
+
+        def look_then_change(self: WorkshopSession) -> SessionState:
+            nonlocal looks
+            state = read_state(self)
+            looks += 1
+            if looks == change_after:
+                change(self)
+            return state
+
+        with monkeypatch.context() as patched:
+            patched.setattr(WorkshopSession, "state", property(look_then_change))
+            answer = client.get(url).json()
+        if looks < change_after:
+            break
+        assert answer in (before, after)
+    else:
+        pytest.fail("the request never stopped looking at the session")
 
 
 # --- pushing changes to open pages ---------------------------------------------------------
