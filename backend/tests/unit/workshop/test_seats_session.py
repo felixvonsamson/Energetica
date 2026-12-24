@@ -15,7 +15,7 @@ from energetica.workshop.session import (
     SeatNameTakenError,
 )
 
-from ...workshop_harness import SessionHarness, workshop_config
+from ..._workshop_harness import SessionHarness, workshop_config
 
 TEAMS = [{"name": "Axpo", "members": ["a"]}, {"name": "Romande", "members": ["b"]}]
 

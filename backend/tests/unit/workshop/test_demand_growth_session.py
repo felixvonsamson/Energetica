@@ -12,7 +12,7 @@ from energetica.workshop.facilities import FacilityId
 from energetica.workshop.round_plan import PlannedEvent
 from energetica.workshop.session import Recap, TradingPeriod, WorkshopSession
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 PLAYERS = 2
 BASE_AMPLITUDE = PER_PLAYER_BASE_AMPLITUDE * PLAYERS

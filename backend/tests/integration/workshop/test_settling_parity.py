@@ -19,7 +19,7 @@ from energetica.workshop.facilities import FacilityId, Fuel
 from energetica.workshop.round_plan import LeverChanges
 from energetica.workshop.session import Investment, TradingPeriod, WorkshopSession
 
-from ...workshop_harness import WORKSHOP_CONFIG, Clock, SessionHarness
+from ..._workshop_harness import WORKSHOP_CONFIG, Clock, SessionHarness
 
 
 def _play(session: WorkshopSession, clock: Clock, settle: Callable[[WorkshopSession], object]) -> list[dict]:

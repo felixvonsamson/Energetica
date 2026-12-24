@@ -17,7 +17,7 @@ from energetica.workshop.session import (
 )
 from energetica.workshop.weather import NORMAL_OUTPUT, season_output
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 
 def _session(harness: SessionHarness) -> WorkshopSession:

@@ -14,7 +14,7 @@ from energetica.workshop.session import (
 )
 from energetica.workshop.unlocks import Unlock
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 # With four players, nuclear's threshold is two starting budgets: 100,000,000. One nuclear reactor costs 53,000,000 in
 # a 3-Round session, so two cross it and one does not.

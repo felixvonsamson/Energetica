@@ -17,7 +17,7 @@ from energetica.workshop.player import WORKSHOP_STARTING_BUDGET, WorkshopPlayer
 from energetica.workshop.session import WorkshopSession
 from energetica.workshop.setup import NotAWorkshopRunError, workshop_run
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 # The persistent world's per-network cap (`energetica.freeplay.constants`). Restated rather than
 # imported: this module tests Workshop, which may not import from the persistent world.

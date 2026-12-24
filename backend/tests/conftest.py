@@ -15,7 +15,7 @@ accounts, so it used to take half the suite's run time. Hashing and checking sti
 bcrypt code; only the cost factor stored in the hash changes.
 
 The `harness` fixture gives a test of a Workshop session the shared
-:class:`~tests.workshop_harness.SessionHarness`.
+:class:`~tests._workshop_harness.SessionHarness`.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from energetica.identity.lobby_service_client import BASE_URL, LobbyServiceClien
 from lobby_service.app import create_service_app
 from lobby_service.schema import upgrade_database
 
-from .workshop_harness import SessionHarness
+from ._workshop_harness import SessionHarness
 
 
 @pytest.fixture(autouse=True)

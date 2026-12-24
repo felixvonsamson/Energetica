@@ -21,7 +21,7 @@ from energetica.workshop.round_plan import LeverChanges, PlannedEvent
 from energetica.workshop.seasons import SEASONS
 from energetica.workshop.session import Investment, TradingPeriod, WorkshopSession
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 
 def _investing(harness: SessionHarness, path: Path | None = None) -> WorkshopSession:

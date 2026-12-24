@@ -25,7 +25,7 @@ from energetica.workshop.session import (
     WorkshopSession,
 )
 
-from ...workshop_harness import SessionHarness, constructed_player, workshop_config
+from ..._workshop_harness import SessionHarness, constructed_player, workshop_config
 
 # A session file written by the code from before the session state existed (commit 37d61d84), and never to be
 # regenerated: it stands for the workshops in progress when a new version is deployed. The session is in Round 3's

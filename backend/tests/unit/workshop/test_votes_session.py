@@ -19,7 +19,7 @@ from energetica.workshop.session import (
 )
 from energetica.workshop.votes import CARBON_TAX_RATE, VoteOutcome
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 
 def _session(harness: SessionHarness, *, round_count: int = 3, players: int = 3) -> WorkshopSession:

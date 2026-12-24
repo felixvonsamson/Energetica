@@ -26,7 +26,7 @@ from energetica.workshop.session import (
     WorkshopSession,
 )
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 # Enough to keep the grid up for one player, so that no blackout resets their cash.
 FLEET = [

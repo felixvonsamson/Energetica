@@ -12,7 +12,7 @@ from energetica.workshop.facilities import FacilityId
 from energetica.workshop.session import Finished, NotOnATeamError
 from energetica.workshop.trading import FacilityPerformance, TradingResult
 
-from ...workshop_harness import SessionHarness, workshop_config
+from ..._workshop_harness import SessionHarness, workshop_config
 
 AXPO = {"name": "Axpo", "members": ["laufenbourg", "regensdorf"]}
 ROMANDE = {"name": "Romande Energie", "members": ["romanel", "veytaux"]}

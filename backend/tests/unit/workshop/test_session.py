@@ -74,7 +74,7 @@ from energetica.workshop.trading import RATIONING, Bidder, TradingOutcome, deman
 from energetica.workshop.unlocks import Unlock
 from energetica.workshop.weather import representative_weather
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 
 FREEPLAY_CONFIG = InstanceConfig.model_validate(
     {

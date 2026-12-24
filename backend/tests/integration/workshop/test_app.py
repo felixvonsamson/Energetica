@@ -45,7 +45,7 @@ from energetica.workshop.session import Investment, Recap, SessionState, Trading
 from energetica.workshop.trading import TradingOutcome
 from energetica.workshop.votes import CARBON_TAX_RATE
 
-from ...workshop_harness import SessionHarness
+from ..._workshop_harness import SessionHarness
 from .. import _session_helpers
 from .. import _socketio_helpers as socket
 from .._session_helpers import grant_facilitator, make_account

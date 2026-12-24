@@ -13,7 +13,7 @@ from energetica.workshop.player import round_start_money
 from energetica.workshop.score import Score, ranked, ranked_teams, residual_value, score
 from energetica.workshop.trading import FacilityPerformance, TradingResult
 
-from ...workshop_harness import constructed_player
+from ..._workshop_harness import constructed_player
 
 GAS = FacilityId.GAS_BURNER  # lifetime 3, no construction lag
 NUCLEAR = FacilityId.NUCLEAR_REACTOR  # lifetime 6, construction lag 1

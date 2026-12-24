@@ -135,12 +135,16 @@ Shared fixtures live in `conftest.py` files, which pytest applies to every test 
 
 - `backend/tests/conftest.py` applies to every test. Two fixtures run automatically: one puts `engine.serve_local`
   back after each test, and one makes password hashing cheap. Request `lobby_service` for a real lobby
-  service over a fresh `lobby.db`, and `no_demand_growth` to keep Workshop demand flat between Rounds.
+  service over a fresh `lobby.db`, `no_demand_growth` to keep Workshop demand flat between Rounds, and `harness` to
+  drive a Workshop session.
 - `backend/tests/integration/conftest.py` gives every integration test a lobby service automatically.
 
 Helper module names start with an underscore to set them apart from test files. Import them with a relative
 import:
 
+- `backend/tests/_workshop_harness.py` has the `SessionHarness` that the `harness` fixture provides. It opens a
+  Workshop session, moves its clock, settles its Trading periods and sets up a starting position, so that tests never
+  write the session's attributes themselves.
 - `backend/tests/integration/_session_helpers.py` creates accounts through the lobby service and logs a `TestClient`
   in as one of them: `make_account`, `authenticate`, `join` and `grant_facilitator`.
 - `backend/tests/integration/_socketio_helpers.py` connects a `TestClient` to an app's Socket.IO server.
