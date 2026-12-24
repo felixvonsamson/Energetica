@@ -2068,7 +2068,7 @@ class WorkshopSession:
 
         Each player's prices are recorded, holding the prices of the facility types they had operating
         (#1002). Each player is paid what it made, less any revenue tax a climate event took (#1012) and the fuel it
-        paid for (:meth:`_fuel_payment`), and pays or gets back any carbon tax (#1015,
+        paid for (:func:`_fuel_payment`), and pays or gets back any carbon tax (#1015,
         :mod:`~energetica.workshop.carbon_tax`). Their storage keeps the energy it ends with, and a player with anything
         operating gets a result. A player with nothing operating gets no price record, and gets a result only to hold
         their share of a carbon tax. One who joined while the period was being simulated gets neither. If the

@@ -63,9 +63,9 @@ async function enterWorkshop(): Promise<WorkshopEntry | null> {
 /**
  * The visitor's entry into the Run: their role, and their player if they play.
  *
- * Entering is a POST because it places a player into the Network, but it is
- * safe to repeat (the same player comes back), so it is read like `/auth/me`:
- * once, and again only when invalidated.
+ * Entering is a POST because it gives the seat a player the first time, but it
+ * is safe to repeat (the same player comes back), so it is read like
+ * `/auth/me`: once, and again only when invalidated.
  */
 export function useWorkshopEntry() {
     return useQuery({
