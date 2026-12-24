@@ -121,7 +121,12 @@ def _own_player(entrant: Entrant, session: WorkshopSession) -> WorkshopPlayer | 
 
 
 def get_player(entrant: Entered, session: Session) -> WorkshopPlayer:
-    """The calling seat's player. The facilitator, or a seat that has not entered the Run yet, is refused."""
+    """
+    The calling seat's player. The facilitator, or a seat that has not entered the Run yet, is refused.
+
+    This is the player as they were when the request came in. A change to the session replaces its players, so a route
+    that makes one answers with :func:`_player_now`.
+    """
     player = _own_player(entrant, session)
     if player is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=IdentityErrorCode.USER_IS_NOT_A_PLAYER)
@@ -129,6 +134,11 @@ def get_player(entrant: Entered, session: Session) -> WorkshopPlayer:
 
 
 Player = Annotated[WorkshopPlayer, Depends(get_player)]
+
+
+def _player_now(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopPlayer:
+    """``player`` as they are now, after a change to the session."""
+    return session.state.players[player.seat_id]
 
 
 def check_phases_now(request: Request) -> None:
@@ -545,7 +555,7 @@ async def add_to_selection(
     """
     await run_in_threadpool(session.select, player.seat_id, pick.facility)
     await invalidate_control_room(request.app)
-    return _selection_out(player, session)
+    return _selection_out(_player_now(player, session), session)
 
 
 @router.delete("/selection/{facility}")
@@ -557,7 +567,7 @@ async def remove_from_selection(
     """
     await run_in_threadpool(session.deselect, player.seat_id, facility)
     await invalidate_control_room(request.app)
-    return _selection_out(player, session)
+    return _selection_out(_player_now(player, session), session)
 
 
 def _prices_out(player: WorkshopPlayer) -> WorkshopPricesOut:
@@ -584,7 +594,7 @@ async def set_price(
     """
     await run_in_threadpool(session.set_price, player.seat_id, facility, side, new.price)
     await invalidate_market_prices(request.app)
-    return _prices_out(player)
+    return _prices_out(_player_now(player, session))
 
 
 def _fuel_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopFuelOut:
@@ -646,7 +656,7 @@ async def set_fuel_order(player: Player, session: Session, fuel: Fuel, order: Wo
     take their stock over the stockpile limit is cut down to fit.
     """
     await run_in_threadpool(session.set_fuel_order, player.seat_id, fuel, order.quantity)
-    return _fuel_out(player, session)
+    return _fuel_out(_player_now(player, session), session)
 
 
 def _period_record(session: WorkshopSession, round_number: int, season: Season) -> TradingPeriodRecord:
@@ -881,7 +891,7 @@ async def take_loan(player: Player, session: Session) -> WorkshopLoanOut:
     open, in any Round but the last, and once per session.
     """
     await run_in_threadpool(session.take_loan, player.seat_id)
-    return _loan_out(player, session)
+    return _loan_out(_player_now(player, session), session)
 
 
 @router.delete("/loan")
@@ -890,4 +900,4 @@ async def cancel_loan(player: Player, session: Session) -> WorkshopLoanOut:
     selection still fits their cash without the loan.
     """
     await run_in_threadpool(session.cancel_loan, player.seat_id)
-    return _loan_out(player, session)
+    return _loan_out(_player_now(player, session), session)

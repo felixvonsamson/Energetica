@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
+from types import NoneType
 
 import pytest
+from pydantic import BaseModel
 
-from energetica.workshop.facilities import FacilityId
+from energetica.workshop.facilities import FacilityId, Fuel
 from energetica.workshop.fleet import OwnedFacility
 from energetica.workshop.round_plan import LeverChanges, PlannedEvent
-from energetica.workshop.session import Investment, TradingPeriod
+from energetica.workshop.session import Checkpoint, Investment, PhaseTimers, TradingPeriod, WorkshopSession
 
 from ...workshop_harness import SessionHarness, constructed_player, workshop_config
 
@@ -118,3 +121,148 @@ def test_new_players_do_not_share_what_they_hold(harness: SessionHarness) -> Non
 
     assert session.state.players[1].owned_facilities
     assert not session.state.players[2].owned_facilities
+
+
+HEATWAVE = PlannedEvent(event="climate.heatwave", severity="major", season="summer")
+
+
+def _open_for_every_change(harness: SessionHarness) -> WorkshopSession:
+    """A session in Round 2's Investment phase, with a vote held, manual fuel, two players and an empty seat."""
+    session = harness.open(workshop_config(TEAMS))
+    for name in ("alice", "bob"):
+        harness.enter(session, name)
+    harness.seat(session, "carol")
+    session.set_levers(1, LeverChanges(fuel_procurement="manual"))
+    session.set_levers(2, LeverChanges(carbon_tax_vote=True))
+    session.plan_event(3, HEATWAVE)
+    harness.advance_to(session, Investment(round=1))
+    session.select(1, FacilityId.COAL_BURNER)
+    harness.advance_to(session, Investment(round=2))
+    session.take_loan(2)
+    session.select(1, FacilityId.COAL_BURNER)
+    return session
+
+
+IN_INVESTMENT = Investment(round=2)
+IN_PRICE_SETTING = TradingPeriod(round=2, season="spring")
+
+# Every action that makes a single change, with the checkpoint it is taken at.
+SINGLE_CHANGES: dict[str, tuple[Checkpoint, Callable[[WorkshopSession], object]]] = {
+    "select": (IN_INVESTMENT, lambda session: session.select(2, FacilityId.COAL_BURNER)),
+    "deselect": (IN_INVESTMENT, lambda session: session.deselect(1, FacilityId.COAL_BURNER)),
+    "take_loan": (IN_INVESTMENT, lambda session: session.take_loan(1)),
+    "cancel_loan": (IN_INVESTMENT, lambda session: session.cancel_loan(2)),
+    "cast_ballot": (IN_INVESTMENT, lambda session: session.cast_ballot(1, "yes")),
+    "set_price": (IN_PRICE_SETTING, lambda session: session.set_price(1, FacilityId.COAL_BURNER, "sell", 95.0)),
+    "set_fuel_order": (IN_PRICE_SETTING, lambda session: session.set_fuel_order(1, Fuel.COAL, 1.0)),
+    "join": (IN_INVESTMENT, lambda session: session.join(3)),
+    "create_seat": (IN_INVESTMENT, lambda session: session.create_seat("dave", team="Axpo")),
+    "set_levers": (IN_INVESTMENT, lambda session: session.set_levers(3, LeverChanges(fuel_procurement="automatic"))),
+    "plan_event": (
+        IN_INVESTMENT,
+        lambda session: session.plan_event(3, HEATWAVE.model_copy(update={"severity": "minor"})),
+    ),
+    "unplan_event": (IN_INVESTMENT, lambda session: session.unplan_event(3, HEATWAVE.event, HEATWAVE.season)),
+    "set_timers": (IN_INVESTMENT, lambda session: session.set_timers(PhaseTimers(investment_minutes=20))),
+    "set_bonus_multipliers": (IN_INVESTMENT, lambda session: session.set_bonus_multipliers({"Axpo": 1.5})),
+    "add_round": (IN_INVESTMENT, lambda session: session.add_round()),
+    "extend_phase": (IN_INVESTMENT, lambda session: session.extend_phase(timedelta(minutes=2))),
+}
+
+
+@pytest.mark.parametrize("action", SINGLE_CHANGES)
+def test_a_change_replaces_the_session_state_and_leaves_the_one_before_as_it_was(
+    harness: SessionHarness, action: str
+) -> None:
+    session = _open_for_every_change(harness)
+    checkpoint, change = SINGLE_CHANGES[action]
+    harness.advance_to(session, checkpoint)
+    before = session.state
+    content_before = before.model_dump_json()
+
+    change(session)
+
+    assert session.state != before
+    assert before.model_dump_json() == content_before
+    assert harness.open(workshop_config(TEAMS)).state == session.state
+
+
+@pytest.mark.parametrize("action", SINGLE_CHANGES)
+def test_a_change_that_cannot_be_saved_leaves_the_session_state_as_it_was(harness: SessionHarness, action: str) -> None:
+    session = _open_for_every_change(harness)
+    checkpoint, change = SINGLE_CHANGES[action]
+    harness.advance_to(session, checkpoint)
+    before = session.state
+    content_before = before.model_dump_json()
+
+    harness.fail_next_save()
+    with pytest.raises(OSError, match="disk full"):
+        change(session)
+
+    assert session.state is before
+    assert before.model_dump_json() == content_before
+    # The session still works: the same change goes through once it can be saved.
+    change(session)
+    assert session.state != before
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "cast_ballot",
+        "set_price",
+        "set_fuel_order",
+        "join",
+        "set_levers",
+        "plan_event",
+        "unplan_event",
+        "set_timers",
+        "set_bonus_multipliers",
+    ],
+)
+def test_a_change_that_leaves_the_session_state_equal_is_not_saved(harness: SessionHarness, action: str) -> None:
+    session = _open_for_every_change(harness)
+    checkpoint, change = SINGLE_CHANGES[action]
+    harness.advance_to(session, checkpoint)
+    change(session)
+    before = session.state
+
+    # Fails if anything is saved.
+    harness.fail_next_save()
+    change(session)
+
+    assert session.state is before
+
+
+def _shared_mutable_values(one: object, other: object, path: str) -> list[str]:
+    """Where ``one`` and ``other``, a session state from before a change and one from after it, hold the same object
+    that can be changed in place.
+    """
+    if isinstance(one, (str, int, float, tuple, NoneType)):
+        return []
+    if isinstance(one, BaseModel) and one.model_config.get("frozen"):
+        return []
+    if one is other:
+        return [path]
+    pairs: list[tuple[object, object, object]]
+    if isinstance(one, BaseModel):
+        pairs = [(name, value, getattr(other, name)) for name, value in one]
+    elif isinstance(one, dict) and isinstance(other, dict):
+        pairs = [(key, value, other[key]) for key, value in one.items()]
+    elif isinstance(one, list) and isinstance(other, list):
+        pairs = list(zip(range(len(one)), one, other, strict=False))
+    else:
+        return [f"{path} holds a {type(one).__name__}, which this check does not know"]
+    return [shared for name, a, b in pairs for shared in _shared_mutable_values(a, b, f"{path}.{name}")]
+
+
+def test_a_change_shares_nothing_that_can_change_with_the_state_before_it(harness: SessionHarness) -> None:
+    """Guards the working copy of a transaction against a new field whose content it does not copy."""
+    shutil.copy(SAVED_V2, harness.path)
+    session = harness.open(workshop_config(TEAMS))
+    before = session.state
+
+    session.set_timers(PhaseTimers(investment_minutes=20))
+
+    assert session.state is not before
+    assert _shared_mutable_values(before, session.state, "state") == []

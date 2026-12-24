@@ -82,7 +82,8 @@ import random
 import secrets
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -654,6 +655,13 @@ def _from_list(entry: type[Seat] | type[WorkshopPlayer]) -> BeforeValidator:
 _AS_LIST = PlainSerializer(lambda by_seat_id: list(by_seat_id.values()))
 
 
+def _with_own_containers[M: BaseModel](model: M) -> M:
+    """A copy of ``model`` whose fields' lists and dictionaries are its own, holding the same contents."""
+    return model.model_copy(
+        update={name: value.copy() for name, value in model if isinstance(value, (list, dict))},
+    )
+
+
 class SessionState(BaseModel):
     """Everything a session saves. Its JSON is the session's file.
 
@@ -667,7 +675,7 @@ class SessionState(BaseModel):
     # A random id that tells this session apart from any earlier one of the same Run, whose seat ids it reuses.
     session_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
     # The Run's seats by id, in the order they were created (ADR-0012). A seat gets a player the first time someone
-    # enters it. Never changed in place, only replaced, so lookups can read it without the session's lock.
+    # enters it.
     seats: Annotated[dict[int, Seat], _from_list(Seat), _AS_LIST] = Field(default_factory=dict)
     # The id the next seat gets. Ids are never reused, so this is not worked out from the seats.
     next_seat_id: int = Field(default=1, ge=1)
@@ -736,6 +744,14 @@ class SessionState(BaseModel):
             if missing:
                 raise ValueError(f"the saved {type(saved).__name__} has no {', '.join(sorted(missing))}")
         return state
+
+    def working_copy(self) -> Self:
+        """A copy to change without changing this state. Its lists and dictionaries are its own, and so are its players
+        and theirs. What they hold is shared, since none of it ever changes in place.
+        """
+        copy = _with_own_containers(self)
+        copy.players = {seat_id: _with_own_containers(player) for seat_id, player in self.players.items()}
+        return copy
 
     @field_validator("plans")
     @classmethod
@@ -860,7 +876,12 @@ class WorkshopSession:
 
     @property
     def state(self) -> SessionState:
-        """Everything the session saves, as one value. Callers only read it: the session alone changes it."""
+        """Everything the session saves, as one value. Callers only read it: the session alone changes it.
+
+        Each change that goes through :meth:`_transaction` replaces the whole value and leaves the one before as it
+        was, so reading it needs no lock, and a caller that keeps it keeps the state from before the change. Advancing
+        and settling still change it in place (#1616).
+        """
         return self._state
 
     @property
@@ -926,31 +947,21 @@ class WorkshopSession:
         name = name.strip()
         if not name or len(name) > SEAT_NAME_MAX_LENGTH:
             raise ValueError(f"a seat's name must hold more than spaces, and at most {SEAT_NAME_MAX_LENGTH} characters")
-        with self._lock:
-            if any(name_key(seat.name) == name_key(name) for seat in self.state.seats.values()):
+        with self._transaction() as state:
+            if any(name_key(seat.name) == name_key(name) for seat in state.seats.values()):
                 raise SeatNameTakenError(f"a seat is already named {name!r}")
             team_names = None if self.teams is None else {team.name for team in self.teams}
             if team is None and team_names is not None:
                 raise NotOnATeamError(f"the seat {name!r} needs a team, since the Run has teams")
             if team is not None and (team_names is None or team not in team_names):
                 raise NoSuchTeamError(f"the Run has no team named {team!r}")
-            codes = {seat.code for seat in self.state.seats.values()}
+            codes = {seat.code for seat in state.seats.values()}
             code = new_code()
             while code in codes:
                 code = new_code()
-            seat = Seat(seat_id=self.state.next_seat_id, name=name, team=team, code=code, token=new_token())
-            before = self.state.seats
-            # A new dictionary rather than a change to the one in place, so that a lookup reading the seats on another
-            # thread, without the lock, never sees the dictionary change size under it.
-            self.state.seats = {**before, seat.seat_id: seat}
-            self.state.next_seat_id += 1
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the seat, so the session matches the file.
-                self.state.seats = before
-                self.state.next_seat_id -= 1
-                raise
+            seat = Seat(seat_id=state.next_seat_id, name=name, team=team, code=code, token=new_token())
+            state.seats[seat.seat_id] = seat
+            state.next_seat_id += 1
             return seat
 
     def current_round(self) -> int:
@@ -1114,65 +1125,62 @@ class WorkshopSession:
         time has run out. A closed window is never reopened, since what follows it may already rely
         on it being closed.
         """
-        with self._lock:
-            if self.phase_timer is None or not self.phase_timer.is_active(self.clock()):
+        with self._transaction() as state:
+            if state.phase_timer is None or not state.phase_timer.is_active(self.clock()):
                 raise NoPhaseRunningError("no phase is running")
-            phase_timer = self.phase_timer.extended(by)
-            self._save(self.checkpoint, phase_timer)
-            self.phase_timer = phase_timer
-            return phase_timer
+            state.phase_timer = state.phase_timer.extended(by)
+            return state.phase_timer
 
     def select(self, seat_id: int, facility: FacilityId) -> None:
         """Add one ``facility`` to the player's selection, to be bought when the Investment phase closes."""
-        with self._lock:
+        with self._transaction() as state:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
             if facility not in {offered.id for offered in self.offered_facilities()}:
                 raise FacilityNotOfferedError(f"{facility} is not offered")
-            player = self.state.players[seat_id]
+            player = state.players[seat_id]
             if player.at_limit(facility):
                 raise FacilityLimitReachedError(f"the player already has as many {facility} as allowed")
             if player.selection_cost(self.facility_prices()) + self.facility_price(facility) > player.money:
                 raise NotEnoughMoneyError("the selection would cost more than the player has")
-            self._set_selection(player, [*player.selection, facility])
+            player.selection.append(facility)
 
     def deselect(self, seat_id: int, facility: FacilityId) -> None:
         """Take one ``facility`` out of the player's selection: the copy picked last."""
-        with self._lock:
+        with self._transaction() as state:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
-            player = self.state.players[seat_id]
+            player = state.players[seat_id]
             if facility not in player.selection:
                 raise NotSelectedError(f"{facility} is not selected")
-            selection = list(player.selection)
-            del selection[len(selection) - 1 - selection[::-1].index(facility)]
-            self._set_selection(player, selection)
+            del player.selection[len(player.selection) - 1 - player.selection[::-1].index(facility)]
 
     def take_loan(self, seat_id: int) -> None:
         """Lend the player :data:`~energetica.workshop.loan.LOAN_AMOUNT`, added to their cash straight away (#1225).
 
         Only while the Investment phase is open, in any Round but the last, and once per session.
         """
-        with self._lock:
+        with self._transaction() as state:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
             round_number = self.current_round()
-            if round_number >= self.round_count:
+            if round_number >= state.round_count:
                 raise LoanLastRoundError("no Round is left to pay the loan back in")
-            player = self.state.players[seat_id]
+            player = state.players[seat_id]
             if player.loan is not None:
                 raise LoanTakenError("the player has already taken the loan")
-            self._set_loan(player, Loan(round=round_number), player.money + LOAN_AMOUNT)
+            player.loan = Loan(round=round_number)
+            player.money += LOAN_AMOUNT
 
     def cancel_loan(self, seat_id: int) -> None:
         """Take back the loan the player took in this Investment phase (#1225).
 
         Only while the phase is open, and only if the player's selection still fits their cash without the loan.
         """
-        with self._lock:
+        with self._transaction() as state:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
-            player = self.state.players[seat_id]
+            player = state.players[seat_id]
             if player.loan is None:
                 raise NoLoanError("the player has not taken the loan")
             if player.loan.round != self.current_round():
@@ -1180,29 +1188,7 @@ class WorkshopSession:
             money = player.money - LOAN_AMOUNT
             if player.selection_cost(self.facility_prices()) > money:
                 raise LoanNeededError("the selection would cost more than the player has without the loan")
-            self._set_loan(player, None, money)
-
-    def _set_loan(self, player: WorkshopPlayer, loan: Loan | None, money: float) -> None:
-        """Give ``player`` the loan ``loan`` and the cash ``money``, and save them. The caller holds the lock."""
-        before = player.loan, player.money
-        player.loan, player.money = loan, money
-        try:
-            self._save(self.checkpoint, self.phase_timer)
-        except BaseException:
-            # Undo the change, so the session matches the file.
-            player.loan, player.money = before
-            raise
-
-    def _set_selection(self, player: WorkshopPlayer, selection: list[FacilityId]) -> None:
-        """Give ``player`` the selection ``selection`` and save it. The caller holds the lock."""
-        before = player.selection
-        player.selection = selection
-        try:
-            self._save(self.checkpoint, self.phase_timer)
-        except BaseException:
-            # Undo the change, so the session matches the file.
-            player.selection = before
-            raise
+            player.loan, player.money = None, money
 
     def buy_selections(self) -> bool:
         """Buy every player's selection if the Investment phase's time has run out, and return whether
@@ -1465,7 +1451,7 @@ class WorkshopSession:
         A price must lie between :data:`~energetica.workshop.prices.PRICE_FLOOR` and
         :data:`~energetica.workshop.prices.PRICE_CEILING`, both included.
         """
-        with self._lock:
+        with self._transaction() as state:
             if not self.price_setting_open():
                 raise PriceSettingClosedError("the price-setting window is not open")
             if not (math.isfinite(price) and price >= PRICE_FLOOR):
@@ -1474,15 +1460,8 @@ class WorkshopSession:
                 raise PriceAboveCeilingError(f"{price} is above the price ceiling of {PRICE_CEILING}")
             if side == "buy" and not is_storage(facility):
                 raise NotStorageError(f"{facility} is not storage, so it does not buy")
-            player = self.state.players[seat_id]
-            before = player.prices
-            player.prices = before.with_price(facility, side, price)
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the change, so the session matches the file.
-                player.prices = before
-                raise
+            player = state.players[seat_id]
+            player.prices = player.prices.with_price(facility, side, price)
 
     def set_fuel_order(self, seat_id: int, fuel: Fuel, quantity: float) -> float:
         """Set how much ``fuel`` the player buys when the price-setting window closes, in kg, and return the
@@ -1491,26 +1470,19 @@ class WorkshopSession:
 
         A quantity that would take the player's stock over the stockpile limit is cut down to fit.
         """
-        with self._lock:
+        with self._transaction() as state:
             if not self.price_setting_open():
                 raise PriceSettingClosedError("the price-setting window is not open")
             if self.fuel_procurement != "manual":
                 raise FuelNotManualError("fuel procurement is automatic")
             if not (math.isfinite(quantity) and quantity >= 0):
                 raise InvalidFuelQuantityError(f"{quantity} is not a quantity of fuel")
-            player = self.state.players[seat_id]
+            player = state.players[seat_id]
             needs = self.fuel_needs(player, self.current_round())
             if fuel not in needs:
                 raise FuelNotBurnedError(f"no operating facility of the player burns {fuel}")
             quantity = capped_order(quantity, stock=player.fuel_stock.get(fuel, 0.0), need=needs[fuel])
-            before = player.fuel_order
-            player.fuel_order = {**before, fuel: quantity}
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the change, so the session matches the file.
-                player.fuel_order = before
-                raise
+            player.fuel_order[fuel] = quantity
             return quantity
 
     def events_view(self) -> EventsView:
@@ -1828,14 +1800,15 @@ class WorkshopSession:
         :class:`NoVoteInRoundOneError`, nor once a carbon tax has passed, which raises :class:`CarbonTaxPassedError`.
         A refused change changes nothing.
         """
-        with self._lock:
+        with self._transaction() as state:
             self._check_editable(round_number)
             if changes.carbon_tax_vote:
                 if round_number == 1:
                     raise NoVoteInRoundOneError("Round 1 holds no vote")
-                if carbon_tax_since(self.vote_outcomes) is not None:
+                if carbon_tax_since(state.vote_outcomes) is not None:
                     raise CarbonTaxPassedError("a carbon tax has passed already")
-            return self._set_plans(with_levers(self.plans, round_number, changes))
+            before, state.plans = state.plans, with_levers(state.plans, round_number, changes)
+            return state.plans != before
 
     def plan_event(self, round_number: int, planned: PlannedEvent) -> bool:
         """Plan an event for Round ``round_number``, in place of any planned for the same slot. Returns whether the
@@ -1846,23 +1819,23 @@ class WorkshopSession:
         :class:`~energetica.workshop.events.InvalidPickError` if the pick is not one the facilitator can make, or
         lacks the season a seasonal event needs.
         """
-        with self._lock:
+        with self._transaction() as state:
             self._check_editable(round_number)
             if round_number == 1:
                 raise NoEventsInRoundOneError("Round 1 holds no events")
-            plans = list(self.plans)
-            plans[round_number - 1] = with_event(plans[round_number - 1], planned)
-            return self._set_plans(plans)
+            before = state.plans[round_number - 1]
+            state.plans[round_number - 1] = with_event(before, planned)
+            return state.plans[round_number - 1] != before
 
     def unplan_event(self, round_number: int, event_id: str, season: Season | None) -> bool:
         """Drop the event ``event_id`` planned for Round ``round_number``'s ``season``, or for the Round if None.
         Returns whether it was planned. Raises like :meth:`plan_event`.
         """
-        with self._lock:
+        with self._transaction() as state:
             self._check_editable(round_number)
-            plans = list(self.plans)
-            plans[round_number - 1] = without_event(plans[round_number - 1], event_id, season)
-            return self._set_plans(plans)
+            before = state.plans[round_number - 1]
+            state.plans[round_number - 1] = without_event(before, event_id, season)
+            return state.plans[round_number - 1] != before
 
     def add_round(self) -> None:
         """Add a Round after the last one (#1298). Its plan copies the last Round's levers, without its events, and
@@ -1871,20 +1844,13 @@ class WorkshopSession:
 
         Raises :class:`LastRecapOpenError` once the last Round's Recap has opened, since it shows the final scores.
         """
-        with self._lock:
-            if recap_open(self.checkpoint, self.round_count):
+        with self._transaction() as state:
+            if recap_open(state.checkpoint, state.round_count):
                 raise LastRecapOpenError("the last Round's Recap has opened")
-            before = self.round_count, self.price_round_count, self.plans
-            self.round_count += 1
-            if isinstance(self.checkpoint, NotStarted):
-                self.price_round_count = self.round_count
-            self.plans = [*self.plans, RoundPlan(levers=self.plans[-1].levers)]
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the change, so the session matches the file.
-                self.round_count, self.price_round_count, self.plans = before
-                raise
+            state.round_count += 1
+            if isinstance(state.checkpoint, NotStarted):
+                state.price_round_count = state.round_count
+            state.plans.append(RoundPlan(levers=state.plans[-1].levers))
 
     def _check_editable(self, round_number: int) -> None:
         """Raise unless the session has Round ``round_number`` and its plan is not locked. The caller holds the lock."""
@@ -1892,21 +1858,6 @@ class WorkshopSession:
             raise NoSuchRoundError(f"the session has no Round {round_number}")
         if round_number <= self.locked_rounds():
             raise RoundLockedError(f"Round {round_number}'s plan is locked")
-
-    def _set_plans(self, plans: list[RoundPlan]) -> bool:
-        """Replace the plans with ``plans`` and save them, unless they are the same, and return whether they changed.
-        The caller holds the lock.
-        """
-        if plans == self.plans:
-            return False
-        before, self.plans = self.plans, plans
-        try:
-            self._save(self.checkpoint, self.phase_timer)
-        except BaseException:
-            # Undo the change, so the session matches the file.
-            self.plans = before
-            raise
-        return True
 
     def _fire_events(self, checkpoint: Checkpoint) -> Callable[[], None]:
         """Fire the events planned for ``checkpoint``, if it is a boundary, without saving. Returns what undoes it.
@@ -1964,19 +1915,12 @@ class WorkshopSession:
 
         Raises :class:`InvestmentClosedError` if it is not, and :class:`NoVoteError` if the Round holds no vote.
         """
-        with self._lock:
+        with self._transaction() as state:
             if not self.investment_open():
                 raise InvestmentClosedError("the Investment phase is not open")
             if not self.vote_held():
                 raise NoVoteError("this Round holds no vote")
-            before = self.ballots
-            self.ballots = {**before, seat_id: ballot}
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the change, so the session matches the file.
-                self.ballots = before
-                raise
+            state.ballots[seat_id] = ballot
 
     def _count_vote(self, round_number: int) -> Callable[[], None]:
         """Count Round ``round_number``'s vote, if it held one, without saving. Returns what undoes it.
@@ -2007,30 +1951,17 @@ class WorkshopSession:
         """Set the bonus multiplier of each team ``multipliers`` names, by team name. A team it leaves out keeps its
         multiplier. Raises :class:`NoSuchTeamError` if it names a team the Run does not have, and changes nothing.
         """
-        with self._lock:
+        with self._transaction() as state:
             names = set() if self.teams is None else {team.name for team in self.teams}
             unknown = set(multipliers) - names
             if unknown:
                 raise NoSuchTeamError(f"the Run has no team named {', '.join(sorted(unknown))}")
-            before = self.bonus_multipliers
-            self.bonus_multipliers = {**before, **multipliers}
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the change, so the session matches the file.
-                self.bonus_multipliers = before
-                raise
+            state.bonus_multipliers.update(multipliers)
 
     def set_timers(self, timers: PhaseTimers) -> None:
         """Replace the phase timers with ``timers``. They apply to the next phase that opens."""
-        with self._lock:
-            before, self.timers = self.timers, timers
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the change, so the session matches the file.
-                self.timers = before
-                raise
+        with self._transaction() as state:
+            state.timers = timers
 
     def start_settlement(self) -> SettlementJob | None:
         """Start settling the Trading period if its price-setting window has run out, and return what the
@@ -2277,27 +2208,44 @@ class WorkshopSession:
 
         The player takes the seat's name and team. Raises :class:`NoSuchSeatError` if the Run has no such seat.
         """
-        with self._lock:
-            seat = self.state.seats.get(seat_id)
+        with self._transaction() as state:
+            seat = state.seats.get(seat_id)
             if seat is None:
                 raise NoSuchSeatError(f"the Run has no seat {seat_id}")
-            existing = self.state.players.get(seat_id)
-            if existing is not None:
-                return existing
-            player = WorkshopPlayer(seat_id=seat.seat_id, name=seat.name, team=seat.team)
-            self.state.players[seat_id] = player
-            try:
-                self._save(self.checkpoint, self.phase_timer)
-            except BaseException:
-                # Undo the join, so the session matches the file and the next entry retries it.
-                del self.state.players[seat_id]
-                raise
-            return player
+            if seat_id not in state.players:
+                state.players[seat_id] = WorkshopPlayer(seat_id=seat.seat_id, name=seat.name, team=seat.team)
+        # Not the working copy's player, which is dropped if the seat already had one.
+        return self.state.players[seat_id]
+
+    @contextmanager
+    def _transaction(self) -> Iterator[SessionState]:
+        """Change the session: ``with self._transaction() as state:`` gives a working copy of :attr:`state` to change.
+
+        When the block ends, the copy is saved and becomes the session's state. If the block raises or the save fails,
+        the copy is dropped, the session stays as it was and the error is passed on. A copy left equal to the state is
+        dropped too, without saving.
+
+        It holds the session's lock throughout, so transactions never nest. Until the block ends, :attr:`state` and
+        everything read through the session are still from before the change: read what the block has changed from the
+        copy.
+        """
+        with self._lock:
+            working = self._state.working_copy()
+            yield working
+            if working == self._state:
+                return
+            self._write(working)
+            self._state = working
 
     def _save(self, checkpoint: Checkpoint, phase_timer: PhaseTimer | None) -> None:
-        """Write the session to its file as it would be at ``checkpoint`` with ``phase_timer``."""
-        saved = self.state.model_copy(update={"checkpoint": checkpoint, "phase_timer": phase_timer})
-        write_atomically(self.path, saved.model_dump_json(indent=2))
+        """Write the session to its file as it would be at ``checkpoint`` with ``phase_timer``. For advancing and
+        settling, which do not go through :meth:`_transaction` yet (#1616).
+        """
+        self._write(self.state.model_copy(update={"checkpoint": checkpoint, "phase_timer": phase_timer}))
+
+    def _write(self, state: SessionState) -> None:
+        """Write ``state`` to the session's file."""
+        write_atomically(self.path, state.model_dump_json(indent=2))
 
 
 def _refuse_saved_with_accounts(text: str, path: Path) -> None:
