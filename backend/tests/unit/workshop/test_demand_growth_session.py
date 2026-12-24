@@ -4,94 +4,36 @@ moves the amplitude, and that it is saved. The formula itself is tested in ``tes
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
-
 import pytest
 
-from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.demand_block import PER_PLAYER_BASE_AMPLITUDE
 from energetica.workshop.demand_growth import growth_factor
 from energetica.workshop.facilities import FacilityId
 from energetica.workshop.round_plan import PlannedEvent
-from energetica.workshop.session import Investment, Recap, TradingPeriod, WorkshopSession
+from energetica.workshop.session import Recap, TradingPeriod, WorkshopSession
 
-from ._seat_helpers import enter
-
-WORKSHOP_CONFIG = InstanceConfig.model_validate(
-    {
-        "name": "Workshop",
-        "advertised": False,
-        "starts_at": "2026-03-01T00:00:00Z",
-        "run": {"mode": "workshop"},
-    }
-)
+from ...workshop_harness import SessionHarness
 
 PLAYERS = 2
 BASE_AMPLITUDE = PER_PLAYER_BASE_AMPLITUDE * PLAYERS
 
 
-class _Clock:
-    """A clock that never moves: every window stays open until the facilitator closes it."""
-
-    def __init__(self) -> None:
-        self.now = datetime(2026, 10, 4, 9, 0, tzinfo=timezone.utc)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
-@pytest.fixture
-def path(tmp_path: Path) -> Path:
-    return tmp_path / "session.json"
-
-
-def _session(path: Path, *, round_count: int = 3) -> WorkshopSession:
+def _session(harness: SessionHarness, *, round_count: int = 3) -> WorkshopSession:
     """A session in Round 1's Investment phase, in which two players each pick six coal burners and a wind turbine:
     enough to keep the lights on.
     """
-    session = WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=_Clock())
+    session = harness.open(round_count=round_count)
     for seat_id in range(1, PLAYERS + 1):
-        enter(session, f"p{seat_id}").money = 1_000_000_000.0
+        harness.enter(session, f"p{seat_id}", cash=1_000_000_000.0)
     session.advance()
+    harness.keep_the_lights_on(session)
     for seat_id in range(1, PLAYERS + 1):
-        for _ in range(6):
-            session.select(seat_id, FacilityId.COAL_BURNER)
         session.select(seat_id, FacilityId.ONSHORE_WIND_TURBINE)
     return session
 
 
-def _settle(session: WorkshopSession) -> None:
-    """Close the current Trading period's price-setting window and settle it."""
-    assert isinstance(session.checkpoint, TradingPeriod)
-    session.advance()
-    job = session.start_settlement()
-    assert job is not None
-    session.finish_settlement(job, session.run_settlement(job))
-
-
-def _to_next(session: WorkshopSession, kind: type) -> None:
-    """Advance as the facilitator does, settling each Trading period, until the session is at the next ``kind``."""
-    start = session.checkpoint
-    while True:
-        if isinstance(session.checkpoint, TradingPeriod) and session.settled_period != session.checkpoint:
-            _settle(session)
-        session.advance()
-        if isinstance(session.checkpoint, kind) and session.checkpoint != start:
-            return
-
-
-def _amplitude_for_next_settlement(session: WorkshopSession) -> float:
-    """The amplitude the current Trading period is simulated with. Leaves its window closed, not settled."""
-    session.advance()
-    job = session.start_settlement()
-    assert job is not None
-    session.abandon_settlement(job)
-    return job.demand_amplitude
-
-
 def _average_profit(session: WorkshopSession, round_number: int) -> float:
-    players = session.network.players()
+    players = SessionHarness.players(session)
     return sum(
         result.operating_profit
         for player in players
@@ -100,62 +42,51 @@ def _average_profit(session: WorkshopSession, round_number: int) -> float:
     ) / len(players)
 
 
-def test_the_growth_is_worked_out_from_the_rooms_profit_when_the_recap_opens(path: Path) -> None:
-    session = _session(path)
-    _to_next(session, TradingPeriod)  # winter, after spring, summer and autumn
-    for _ in range(3):
-        _to_next(session, TradingPeriod)
-    _settle(session)
+def test_the_growth_is_worked_out_from_the_rooms_profit_when_the_recap_opens(harness: SessionHarness) -> None:
+    session = _session(harness)
+    harness.advance_to(session, TradingPeriod(round=1, season="winter"))
+    harness.close_and_settle(session)
     assert session.demand_growth == {}
     session.advance()
     assert session.checkpoint == Recap(round=1)
     assert session.demand_growth == {2: pytest.approx(growth_factor(_average_profit(session, 1)))}
 
 
-def test_each_round_grows_from_the_one_before(path: Path) -> None:
-    session = _session(path)
-    _to_next(session, Investment)  # Round 2
-    _to_next(session, TradingPeriod)
-    assert _amplitude_for_next_settlement(session) == pytest.approx(BASE_AMPLITUDE * session.demand_growth[2])
-    _settle_from_closed_window(session)
-    _to_next(session, Investment)  # Round 3
-    _to_next(session, TradingPeriod)
+def test_each_round_grows_from_the_one_before(harness: SessionHarness) -> None:
+    session = _session(harness)
+    harness.advance_to(session, TradingPeriod(round=2, season="spring"))
+    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * session.demand_growth[2])
+    harness.close_and_settle(session)
+    harness.advance_to(session, TradingPeriod(round=3, season="spring"))
     grown = session.demand_growth[2] * session.demand_growth[3]
     assert session.demand_growth[3] == pytest.approx(growth_factor(_average_profit(session, 2)))
-    assert _amplitude_for_next_settlement(session) == pytest.approx(BASE_AMPLITUDE * grown)
+    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * grown)
 
 
-def _settle_from_closed_window(session: WorkshopSession) -> None:
-    job = session.start_settlement()
-    assert job is not None
-    session.finish_settlement(job, session.run_settlement(job))
-
-
-def test_events_move_demand_on_top_of_the_growth(path: Path) -> None:
-    session = _session(path)
+def test_events_move_demand_on_top_of_the_growth(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.plan_event(2, PlannedEvent(event="demand.ev_tipping_point", severity="base"))
-    _to_next(session, Investment)  # Round 2
-    _to_next(session, TradingPeriod)
-    assert _amplitude_for_next_settlement(session) == pytest.approx(BASE_AMPLITUDE * session.demand_growth[2] * 1.12)
+    harness.advance_to(session, TradingPeriod(round=2, season="spring"))
+    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * session.demand_growth[2] * 1.12)
 
 
-def test_the_recap_tells_the_growth_into_the_next_round(path: Path) -> None:
-    session = _session(path)
-    _to_next(session, Recap)
+def test_the_recap_tells_the_growth_into_the_next_round(harness: SessionHarness) -> None:
+    session = _session(harness)
+    harness.advance_to(session, Recap(round=1))
     year_ahead = session.recap(1).year_ahead
     assert year_ahead is not None
     assert year_ahead.demand_growth == pytest.approx(session.demand_growth[2])
 
 
-def test_demand_does_not_grow_after_the_last_round(path: Path) -> None:
-    session = _session(path, round_count=1)
-    _to_next(session, Recap)
+def test_demand_does_not_grow_after_the_last_round(harness: SessionHarness) -> None:
+    session = _session(harness, round_count=1)
+    harness.advance_to(session, Recap(round=1))
     assert session.demand_growth == {}
 
 
-def test_the_growth_survives_a_restart(path: Path) -> None:
-    session = _session(path)
-    _to_next(session, Recap)
-    reloaded = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=_Clock())
+def test_the_growth_survives_a_restart(harness: SessionHarness) -> None:
+    session = _session(harness)
+    harness.advance_to(session, Recap(round=1))
+    reloaded = harness.open()
     assert reloaded.demand_growth == session.demand_growth
     assert 2 in reloaded.demand_growth
