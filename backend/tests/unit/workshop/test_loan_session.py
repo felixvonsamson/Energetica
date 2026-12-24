@@ -4,12 +4,8 @@ as the next two Rounds start or when the session ends, and counted in the final 
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-
 import pytest
 
-from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.balance_sheet import balance_sheet
 from energetica.workshop.facilities import FacilityId
 from energetica.workshop.fleet import OwnedFacility
@@ -27,20 +23,10 @@ from energetica.workshop.session import (
     NoLoanError,
     NotEnoughMoneyError,
     Recap,
-    TradingPeriod,
     WorkshopSession,
 )
 
-from ._seat_helpers import enter
-
-WORKSHOP_CONFIG = InstanceConfig.model_validate(
-    {
-        "name": "Workshop",
-        "advertised": False,
-        "starts_at": "2026-03-01T00:00:00Z",
-        "run": {"mode": "workshop"},
-    }
-)
+from ..._workshop_harness import SessionHarness
 
 # Enough to keep the grid up for one player, so that no blackout resets their cash.
 FLEET = [
@@ -52,61 +38,25 @@ FLEET = [
 ]
 
 
-class _Clock:
-    """A clock the test moves by hand."""
-
-    def __init__(self) -> None:
-        self.now = datetime(2026, 10, 4, 9, 0, tzinfo=timezone.utc)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-    def tick(self, **elapsed: float) -> None:
-        self.now += timedelta(**elapsed)
-
-
-@pytest.fixture
-def path(tmp_path: Path) -> Path:
-    return tmp_path / "session.json"
-
-
-@pytest.fixture
-def clock() -> _Clock:
-    return _Clock()
-
-
-def _session(path: Path, clock: _Clock, *, round_count: int = 3) -> WorkshopSession:
+def _session(harness: SessionHarness, *, round_count: int = 3) -> WorkshopSession:
     """A session in Round 1's Investment phase, with Alice (account 1) owning ``FLEET`` and the starting budget."""
-    session = WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=clock)
-    enter(session, "alice").owned_facilities.extend(FLEET)
+    session = harness.open(round_count=round_count)
+    harness.enter(session, "alice")
+    harness.set_owned_facilities(session, 1, FLEET)
     session.advance()
     assert session.checkpoint == Investment(round=1)
     return session
 
 
 def _alice(session: WorkshopSession) -> WorkshopPlayer:
-    return session.network.members[1]
-
-
-def _to_next(session: WorkshopSession, kind: type) -> None:
-    """Advance as the facilitator does, settling each Trading period, until the session is at the next ``kind``."""
-    start = session.checkpoint
-    while True:
-        if isinstance(session.checkpoint, TradingPeriod) and session.settled_period != session.checkpoint:
-            session.advance()  # close the price-setting window
-            job = session.start_settlement()
-            assert job is not None
-            session.finish_settlement(job, session.run_settlement(job))
-        session.advance()
-        if isinstance(session.checkpoint, kind) and session.checkpoint != start:
-            return
+    return SessionHarness.player(session, 1)
 
 
 # --- taking and cancelling ----------------------------------------------------------------------
 
 
-def test_the_loan_adds_its_amount_to_cash_straight_away(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_loan_adds_its_amount_to_cash_straight_away(harness: SessionHarness) -> None:
+    session = _session(harness)
 
     session.take_loan(1)
 
@@ -114,11 +64,11 @@ def test_the_loan_adds_its_amount_to_cash_straight_away(path: Path, clock: _Cloc
     assert _alice(session).loan == Loan(round=1)
 
 
-def test_the_loan_can_be_spent_in_the_same_investment_phase(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_loan_can_be_spent_in_the_same_investment_phase(harness: SessionHarness) -> None:
+    session = _session(harness)
     reactor = FacilityId.NUCLEAR_REACTOR
     price = session.facility_price(reactor)
-    _alice(session).money = price - 1.0
+    harness.set_cash(session, 1, price - 1.0)
     with pytest.raises(NotEnoughMoneyError):
         session.select(1, reactor)
 
@@ -131,16 +81,16 @@ def test_the_loan_can_be_spent_in_the_same_investment_phase(path: Path, clock: _
     assert [owned.facility for owned in _alice(session).owned_facilities][-1] == reactor
 
 
-def test_the_loan_can_be_taken_only_once(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_loan_can_be_taken_only_once(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
 
     with pytest.raises(LoanTakenError):
         session.take_loan(1)
 
 
-def test_a_cancelled_loan_can_be_taken_again(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_a_cancelled_loan_can_be_taken_again(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
     session.cancel_loan(1)
 
@@ -149,24 +99,24 @@ def test_a_cancelled_loan_can_be_taken_again(path: Path, clock: _Clock) -> None:
     assert _alice(session).loan == Loan(round=1)
 
 
-def test_the_loan_is_refused_outside_an_open_investment_phase(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
-    clock.tick(minutes=8)
+def test_the_loan_is_refused_outside_an_open_investment_phase(harness: SessionHarness) -> None:
+    session = _session(harness)
+    harness.clock.tick(minutes=8)
 
     with pytest.raises(InvestmentClosedError):
         session.take_loan(1)
 
 
-def test_the_loan_is_refused_in_the_last_round(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock, round_count=1)
+def test_the_loan_is_refused_in_the_last_round(harness: SessionHarness) -> None:
+    session = _session(harness, round_count=1)
 
     with pytest.raises(LoanLastRoundError):
         session.take_loan(1)
     assert _alice(session).loan is None
 
 
-def test_cancelling_takes_the_money_back(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_cancelling_takes_the_money_back(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
 
     session.cancel_loan(1)
@@ -175,8 +125,8 @@ def test_cancelling_takes_the_money_back(path: Path, clock: _Clock) -> None:
     assert _alice(session).loan is None
 
 
-def test_cancelling_is_refused_if_the_selection_needs_the_loan(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_cancelling_is_refused_if_the_selection_needs_the_loan(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
     # A reactor costs more than the starting budget.
     session.select(1, FacilityId.NUCLEAR_REACTOR)
@@ -186,48 +136,45 @@ def test_cancelling_is_refused_if_the_selection_needs_the_loan(path: Path, clock
     assert _alice(session).loan == Loan(round=1)
 
 
-def test_cancelling_without_a_loan_is_refused(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_cancelling_without_a_loan_is_refused(harness: SessionHarness) -> None:
+    session = _session(harness)
 
     with pytest.raises(NoLoanError):
         session.cancel_loan(1)
 
 
-def test_the_loan_cannot_be_cancelled_once_the_phase_closes(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_loan_cannot_be_cancelled_once_the_phase_closes(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
-    clock.tick(minutes=8)
+    harness.clock.tick(minutes=8)
 
     with pytest.raises(InvestmentClosedError):
         session.cancel_loan(1)
 
 
-def test_a_loan_from_an_earlier_round_is_final(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_a_loan_from_an_earlier_round_is_final(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=2))
 
     with pytest.raises(LoanFinalError):
         session.cancel_loan(1)
 
 
-def test_the_loan_survives_a_restart(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_loan_survives_a_restart(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
 
-    reopened = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=clock)
+    reopened = harness.open()
 
-    assert reopened.network.members[1].loan == Loan(round=1)
-    assert reopened.network.members[1].money == WORKSHOP_STARTING_BUDGET + LOAN_AMOUNT
+    assert harness.player(reopened, 1).loan == Loan(round=1)
+    assert harness.player(reopened, 1).money == WORKSHOP_STARTING_BUDGET + LOAN_AMOUNT
 
 
-def test_a_failed_save_undoes_the_loan(path: Path, clock: _Clock, monkeypatch: pytest.MonkeyPatch) -> None:
-    session = _session(path, clock)
+def test_a_failed_save_undoes_the_loan(harness: SessionHarness) -> None:
+    session = _session(harness)
 
-    def failing_write(path: Path, text: str) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr("energetica.workshop.session.write_atomically", failing_write)
+    harness.fail_next_save()
     with pytest.raises(OSError):
         session.take_loan(1)
 
@@ -238,71 +185,70 @@ def test_a_failed_save_undoes_the_loan(path: Path, clock: _Clock, monkeypatch: p
 # --- paying it back -----------------------------------------------------------------------------
 
 
-def test_a_round_one_loan_is_paid_back_as_rounds_two_and_three_start(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_a_round_one_loan_is_paid_back_as_rounds_two_and_three_start(harness: SessionHarness) -> None:
+    session = _session(harness)
     alice = _alice(session)
     session.take_loan(1)
-    _to_next(session, Recap)
-    alice.money = 100_000_000.0
+    harness.advance_to(session, Recap(round=1))
+    harness.set_cash(session, 1, 100_000_000.0)
 
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=2))
     assert alice.money == 100_000_000.0 - LOAN_PAYMENT
     assert alice.loan == Loan(round=1, payments_made=1)
 
-    _to_next(session, Recap)
-    alice.money = 100_000_000.0
-    _to_next(session, Investment)
+    harness.advance_to(session, Recap(round=2))
+    harness.set_cash(session, 1, 100_000_000.0)
+    harness.advance_to(session, Investment(round=3))
     assert alice.money == 100_000_000.0 - LOAN_PAYMENT
     assert alice.loan == Loan(round=1, payments_made=2)
 
-    _to_next(session, Recap)
-    alice.money = 100_000_000.0
-    _to_next(session, Finished)
+    harness.advance_to(session, Recap(round=3))
+    harness.set_cash(session, 1, 100_000_000.0)
+    harness.advance_to(session, Finished())
     assert alice.money == 100_000_000.0
 
 
 def test_a_loan_in_the_second_to_last_round_is_paid_at_the_last_round_and_the_session_end(
-    path: Path, clock: _Clock
+    harness: SessionHarness,
 ) -> None:
-    session = _session(path, clock)
+    session = _session(harness)
     alice = _alice(session)
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=2))
     session.take_loan(1)
-    _to_next(session, Recap)
-    alice.money = 100_000_000.0
+    harness.advance_to(session, Recap(round=2))
+    harness.set_cash(session, 1, 100_000_000.0)
 
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=3))
     assert session.checkpoint == Investment(round=3)
     assert alice.money == 100_000_000.0 - LOAN_PAYMENT
 
-    _to_next(session, Recap)
-    alice.money = 100_000_000.0
-    _to_next(session, Finished)
+    harness.advance_to(session, Recap(round=3))
+    harness.set_cash(session, 1, 100_000_000.0)
+    harness.advance_to(session, Finished())
     assert alice.money == 100_000_000.0 - LOAN_PAYMENT
     assert alice.loan == Loan(round=2, payments_made=2)
 
 
-def test_a_payment_is_taken_before_the_cash_floor(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_a_payment_is_taken_before_the_cash_floor(harness: SessionHarness) -> None:
+    session = _session(harness)
     session.take_loan(1)
-    _to_next(session, Recap)
-    _alice(session).money = WORKSHOP_CASH_FLOOR + 5_000_000.0
+    harness.advance_to(session, Recap(round=1))
+    harness.set_cash(session, 1, WORKSHOP_CASH_FLOOR + 5_000_000.0)
 
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=2))
 
     assert _alice(session).money == WORKSHOP_CASH_FLOOR
 
 
-def test_a_payment_at_the_session_end_can_take_cash_below_zero(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_a_payment_at_the_session_end_can_take_cash_below_zero(harness: SessionHarness) -> None:
+    session = _session(harness)
     alice = _alice(session)
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=2))
     session.take_loan(1)
-    _to_next(session, Investment)
-    _to_next(session, Recap)
-    alice.money = 5_000_000.0
+    harness.advance_to(session, Recap(round=3))
+    harness.set_cash(session, 1, 5_000_000.0)
 
-    _to_next(session, Finished)
+    harness.advance_to(session, Finished())
 
     assert alice.money == 5_000_000.0 - LOAN_PAYMENT
 
@@ -310,8 +256,8 @@ def test_a_payment_at_the_session_end_can_take_cash_below_zero(path: Path, clock
 # --- the score ----------------------------------------------------------------------------------
 
 
-def test_the_loan_counts_as_an_investment_of_its_cost(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_loan_counts_as_an_investment_of_its_cost(harness: SessionHarness) -> None:
+    session = _session(harness)
     alice = _alice(session)
     before = score(alice, completed_rounds=session.round_count, price_round_count=session.price_round_count)
 
@@ -323,15 +269,15 @@ def test_the_loan_counts_as_an_investment_of_its_cost(path: Path, clock: _Clock)
     assert after.score == before.score - LOAN_COST
 
 
-def test_the_cash_floor_covering_a_payment_leaves_the_score_unchanged(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
+def test_the_cash_floor_covering_a_payment_leaves_the_score_unchanged(harness: SessionHarness) -> None:
+    session = _session(harness)
     alice = _alice(session)
     session.take_loan(1)
-    _to_next(session, Recap)
-    alice.money = 0.0
+    harness.advance_to(session, Recap(round=1))
+    harness.set_cash(session, 1, 0.0)
     before = score(alice, completed_rounds=session.round_count, price_round_count=session.price_round_count)
 
-    _to_next(session, Investment)
+    harness.advance_to(session, Investment(round=2))
 
     assert alice.money == WORKSHOP_CASH_FLOOR
     assert score(alice, completed_rounds=session.round_count, price_round_count=session.price_round_count) == before
@@ -354,11 +300,11 @@ def _sheet(session: WorkshopSession, round_number: int) -> tuple[float, list[tup
     return sheet.financing_total, [(line.kind, line.amount, line.at_session_end) for line in sheet.financing]
 
 
-def test_the_balance_sheet_shows_the_loan_and_each_payment_where_it_was_taken(path: Path, clock: _Clock) -> None:
-    session = _session(path, clock)
-    _to_next(session, Investment)
+def test_the_balance_sheet_shows_the_loan_and_each_payment_where_it_was_taken(harness: SessionHarness) -> None:
+    session = _session(harness)
+    harness.advance_to(session, Investment(round=2))
     session.take_loan(1)
-    _to_next(session, Finished)
+    harness.advance_to(session, Finished())
 
     assert _sheet(session, 1) == (0.0, [])
     assert _sheet(session, 2) == (LOAN_AMOUNT, [("loan", LOAN_AMOUNT, False)])

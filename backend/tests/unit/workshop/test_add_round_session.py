@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
-
 import pytest
 
-from energetica.identity.instance_config import InstanceConfig
 from energetica.workshop.facilities import FacilityId, session_price
 from energetica.workshop.loan import LOAN_PAYMENT
 from energetica.workshop.round_format import RoundFormat
@@ -17,88 +13,33 @@ from energetica.workshop.session import (
     Investment,
     LastRecapOpenError,
     Recap,
-    TradingPeriod,
-    WorkshopSession,
 )
 
-from ._seat_helpers import enter
-
-WORKSHOP_CONFIG = InstanceConfig.model_validate(
-    {
-        "name": "Workshop",
-        "advertised": False,
-        "starts_at": "2026-03-01T00:00:00Z",
-        "run": {"mode": "workshop"},
-    }
-)
+from ..._workshop_harness import SessionHarness
 
 # These tests play several Rounds with a small fleet, so grown demand would black them out (#1226).
 pytestmark = pytest.mark.usefixtures("no_demand_growth")
 
 
-class _Clock:
-    """A clock that never moves: every window stays open until the facilitator closes it."""
-
-    def __init__(self) -> None:
-        self.now = datetime(2026, 10, 4, 9, 0, tzinfo=timezone.utc)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
-@pytest.fixture
-def path(tmp_path: Path) -> Path:
-    return tmp_path / "session.json"
-
-
-def _session(path: Path, *, round_count: int = 3, players: int = 2) -> WorkshopSession:
-    """A session before Round 1, with ``players`` players who each hold plenty of money and own nothing yet."""
-    session = WorkshopSession.open(WORKSHOP_CONFIG, path, round_count=round_count, clock=_Clock())
-    for seat_id in range(1, players + 1):
-        enter(session, f"p{seat_id}").money = 1_000_000_000.0
-    return session
-
-
-def _keep_the_lights_on(session: WorkshopSession) -> None:
-    """In an Investment phase, have every player pick enough coal burners to meet the demand."""
-    for player in session.network.players():
-        for _ in range(6):
-            session.select(player.seat_id, FacilityId.COAL_BURNER)
-
-
-def _to_next(session: WorkshopSession, kind: type) -> None:
-    """Advance as the facilitator does, settling each Trading period, until the session is at the next ``kind``."""
-    start = session.checkpoint
-    while True:
-        if isinstance(session.checkpoint, TradingPeriod) and session.settled_period != session.checkpoint:
-            session.advance()  # close the price-setting window
-            job = session.start_settlement()
-            assert job is not None
-            session.finish_settlement(job, session.run_settlement(job))
-        session.advance()
-        if isinstance(session.checkpoint, kind) and session.checkpoint != start:
-            return
-
-
-def test_an_added_round_is_played_before_the_session_finishes(path: Path) -> None:
-    session = _session(path, round_count=1)
+def test_an_added_round_is_played_before_the_session_finishes(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=1)
     session.advance()
-    _keep_the_lights_on(session)
+    harness.keep_the_lights_on(session)
 
     session.add_round()
 
     assert session.round_count == 2
-    _to_next(session, Recap)
+    harness.advance_to(session, Recap(round=1))
     assert session.recap(1).round_count == 2
     session.advance()
     assert session.checkpoint == Investment(round=2)
-    _to_next(session, Recap)
+    harness.advance_to(session, Recap(round=2))
     session.advance()
     assert session.checkpoint == Finished()
 
 
-def test_the_added_round_copies_the_last_rounds_levers_without_its_events(path: Path) -> None:
-    session = _session(path, round_count=2)
+def test_the_added_round_copies_the_last_rounds_levers_without_its_events(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=2)
     session.set_levers(2, LeverChanges(trading_format="full_season", storage="all", fuel_procurement="manual"))
     session.plan_event(2, PlannedEvent(event="demand.recession", severity="base"))
 
@@ -109,24 +50,24 @@ def test_the_added_round_copies_the_last_rounds_levers_without_its_events(path: 
     assert session.plans[2].events == []
 
 
-def test_the_added_round_can_be_planned_and_survives_a_restart(path: Path) -> None:
-    session = _session(path, round_count=1)
+def test_the_added_round_can_be_planned_and_survives_a_restart(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=1)
     session.advance()
     session.add_round()
 
     assert session.locked_rounds() == 1
     session.plan_event(2, PlannedEvent(event="demand.recession", severity="base"))
 
-    reopened = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=_Clock())
+    reopened = harness.open()
     assert reopened.round_count == 2
     assert reopened.plans == session.plans
 
 
-def test_no_round_can_be_added_once_the_last_recap_opens(path: Path) -> None:
-    session = _session(path, round_count=1)
+def test_no_round_can_be_added_once_the_last_recap_opens(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=1)
     session.advance()
-    _keep_the_lights_on(session)
-    _to_next(session, Recap)
+    harness.keep_the_lights_on(session)
+    harness.advance_to(session, Recap(round=1))
 
     with pytest.raises(LastRecapOpenError):
         session.add_round()
@@ -136,8 +77,8 @@ def test_no_round_can_be_added_once_the_last_recap_opens(path: Path) -> None:
     assert session.round_count == 1
 
 
-def test_prices_stay_those_of_the_length_the_session_started_with(path: Path) -> None:
-    session = _session(path, round_count=3)
+def test_prices_stay_those_of_the_length_the_session_started_with(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=3)
     session.advance()
     nuclear = session.facility_price(FacilityId.NUCLEAR_REACTOR)
 
@@ -146,24 +87,24 @@ def test_prices_stay_those_of_the_length_the_session_started_with(path: Path) ->
     assert nuclear == session_price(FacilityId.NUCLEAR_REACTOR, 3)
     assert nuclear != session_price(FacilityId.NUCLEAR_REACTOR, 4)
     assert session.facility_price(FacilityId.NUCLEAR_REACTOR) == nuclear
-    reopened = WorkshopSession.open(WORKSHOP_CONFIG, path, clock=_Clock())
+    reopened = harness.open()
     assert reopened.facility_price(FacilityId.NUCLEAR_REACTOR) == nuclear
 
 
-def test_a_round_added_before_the_session_starts_prices_for_the_new_length(path: Path) -> None:
-    session = _session(path, round_count=3)
+def test_a_round_added_before_the_session_starts_prices_for_the_new_length(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=3)
 
     session.add_round()
 
     assert session.facility_price(FacilityId.NUCLEAR_REACTOR) == session_price(FacilityId.NUCLEAR_REACTOR, 4)
 
 
-def test_residual_value_keeps_the_price_the_session_started_with(path: Path) -> None:
-    session = _session(path, round_count=3, players=1)
+def test_residual_value_keeps_the_price_the_session_started_with(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=3, players=1)
     session.advance()
-    _keep_the_lights_on(session)
+    harness.keep_the_lights_on(session)
     session.select(1, FacilityId.NUCLEAR_REACTOR)
-    _to_next(session, Recap)
+    harness.advance_to(session, Recap(round=1))
     before = session.scoreboard().scores[0].residual_value
 
     session.add_round()
@@ -172,28 +113,28 @@ def test_residual_value_keeps_the_price_the_session_started_with(path: Path) -> 
     assert session.scoreboard().scores[0].residual_value == before
 
 
-def test_a_loan_payment_due_after_the_old_end_is_taken_as_the_added_round_starts(path: Path) -> None:
-    session = _session(path, round_count=3, players=1)
-    _to_next(session, Investment)  # Round 1
-    _keep_the_lights_on(session)
-    _to_next(session, Investment)  # Round 2
+def test_a_loan_payment_due_after_the_old_end_is_taken_as_the_added_round_starts(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=3, players=1)
+    harness.advance_to(session, Investment(round=1))
+    harness.keep_the_lights_on(session)
+    harness.advance_to(session, Investment(round=2))
     session.take_loan(1)
-    _to_next(session, Investment)  # Round 3, which takes the first payment
+    harness.advance_to(session, Investment(round=3))  # takes the first payment
     session.add_round()
 
-    _to_next(session, Recap)  # Recap 3
-    money = session.network.members[1].money
+    harness.advance_to(session, Recap(round=3))
+    money = harness.player(session, 1).money
     session.advance()  # Round 4
-    player = session.network.members[1]
+    player = harness.player(session, 1)
     assert player.loan is not None and player.loan.payments_made == 2
     assert player.money == money - LOAN_PAYMENT
 
 
-def test_the_loan_can_be_taken_in_what_was_the_last_round(path: Path) -> None:
-    session = _session(path, round_count=1)
+def test_the_loan_can_be_taken_in_what_was_the_last_round(harness: SessionHarness) -> None:
+    session = harness.open_with_players(round_count=1)
     session.advance()
 
     session.add_round()
 
     session.take_loan(1)
-    assert session.network.members[1].loan is not None
+    assert harness.player(session, 1).loan is not None

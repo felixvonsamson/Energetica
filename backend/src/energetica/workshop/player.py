@@ -1,9 +1,9 @@
 """Workshop's own player-identity object (#992 §11, #993).
 
 Modeled on the persistent world's ``Player`` where the shape genuinely transfers to a moderated,
-mapless session: its seat (ADR-0012), cash, an owned-facility roster, and Network membership. It does
-not subclass or sit alongside ``Player``, whose required ``tile`` a Workshop Run has no map to
-supply. See :mod:`energetica.workshop.setup` for how one is created.
+mapless session: its seat (ADR-0012), cash and an owned-facility roster. It does not subclass or sit
+alongside ``Player``, whose required ``tile`` a Workshop Run has no map to supply. A Run has one market,
+which every player is in, so there is no Network to be a member of either.
 
 Left out on purpose, because each is persistent-world-only with no Workshop equivalent:
 ``projects_by_priority`` (Workshop's tech-grade unlock is a session-wide learning curve over
@@ -14,17 +14,14 @@ tile, map and general-chat coupling.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, Field
 
 from energetica.workshop.facilities import CATALOG, FacilityId, Fuel
 from energetica.workshop.fleet import OwnedFacility, Purchase
 from energetica.workshop.loan import Loan
 from energetica.workshop.prices import DEFAULT_PRICES, LockedPrices, PriceSheet
 from energetica.workshop.trading import Bidder, TradingResult
-
-if TYPE_CHECKING:
-    from energetica.workshop.network import WorkshopNetwork
 
 # A Workshop player's Round-1 starting budget (#992 §8/§9). Set by the first recalibration (#1227), so that
 # a Round's income is a few times the budget.
@@ -42,58 +39,54 @@ def round_start_money(money: float) -> float:
     return max(money, WORKSHOP_CASH_FLOOR)
 
 
-# `eq=False` keeps equality and hashing by identity. Field-wise equality would recurse, since the
-# network holds each player and each player holds the network.
-@dataclass(eq=False)
-class WorkshopPlayer:
+class WorkshopPlayer(BaseModel):
     """What a seat plays with in one Workshop Run: it gets one the first time someone enters it (ADR-0012).
 
-    Created by :meth:`energetica.workshop.network.WorkshopNetwork.join`, or rebuilt by its
-    :meth:`~energetica.workshop.network.WorkshopNetwork.restore` after a restart, never directly, so
-    that every player is in the Run's shared Network from the moment it exists.
+    Created by :meth:`energetica.workshop.session.WorkshopSession.join`, which adds it to the
+    :class:`~energetica.workshop.session.SessionState`, and saved as a part of it. A field's default is what a new
+    player starts with. Two players with equal fields are equal.
     """
 
     # The seat's id, which identifies the player in the session, its ballots and its feedback.
     seat_id: int
     # The seat's name, which the scoreboard shows.
     name: str
-    network: WorkshopNetwork
 
     # The seat's team (#1384), or None in a Run without teams. Set when the seat is first entered.
     team: str | None = None
 
     money: float = WORKSHOP_STARTING_BUDGET
 
-    owned_facilities: list[OwnedFacility] = field(default_factory=list)
+    owned_facilities: list[OwnedFacility] = Field(default_factory=list)
 
     # Every facility the player bought, oldest first, including those since retired (#1008).
-    purchases: list[Purchase] = field(default_factory=list)
+    purchases: list[Purchase] = Field(default_factory=list)
 
     # The facilities picked in the open Investment phase, bought together when it closes (#999). One
     # entry per copy, in the order they were picked.
-    selection: list[FacilityId] = field(default_factory=list)
+    selection: list[FacilityId] = Field(default_factory=list)
 
     # The energy each storage type holds, in Wh, shared by every facility of that type (#1001). A type
     # holding nothing is left out.
-    stored_energy: dict[FacilityId, float] = field(default_factory=dict)
+    stored_energy: dict[FacilityId, float] = Field(default_factory=dict)
 
     # The prices the player offers at (#1002). They change only while a price-setting window is open,
     # and carry over from one Trading period to the next.
     prices: PriceSheet = DEFAULT_PRICES
 
     # The prices each completed Trading period ran at, oldest first (#1002).
-    locked_prices: list[LockedPrices] = field(default_factory=list)
-
-    # The fuel the player holds, in kg (#1009). A fuel they hold none of is left out.
-    fuel_stock: dict[Fuel, float] = field(default_factory=dict)
-
-    # The fuel the player buys when the price-setting window closes, in kg, under manual procurement (#1009). Each
-    # window starts from what they bought in the last one, so it also says what that was.
-    fuel_order: dict[Fuel, float] = field(default_factory=dict)
+    locked_prices: list[LockedPrices] = Field(default_factory=list)
 
     # How each completed Trading period went, oldest first (#1003). A period in which the player had
     # nothing operating has no result.
-    trading_results: list[TradingResult] = field(default_factory=list)
+    trading_results: list[TradingResult] = Field(default_factory=list)
+
+    # The fuel the player holds, in kg (#1009). A fuel they hold none of is left out.
+    fuel_stock: dict[Fuel, float] = Field(default_factory=dict)
+
+    # The fuel the player buys when the price-setting window closes, in kg, under manual procurement (#1009). Each
+    # window starts from what they bought in the last one, so it also says what that was.
+    fuel_order: dict[Fuel, float] = Field(default_factory=dict)
 
     # The loan the player took, or None if they have not taken one (#1225).
     loan: Loan | None = None
@@ -118,5 +111,5 @@ class WorkshopPlayer:
         return Bidder(self.seat_id, self.owned_facilities, self.prices, self.stored_energy)
 
     def __repr__(self) -> str:
-        """A short repr. The default one would recurse through ``network``, which holds this player."""
+        """A short repr, since the default one would print every Trading result."""
         return f"<WorkshopPlayer {self.seat_id} '{self.name}'>"

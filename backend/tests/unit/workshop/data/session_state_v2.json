@@ -1,0 +1,2114 @@
+{
+  "version": 2,
+  "session_id": "65ef6322f20d45f880f69a04dd473440",
+  "seats": [
+    {
+      "seat_id": 1,
+      "name": "alice",
+      "team": "Axpo",
+      "code": "TEBX-4T7G",
+      "token": "VbQKoajiS3oFu1uQxjJrCvTbv-hG2eTa4GRYORv_ehE"
+    },
+    {
+      "seat_id": 2,
+      "name": "bob",
+      "team": "Romande",
+      "code": "XXBH-N2BS",
+      "token": "uvN-9_ljZYdUFoCuLyZOLWI-ieVgGyoeYRu-YaP3vu0"
+    },
+    {
+      "seat_id": 3,
+      "name": "carol",
+      "team": "Romande",
+      "code": "63GZ-CAJ4",
+      "token": "klzhqMtHofVT79uE9g5zBzs7c-MDemLY_0As0McXM9A"
+    }
+  ],
+  "next_seat_id": 4,
+  "checkpoint": {
+    "kind": "investment",
+    "round": 3
+  },
+  "round_count": 4,
+  "price_round_count": 3,
+  "timers": {
+    "investment_minutes": 10,
+    "price_setting_minutes": 4
+  },
+  "phase_timer": {
+    "started_at": "2026-10-04T09:00:00Z",
+    "duration": "PT10M",
+    "extensions": [
+      "PT2M"
+    ]
+  },
+  "players": [
+    {
+      "seat_id": 1,
+      "name": "alice",
+      "team": "Axpo",
+      "money": 175000579.98878264,
+      "owned_facilities": [
+        {
+          "facility": "gas_burner",
+          "built_round": 1
+        },
+        {
+          "facility": "coal_burner",
+          "built_round": 1
+        },
+        {
+          "facility": "coal_burner",
+          "built_round": 1
+        },
+        {
+          "facility": "onshore_wind_turbine",
+          "built_round": 2
+        }
+      ],
+      "purchases": [
+        {
+          "facility": "gas_burner",
+          "round": 1,
+          "price": 8000000.0
+        },
+        {
+          "facility": "coal_burner",
+          "round": 1,
+          "price": 10000000.0
+        },
+        {
+          "facility": "coal_burner",
+          "round": 1,
+          "price": 10000000.0
+        },
+        {
+          "facility": "onshore_wind_turbine",
+          "round": 1,
+          "price": 12000000.0
+        },
+        {
+          "facility": "onshore_wind_turbine",
+          "round": 1,
+          "price": 12000000.0
+        },
+        {
+          "facility": "pv_solar",
+          "round": 1,
+          "price": 6000000.0
+        },
+        {
+          "facility": "onshore_wind_turbine",
+          "round": 2,
+          "price": 12000000.0
+        }
+      ],
+      "selection": [
+        "onshore_wind_turbine"
+      ],
+      "stored_energy": {},
+      "prices": {
+        "sell": {
+          "onshore_wind_turbine": 30.0,
+          "offshore_wind_turbine": 25.0,
+          "coal_burner": 65.0,
+          "modern_coal_plant": 50.0,
+          "gas_burner": 95.0,
+          "combined_cycle": 70.0,
+          "small_water_dam": 45.0,
+          "large_water_dam": 40.0,
+          "nuclear_reactor": 25.0,
+          "nuclear_reactor_gen4": 20.0,
+          "pv_solar": 30.0,
+          "multi_layer_pv": 25.0,
+          "csp_solar": 40.0,
+          "lithium_ion_batteries": 150.0,
+          "solid_state_batteries": 145.0,
+          "hydrogen_storage": 140.0,
+          "pumped_hydro": 130.0
+        },
+        "buy": {
+          "lithium_ion_batteries": 60.0,
+          "solid_state_batteries": 60.0,
+          "hydrogen_storage": 35.0,
+          "pumped_hydro": 30.0
+        }
+      },
+      "locked_prices": [
+        {
+          "round": 1,
+          "season": "spring",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 1,
+          "season": "summer",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 1,
+          "season": "autumn",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 1,
+          "season": "winter",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 2,
+          "season": "spring",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 2,
+          "season": "summer",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 2,
+          "season": "autumn",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        },
+        {
+          "round": 2,
+          "season": "winter",
+          "prices": {
+            "sell": {
+              "onshore_wind_turbine": 30.0,
+              "coal_burner": 65.0,
+              "gas_burner": 95.0,
+              "pv_solar": 30.0
+            },
+            "buy": {}
+          }
+        }
+      ],
+      "trading_results": [
+        {
+          "round": 1,
+          "season": "spring",
+          "facilities": {
+            "gas_burner": {
+              "generation": 46337517850.072464,
+              "sold": 46337517850.07248,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 6850974.195756885,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 485002.29793285474,
+              "emissions": 28682923.549194857,
+              "capacity_factor": 0.5583371632214246,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 10425941.51626631,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 144893000167.6732,
+              "sold": 144893000167.67316,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 17471895.01089875,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2395512.822706348,
+              "emissions": 173871600.20120785,
+              "capacity_factor": 0.9477564113531737,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 57957200.06706927,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 83588223415.41064,
+              "sold": 83588223415.41057,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 8515091.32055401,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 750000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.4252555118814136,
+              "count": 2,
+              "om_fixed": 750000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 27549289931.610764,
+              "sold": 27549289931.61072,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 2100029.094297367,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.13278046043768443,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 24276200.0,
+              "price": 0.24988529038279428
+            },
+            {
+              "fuel": "coal",
+              "quantity": 79497600.0,
+              "price": 0.10189878758376802
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 1,
+          "season": "summer",
+          "facilities": {
+            "gas_burner": {
+              "generation": 31767842599.149414,
+              "sold": 31767842599.149384,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 3958255.0469191885,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 379669.1917231739,
+              "emissions": 19664294.568873536,
+              "capacity_factor": 0.3827819862052898,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 7147764.584808623,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 132174806725.9487,
+              "sold": 132174806725.94867,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 13049312.437186666,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2229131.4328355403,
+              "emissions": 158609768.07113844,
+              "capacity_factor": 0.8645657164177702,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 52869922.69037948,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 41173237856.15402,
+              "sold": 41173237856.154106,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 3270724.5483443593,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 750000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.20946905706224064,
+              "count": 2,
+              "om_fixed": 750000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 40708762456.956764,
+              "sold": 40708762456.95679,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 2299611.865602226,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.19620571841602452,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 6269900.0,
+              "price": 0.20277042907921522
+            },
+            {
+              "fuel": "coal",
+              "quantity": 51495600.0,
+              "price": 0.09535080368087284
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 1,
+          "season": "autumn",
+          "facilities": {
+            "gas_burner": {
+              "generation": 37327783947.45897,
+              "sold": 37327783947.459,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 5581799.475008604,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 419865.41315398336,
+              "emissions": 23105898.26347712,
+              "capacity_factor": 0.4497756885899722,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 8398751.388178272,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 147589092776.80664,
+              "sold": 147589092776.80658,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 16512091.030492434,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2430783.526645822,
+              "emissions": 177106911.33216795,
+              "capacity_factor": 0.9653917633229111,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 59035637.110722676,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 97665368995.95627,
+              "sold": 97665368995.95633,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 9221275.725899786,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 750000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.4968730616399892,
+              "count": 2,
+              "om_fixed": 750000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 19207373322.865314,
+              "sold": 19207373322.86533,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 1434299.2199298223,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.09257457741886116,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 7411300.0,
+              "price": 0.2085544282567549
+            },
+            {
+              "fuel": "coal",
+              "quantity": 53281800.0,
+              "price": 0.11685833257071604
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 1,
+          "season": "winter",
+          "facilities": {
+            "gas_burner": {
+              "generation": 71974492103.74649,
+              "sold": 71974492103.74654,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 12860956.749855915,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 670347.6872740492,
+              "emissions": 44552210.61221908,
+              "capacity_factor": 0.8672461454567487,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 16194260.723342953,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 152880000000.0,
+              "sold": 152880000000.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 25496450.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2500000.0,
+              "emissions": 183456000.0,
+              "capacity_factor": 1.0,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 61152000.0,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 128880182029.16559,
+              "sold": 128880182029.16536,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 17427578.970097933,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 750000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.6556785817519617,
+              "count": 2,
+              "om_fixed": 750000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 9683639213.82962,
+              "sold": 9683639213.829626,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 1252594.832166671,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.046672639357189225,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 8695700.0,
+              "price": 0.2377071770786389
+            },
+            {
+              "fuel": "coal",
+              "quantity": 60762000.0,
+              "price": 0.08764374942803703
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "spring",
+          "facilities": {
+            "gas_burner": {
+              "generation": 51918250106.7526,
+              "sold": 51918250106.75262,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 8998423.76014149,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 525348.8295745562,
+              "emissions": 32137396.81607989,
+              "capacity_factor": 0.6255813826242602,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 11681606.274019333,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 152267071602.20596,
+              "sold": 152267071602.20593,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 21008109.654143386,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2491981.5751204337,
+              "emissions": 182720485.9226472,
+              "capacity_factor": 0.9959907875602169,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 60906828.64088239,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 131458754699.89159,
+              "sold": 131458754699.89153,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 14736334.550150886,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 1125000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.44586472222185447,
+              "count": 3,
+              "om_fixed": 1125000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 26742885095.338135,
+              "sold": 26742885095.33817,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 2476985.6858767886,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.1288937974519864,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 18443100.0,
+              "price": 0.5571428141644562
+            },
+            {
+              "fuel": "coal",
+              "quantity": 61269000.0,
+              "price": 0.10577395269826079
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "summer",
+          "facilities": {
+            "gas_burner": {
+              "generation": 53139237306.011604,
+              "sold": 53139237306.01164,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 9421457.544071108,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 534176.0938838318,
+              "emissions": 32893187.89242118,
+              "capacity_factor": 0.6402934898063862,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 11956328.393852614,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 152035570475.63892,
+              "sold": 152035570475.63892,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 21472562.08091653,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2488953.0412825607,
+              "emissions": 182442684.57076672,
+              "capacity_factor": 0.9944765206412803,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 60814228.190255575,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 76143568492.87482,
+              "sold": 76143568492.87473,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 8251593.903425051,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 1125000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.25825386139219514,
+              "count": 3,
+              "om_fixed": 1125000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 38440568445.61948,
+              "sold": 38440568445.619484,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 3301557.953865443,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.1852736092424305,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 9653800.0,
+              "price": 0.32650835373167575
+            },
+            {
+              "fuel": "coal",
+              "quantity": 60798400.0,
+              "price": 0.10423882360092102
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "autumn",
+          "facilities": {
+            "gas_burner": {
+              "generation": 45336748361.51079,
+              "sold": 45336748361.51079,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 7525591.094343521,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 477767.1223359658,
+              "emissions": 28063447.23577517,
+              "capacity_factor": 0.5462785372266097,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 10200768.381339928,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 151553300919.75677,
+              "sold": 151553300919.75677,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 19141014.55978419,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2482643.9157477343,
+              "emissions": 181863961.10370815,
+              "capacity_factor": 0.991321957873867,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 60621320.36790271,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 145084587239.5279,
+              "sold": 145084587239.52783,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 14303553.923543856,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 1125000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.49207905046644923,
+              "count": 3,
+              "om_fixed": 1125000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 19352145588.518116,
+              "sold": 19352145588.518097,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 1798433.494233229,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.09327234233910794,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 12646400.0,
+              "price": 0.2589679408286282
+            },
+            {
+              "fuel": "coal",
+              "quantity": 60819200.0,
+              "price": 0.07668531750894907
+            }
+          ],
+          "revenue_tax_rate": 0.07999999999999996,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "winter",
+          "facilities": {
+            "gas_burner": {
+              "generation": 77091529707.97879,
+              "sold": 77091529707.97873,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 15946655.322257988,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 707341.886263583,
+              "emissions": 47719656.889238894,
+              "capacity_factor": 0.9289031437726382,
+              "count": 1,
+              "om_fixed": 150000.0,
+              "om_variable_full": 600000.0,
+              "fuel_burned": 17345594.18429524,
+              "ran_out_of_fuel": false
+            },
+            "coal_burner": {
+              "generation": 152880000000.0,
+              "sold": 152880000000.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 30347100.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2500000.0,
+              "emissions": 183456000.0,
+              "capacity_factor": 1.0,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 61152000.0,
+              "ran_out_of_fuel": false
+            },
+            "onshore_wind_turbine": {
+              "generation": 176616396404.46075,
+              "sold": 176616396404.46082,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 28576960.73512599,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 1125000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.5990245434963395,
+              "count": 3,
+              "om_fixed": 1125000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 10512547560.530165,
+              "sold": 10512547560.530165,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 1796121.8088095982,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 25000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.050667763449634494,
+              "count": 1,
+              "om_fixed": 25000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "gas",
+              "quantity": 9467900.0,
+              "price": 0.1918312320816615
+            },
+            {
+              "fuel": "coal",
+              "quantity": 60561800.0,
+              "price": 0.09737201196288092
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        }
+      ],
+      "fuel_stock": {
+        "gas": 3513284.5538967215,
+        "coal": 13976262.93278791
+      },
+      "fuel_order": {
+        "gas": 9467900.0,
+        "coal": 60561800.0
+      },
+      "loan": {
+        "round": 1,
+        "payments_made": 2
+      }
+    },
+    {
+      "seat_id": 2,
+      "name": "bob",
+      "team": "Romande",
+      "money": 149653181.1628533,
+      "owned_facilities": [
+        {
+          "facility": "coal_burner",
+          "built_round": 1
+        },
+        {
+          "facility": "coal_burner",
+          "built_round": 1
+        },
+        {
+          "facility": "pumped_hydro",
+          "built_round": 1
+        },
+        {
+          "facility": "coal_burner",
+          "built_round": 2
+        },
+        {
+          "facility": "coal_burner",
+          "built_round": 2
+        }
+      ],
+      "purchases": [
+        {
+          "facility": "coal_burner",
+          "round": 1,
+          "price": 10000000.0
+        },
+        {
+          "facility": "coal_burner",
+          "round": 1,
+          "price": 10000000.0
+        },
+        {
+          "facility": "pumped_hydro",
+          "round": 1,
+          "price": 15000000.0
+        },
+        {
+          "facility": "pv_solar",
+          "round": 1,
+          "price": 6000000.0
+        },
+        {
+          "facility": "pv_solar",
+          "round": 1,
+          "price": 6000000.0
+        },
+        {
+          "facility": "coal_burner",
+          "round": 2,
+          "price": 10000000.0
+        },
+        {
+          "facility": "coal_burner",
+          "round": 2,
+          "price": 10000000.0
+        },
+        {
+          "facility": "lithium_ion_batteries",
+          "round": 2,
+          "price": 4000000.0
+        }
+      ],
+      "selection": [
+        "lithium_ion_batteries"
+      ],
+      "stored_energy": {
+        "pumped_hydro": 3708328278.344234
+      },
+      "prices": {
+        "sell": {
+          "onshore_wind_turbine": 30.0,
+          "offshore_wind_turbine": 25.0,
+          "coal_burner": 65.0,
+          "modern_coal_plant": 50.0,
+          "gas_burner": 90.0,
+          "combined_cycle": 70.0,
+          "small_water_dam": 45.0,
+          "large_water_dam": 40.0,
+          "nuclear_reactor": 25.0,
+          "nuclear_reactor_gen4": 20.0,
+          "pv_solar": 30.0,
+          "multi_layer_pv": 25.0,
+          "csp_solar": 40.0,
+          "lithium_ion_batteries": 150.0,
+          "solid_state_batteries": 145.0,
+          "hydrogen_storage": 140.0,
+          "pumped_hydro": 300.0
+        },
+        "buy": {
+          "lithium_ion_batteries": 60.0,
+          "solid_state_batteries": 60.0,
+          "hydrogen_storage": 35.0,
+          "pumped_hydro": 80.0
+        }
+      },
+      "locked_prices": [
+        {
+          "round": 1,
+          "season": "spring",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 1,
+          "season": "summer",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 1,
+          "season": "autumn",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 1,
+          "season": "winter",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 2,
+          "season": "spring",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "lithium_ion_batteries": 150.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "lithium_ion_batteries": 60.0,
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 2,
+          "season": "summer",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "lithium_ion_batteries": 150.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "lithium_ion_batteries": 60.0,
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 2,
+          "season": "autumn",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "lithium_ion_batteries": 150.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "lithium_ion_batteries": 60.0,
+              "pumped_hydro": 80.0
+            }
+          }
+        },
+        {
+          "round": 2,
+          "season": "winter",
+          "prices": {
+            "sell": {
+              "coal_burner": 65.0,
+              "pv_solar": 30.0,
+              "lithium_ion_batteries": 150.0,
+              "pumped_hydro": 300.0
+            },
+            "buy": {
+              "lithium_ion_batteries": 60.0,
+              "pumped_hydro": 80.0
+            }
+          }
+        }
+      ],
+      "trading_results": [
+        {
+          "round": 1,
+          "season": "spring",
+          "facilities": {
+            "coal_burner": {
+              "generation": 138050342215.23254,
+              "sold": 138050342215.2325,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 17027122.243990127,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2305996.104333236,
+              "emissions": 165660410.65827894,
+              "capacity_factor": 0.9029980521666179,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 55220136.886093006,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 18717321.537560254,
+              "sold": 18717321.537560254,
+              "dumped": 0.0,
+              "bought": 13439804516.920685,
+              "revenue": 5615.196461268076,
+              "dump_cost": 0.0,
+              "purchase_cost": 1074031.9502261628,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.00004761223427340317,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 55098579863.22153,
+              "sold": 54372606550.12389,
+              "dumped": 725973313.0975665,
+              "bought": 0.0,
+              "revenue": 4178278.989201809,
+              "dump_cost": 18149.332827439168,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.13278046043768443,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 61152000.0,
+              "price": 0.10189878758376802
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 1,
+          "season": "summer",
+          "facilities": {
+            "coal_burner": {
+              "generation": 117398326669.18727,
+              "sold": 117398326669.18723,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 12088841.233497173,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2035823.2164990485,
+              "emissions": 140877992.00302467,
+              "capacity_factor": 0.7679116082495242,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 46959330.66767489,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 0.0,
+              "sold": 0.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 0.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 81417524913.91353,
+              "sold": 77887930842.44221,
+              "dumped": 3529594071.471276,
+              "bought": 0.0,
+              "revenue": 4493335.909060313,
+              "dump_cost": 88239.85178678186,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.19620571841602452,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 55221000.0,
+              "price": 0.09535080368087284
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 1,
+          "season": "autumn",
+          "facilities": {
+            "coal_burner": {
+              "generation": 135622075111.98366,
+              "sold": 135622075111.98363,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 15734234.882278938,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2274229.1354262643,
+              "emissions": 162746490.13438037,
+              "capacity_factor": 0.8871145677131322,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 54248830.04479344,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 121004972.81086594,
+              "sold": 121004972.81086594,
+              "dumped": 0.0,
+              "bought": 149746502.7399479,
+              "revenue": 36301.491843259784,
+              "dump_cost": 0.0,
+              "purchase_cost": 11979.718281579653,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0003078067073943476,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 38414746645.73063,
+              "sold": 38222401783.53323,
+              "dumped": 192344862.19741654,
+              "bought": 0.0,
+              "revenue": 2862828.093993721,
+              "dump_cost": 4808.621554935414,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.09257457741886116,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 46959000.0,
+              "price": 0.11685833257071604
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 1,
+          "season": "winter",
+          "facilities": {
+            "coal_burner": {
+              "generation": 152854471232.39136,
+              "sold": 152854471232.39136,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 25494790.630105436,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 2499666.0286812056,
+              "emissions": 183425365.47886962,
+              "capacity_factor": 0.9998330143406027,
+              "count": 2,
+              "om_fixed": 500000.0,
+              "om_variable_full": 2000000.0,
+              "fuel_burned": 61141788.49295654,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 2248253257.522344,
+              "sold": 2248253257.522345,
+              "dumped": 0.0,
+              "bought": 1619492694.6983724,
+              "revenue": 674475.9772567034,
+              "dump_cost": 0.0,
+              "purchase_cost": 129526.40724847493,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.005718999942822406,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 19367278427.65924,
+              "sold": 19367278427.659252,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 2505189.664333342,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.046672639357189225,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 54249000.0,
+              "price": 0.08764374942803703
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "spring",
+          "facilities": {
+            "coal_burner": {
+              "generation": 290441304778.8496,
+              "sold": 290441304778.85004,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 41100184.81062522,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 4799598.440330319,
+              "emissions": 348529565.7346196,
+              "capacity_factor": 0.9498996100825798,
+              "count": 4,
+              "om_fixed": 1000000.0,
+              "om_variable_full": 4000000.0,
+              "fuel_burned": 116176521.91153988,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 64561335.31811309,
+              "sold": 64561335.31811309,
+              "dumped": 0.0,
+              "bought": 1273035259.625844,
+              "revenue": 19368.400595433923,
+              "dump_cost": 0.0,
+              "purchase_cost": 101423.83825111984,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.00016422806094351113,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 53485770190.67627,
+              "sold": 53485770190.67634,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 4953971.371753577,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.1288937974519864,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "lithium_ion_batteries": {
+              "generation": 0.0,
+              "sold": 0.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 0.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 12500.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0,
+              "count": 1,
+              "om_fixed": 12500.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 122294000.0,
+              "price": 0.10577395269826079
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "summer",
+          "facilities": {
+            "coal_burner": {
+              "generation": 283452054368.9687,
+              "sold": 283452054368.9688,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 41604883.53398298,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 4708163.9765694495,
+              "emissions": 340142465.2427622,
+              "capacity_factor": 0.9270409941423623,
+              "count": 4,
+              "om_fixed": 1000000.0,
+              "om_variable_full": 4000000.0,
+              "fuel_burned": 113380821.7475874,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 0.0,
+              "sold": 0.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 0.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 76881136891.23895,
+              "sold": 76881136891.23897,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 6603115.907730886,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.1852736092424305,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "lithium_ion_batteries": {
+              "generation": 7025867.039132954,
+              "sold": 7025867.039132953,
+              "dumped": 0.0,
+              "bought": 7806518.932369947,
+              "revenue": 1756.466759783238,
+              "dump_cost": 0.0,
+              "purchase_cost": 468.39113594219685,
+              "om": 12500.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0000357441343057232,
+              "count": 1,
+              "om_fixed": 12500.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 116176000.0,
+              "price": 0.10423882360092102
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "autumn",
+          "facilities": {
+            "coal_burner": {
+              "generation": 287432892758.8277,
+              "sold": 287432892758.8277,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 37263238.029323794,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 4760241.925154733,
+              "emissions": 344919471.3105931,
+              "capacity_factor": 0.940060481288683,
+              "count": 4,
+              "om_fixed": 1000000.0,
+              "om_variable_full": 4000000.0,
+              "fuel_burned": 114973157.10353105,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 715678296.6268351,
+              "sold": 715678296.6268353,
+              "dumped": 0.0,
+              "bought": 163056361.1142723,
+              "revenue": 214703.4889880505,
+              "dump_cost": 0.0,
+              "purchase_cost": 13044.508889141782,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0018205084875529995,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 38704291177.03623,
+              "sold": 38704291177.036194,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 3596866.988466458,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.09327234233910794,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "lithium_ion_batteries": {
+              "generation": 271050223.96324086,
+              "sold": 271050223.96324086,
+              "dumped": 0.0,
+              "bought": 301166915.51471204,
+              "revenue": 41031.16615968695,
+              "dump_cost": 0.0,
+              "purchase_cost": 18070.01493088272,
+              "om": 12500.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0013789693933823812,
+              "count": 1,
+              "om_fixed": 12500.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 113381000.0,
+              "price": 0.07668531750894907
+            }
+          ],
+          "revenue_tax_rate": 0.07999999999999996,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        },
+        {
+          "round": 2,
+          "season": "winter",
+          "facilities": {
+            "coal_burner": {
+              "generation": 305760000000.0,
+              "sold": 305760000000.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 60694200.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 5000000.0,
+              "emissions": 366912000.0,
+              "capacity_factor": 1.0,
+              "count": 4,
+              "om_fixed": 1000000.0,
+              "om_variable_full": 4000000.0,
+              "fuel_burned": 122304000.0,
+              "ran_out_of_fuel": false
+            },
+            "pumped_hydro": {
+              "generation": 7981732577.385311,
+              "sold": 7981732577.385311,
+              "dumped": 0.0,
+              "bought": 1438336423.0334098,
+              "revenue": 2394519.7732155942,
+              "dump_cost": 0.0,
+              "purchase_cost": 115066.91384267279,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.02030355254727643,
+              "count": 1,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "pv_solar": {
+              "generation": 21025095121.06033,
+              "sold": 21025095121.06033,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 3592243.6176191964,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 50000.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.050667763449634494,
+              "count": 2,
+              "om_fixed": 50000.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            },
+            "lithium_ion_batteries": {
+              "generation": 0.0,
+              "sold": 0.0,
+              "dumped": 0.0,
+              "bought": 0.0,
+              "revenue": 0.0,
+              "dump_cost": 0.0,
+              "purchase_cost": 0.0,
+              "om": 12500.0,
+              "emissions": 0.0,
+              "capacity_factor": 0.0,
+              "count": 1,
+              "om_fixed": 12500.0,
+              "om_variable_full": 0.0,
+              "fuel_burned": 0.0,
+              "ran_out_of_fuel": false
+            }
+          },
+          "fuel": [
+            {
+              "fuel": "coal",
+              "quantity": 114973000.0,
+              "price": 0.09737201196288092
+            }
+          ],
+          "revenue_tax_rate": 0.0,
+          "carbon_tax_rate": 0.0,
+          "carbon_tax_share": 0.0
+        }
+      ],
+      "fuel_stock": {
+        "coal": 413.1458237916231
+      },
+      "fuel_order": {
+        "coal": 114973000.0
+      },
+      "loan": null
+    }
+  ],
+  "weather_seed": 120,
+  "demand_amplitude": 160000000.0,
+  "settled_period": {
+    "kind": "trading_period",
+    "round": 2,
+    "season": "winter"
+  },
+  "blackouts": [
+    {
+      "round": 1,
+      "season": "spring",
+      "day": 56,
+      "minute": 1080
+    }
+  ],
+  "recorded_periods": [
+    {
+      "kind": "trading_period",
+      "round": 1,
+      "season": "spring"
+    },
+    {
+      "kind": "trading_period",
+      "round": 1,
+      "season": "summer"
+    },
+    {
+      "kind": "trading_period",
+      "round": 1,
+      "season": "autumn"
+    },
+    {
+      "kind": "trading_period",
+      "round": 1,
+      "season": "winter"
+    },
+    {
+      "kind": "trading_period",
+      "round": 2,
+      "season": "spring"
+    },
+    {
+      "kind": "trading_period",
+      "round": 2,
+      "season": "summer"
+    },
+    {
+      "kind": "trading_period",
+      "round": 2,
+      "season": "autumn"
+    },
+    {
+      "kind": "trading_period",
+      "round": 2,
+      "season": "winter"
+    }
+  ],
+  "fuel_prices": {
+    "coal": {
+      "fuel": "coal",
+      "drift": 1.145553081916246,
+      "shock": 0.85,
+      "shocked": false,
+      "price": 0.09737201196288092,
+      "previous_price": 0.07668531750894907
+    },
+    "gas": {
+      "fuel": "gas",
+      "drift": 0.6820666029570187,
+      "shock": 1.125,
+      "shocked": false,
+      "price": 0.1918312320816615,
+      "previous_price": 0.2589679408286282
+    },
+    "uranium": {
+      "fuel": "uranium",
+      "drift": 0.7086155900196631,
+      "shock": 1.0,
+      "shocked": false,
+      "price": 177.1538975049158,
+      "previous_price": 196.9532824006419
+    }
+  },
+  "unlocks": [
+    {
+      "facility": "hydrogen_storage",
+      "round": 1,
+      "trigger": "format_lever"
+    },
+    {
+      "facility": "pumped_hydro",
+      "round": 1,
+      "trigger": "format_lever"
+    },
+    {
+      "facility": "modern_coal_plant",
+      "round": 2,
+      "trigger": "investment_threshold"
+    },
+    {
+      "facility": "csp_solar",
+      "round": 3,
+      "trigger": "round_gate"
+    }
+  ],
+  "plans": [
+    {
+      "levers": {
+        "round_format": {
+          "trading_format": "full_season",
+          "clearings_per_day": 24,
+          "storage": "all"
+        },
+        "fuel_procurement": "manual",
+        "carbon_tax_vote": false
+      },
+      "events": []
+    },
+    {
+      "levers": {
+        "round_format": {
+          "trading_format": "full_season",
+          "clearings_per_day": 24,
+          "storage": "all"
+        },
+        "fuel_procurement": "manual",
+        "carbon_tax_vote": true
+      },
+      "events": [
+        {
+          "event": "climate.heatwave",
+          "severity": "major",
+          "fuel": null,
+          "season": "summer"
+        },
+        {
+          "event": "geo.gas_pipeline_disruption",
+          "severity": "base",
+          "fuel": null,
+          "season": "spring"
+        },
+        {
+          "event": "geo.conflict_resolution",
+          "severity": "base",
+          "fuel": "coal",
+          "season": "autumn"
+        },
+        {
+          "event": "demand.data_center_boom",
+          "severity": "base",
+          "fuel": null,
+          "season": null
+        },
+        {
+          "event": "climate.wildfire",
+          "severity": "moderate",
+          "fuel": null,
+          "season": "autumn"
+        },
+        {
+          "event": "geo.lithium_export_tax",
+          "severity": "base",
+          "fuel": null,
+          "season": null
+        }
+      ]
+    },
+    {
+      "levers": {
+        "round_format": {
+          "trading_format": "full_season",
+          "clearings_per_day": 24,
+          "storage": "all"
+        },
+        "fuel_procurement": "manual",
+        "carbon_tax_vote": true
+      },
+      "events": [
+        {
+          "event": "climate.cold_snap",
+          "severity": "minor",
+          "fuel": null,
+          "season": "winter"
+        },
+        {
+          "event": "geo.turbine_devaluation",
+          "severity": "base",
+          "fuel": null,
+          "season": null
+        }
+      ]
+    },
+    {
+      "levers": {
+        "round_format": {
+          "trading_format": "full_season",
+          "clearings_per_day": 24,
+          "storage": "all"
+        },
+        "fuel_procurement": "manual",
+        "carbon_tax_vote": true
+      },
+      "events": []
+    }
+  ],
+  "fired_events": [
+    {
+      "event": "demand.data_center_boom",
+      "severity": "base",
+      "fuel": null,
+      "round": 2,
+      "season": null,
+      "kind": "demand_amplitude_shift",
+      "target": [],
+      "magnitude": 1.18
+    },
+    {
+      "event": "geo.lithium_export_tax",
+      "severity": "base",
+      "fuel": null,
+      "round": 2,
+      "season": null,
+      "kind": "facility_capex_multiplier",
+      "target": [
+        "batteries"
+      ],
+      "magnitude": 1.3333333333333333
+    },
+    {
+      "event": "geo.gas_pipeline_disruption",
+      "severity": "base",
+      "fuel": null,
+      "round": 2,
+      "season": "spring",
+      "kind": "fuel_price_multiplier",
+      "target": [
+        "gas"
+      ],
+      "magnitude": 2.0
+    },
+    {
+      "event": "climate.heatwave",
+      "severity": "major",
+      "fuel": null,
+      "round": 2,
+      "season": "summer",
+      "kind": "demand_amplitude_shift",
+      "target": [],
+      "magnitude": 1.16
+    },
+    {
+      "event": "geo.conflict_resolution",
+      "severity": "base",
+      "fuel": "coal",
+      "round": 2,
+      "season": "autumn",
+      "kind": "fuel_price_multiplier",
+      "target": [
+        "coal"
+      ],
+      "magnitude": 0.7
+    },
+    {
+      "event": "climate.wildfire",
+      "severity": "moderate",
+      "fuel": null,
+      "round": 2,
+      "season": "autumn",
+      "kind": "revenue_tax",
+      "target": [],
+      "magnitude": 0.92
+    },
+    {
+      "event": "geo.turbine_devaluation",
+      "severity": "base",
+      "fuel": null,
+      "round": 3,
+      "season": null,
+      "kind": "facility_capex_multiplier",
+      "target": [
+        "wind"
+      ],
+      "magnitude": 0.8333333333333334
+    }
+  ],
+  "peak_demand": {
+    "1": 255091224.99130386,
+    "2": 346068303.53421015
+  },
+  "ballots": {
+    "1": "yes"
+  },
+  "vote_outcomes": [
+    {
+      "round": 2,
+      "passed": false
+    }
+  ],
+  "demand_growth": {
+    "2": 1.1496993804631044,
+    "3": 1.2808641948274628
+  },
+  "bonus_multipliers": {
+    "Axpo": 1.25
+  }
+}

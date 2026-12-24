@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,22 +9,13 @@ from pydantic import ValidationError
 
 from energetica.identity.instance_config import InstanceConfig, Team, WorkshopRun
 from energetica.workshop.facilities import FacilityId
-from energetica.workshop.session import Finished, NotOnATeamError, WorkshopSession
+from energetica.workshop.session import Finished, NotOnATeamError
 from energetica.workshop.trading import FacilityPerformance, TradingResult
 
-from ._seat_helpers import enter
+from ..._workshop_harness import SessionHarness, workshop_config
 
 AXPO = {"name": "Axpo", "members": ["laufenbourg", "regensdorf"]}
 ROMANDE = {"name": "Romande Energie", "members": ["romanel", "veytaux"]}
-
-
-def _config(teams: list[dict[str, Any]] | None = None) -> InstanceConfig:
-    run: dict[str, Any] = {"mode": "workshop"}
-    if teams is not None:
-        run["teams"] = teams
-    return InstanceConfig.model_validate(
-        {"name": "Workshop", "advertised": False, "starts_at": "2026-03-01T00:00:00Z", "run": run}
-    )
 
 
 def _teams(config: InstanceConfig) -> list[Team] | None:
@@ -55,20 +45,15 @@ def _result(round_number: int, revenue: float) -> TradingResult:
     )
 
 
-@pytest.fixture
-def path(tmp_path: Path) -> Path:
-    return tmp_path / "workshop_session.json"
-
-
 # --- the config -----------------------------------------------------------------------------
 
 
 def test_a_run_without_teams_has_none() -> None:
-    assert _teams(_config()) is None
+    assert _teams(workshop_config()) is None
 
 
 def test_teams_are_read_in_the_order_written() -> None:
-    config = _config([AXPO, ROMANDE])
+    config = workshop_config([AXPO, ROMANDE])
 
     assert _teams(config) == [
         Team(name="Axpo", members=["laufenbourg", "regensdorf"]),
@@ -92,26 +77,26 @@ def test_teams_are_read_in_the_order_written() -> None:
 )
 def test_a_malformed_team_list_rejects_the_file(teams: list[dict[str, Any]]) -> None:
     with pytest.raises(ValidationError):
-        _config(teams)
+        workshop_config(teams)
 
 
 # --- entering -------------------------------------------------------------------------------
 
 
-def test_without_teams_a_player_has_no_team(path: Path) -> None:
-    session = WorkshopSession.open(_config(), path)
+def test_without_teams_a_player_has_no_team(harness: SessionHarness) -> None:
+    session = harness.open()
 
-    assert enter(session, "alice").team is None
-
-
-def test_a_player_enters_on_their_team(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
-
-    assert enter(session, "veytaux").team == "Romande Energie"
+    assert harness.enter(session, "alice").team is None
 
 
-def test_a_seat_on_no_team_cannot_be_created_in_a_run_with_teams(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
+def test_a_player_enters_on_their_team(harness: SessionHarness) -> None:
+    session = harness.open(workshop_config([AXPO, ROMANDE]))
+
+    assert harness.enter(session, "veytaux").team == "Romande Energie"
+
+
+def test_a_seat_on_no_team_cannot_be_created_in_a_run_with_teams(harness: SessionHarness) -> None:
+    session = harness.open(workshop_config([AXPO, ROMANDE]))
 
     with pytest.raises(NotOnATeamError):
         session.create_seat("alice")
@@ -119,33 +104,31 @@ def test_a_seat_on_no_team_cannot_be_created_in_a_run_with_teams(path: Path) -> 
     assert session.seats() == []
 
 
-def test_a_player_keeps_their_team_after_a_restart(path: Path) -> None:
-    enter(WorkshopSession.open(_config([AXPO, ROMANDE]), path), "romanel")
+def test_a_player_keeps_their_team_after_a_restart(harness: SessionHarness) -> None:
+    harness.enter(harness.open(workshop_config([AXPO, ROMANDE])), "romanel")
 
-    reopened = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
+    reopened = harness.open(workshop_config([AXPO, ROMANDE]))
 
     player = reopened.player(1)
     assert player is not None
     assert player.team == "Romande Energie"
 
 
-def test_editing_the_file_does_not_move_a_player_who_has_entered(path: Path) -> None:
-    enter(WorkshopSession.open(_config([AXPO, ROMANDE]), path), "romanel")
+def test_editing_the_file_does_not_move_a_player_who_has_entered(harness: SessionHarness) -> None:
+    harness.enter(harness.open(workshop_config([AXPO, ROMANDE])), "romanel")
     moved = {"name": "Axpo", "members": ["laufenbourg", "romanel"]}
 
-    reopened = WorkshopSession.open(
-        _config([moved, {"name": "Romande Energie", "members": ["regensdorf", "veytaux"]}]), path
-    )
+    reopened = harness.open(workshop_config([moved, {"name": "Romande Energie", "members": ["regensdorf", "veytaux"]}]))
 
-    assert enter(reopened, "romanel").team == "Romande Energie"
+    assert harness.enter(reopened, "romanel").team == "Romande Energie"
 
 
 # --- the scoreboard -------------------------------------------------------------------------
 
 
-def test_without_teams_the_scoreboard_has_no_team_ranking(path: Path) -> None:
-    session = WorkshopSession.open(_config(), path)
-    enter(session, "alice")
+def test_without_teams_the_scoreboard_has_no_team_ranking(harness: SessionHarness) -> None:
+    session = harness.open()
+    harness.enter(session, "alice")
 
     board = session.scoreboard()
 
@@ -153,20 +136,19 @@ def test_without_teams_the_scoreboard_has_no_team_ranking(path: Path) -> None:
     assert board.scores[0].team is None
 
 
-def test_each_score_names_the_players_team(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path)
-    enter(session, "laufenbourg")
+def test_each_score_names_the_players_team(harness: SessionHarness) -> None:
+    session = harness.open(workshop_config([AXPO, ROMANDE]))
+    harness.enter(session, "laufenbourg")
 
     assert session.scoreboard().scores[0].team == "Axpo"
 
 
-def test_a_team_scores_the_sum_of_its_members_and_ranks_highest_first(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path, round_count=1)
-    enter(session, "laufenbourg").trading_results = [_result(1, 100.0)]
-    enter(session, "regensdorf").trading_results = [_result(1, 200.0)]
-    enter(session, "romanel").trading_results = [_result(1, 500.0)]
-    enter(session, "veytaux").trading_results = [_result(1, 50.0)]
-    _finish(session)
+def test_a_team_scores_the_sum_of_its_members_and_ranks_highest_first(harness: SessionHarness) -> None:
+    session = harness.open(workshop_config([AXPO, ROMANDE]), round_count=1)
+    for name, revenue in (("laufenbourg", 100.0), ("regensdorf", 200.0), ("romanel", 500.0), ("veytaux", 50.0)):
+        player = harness.enter(session, name)
+        harness.set_trading_results(session, player.seat_id, [_result(1, revenue)])
+    harness.set_checkpoint(session, Finished())  # so that every Trading result counts
 
     teams = session.scoreboard().teams
 
@@ -178,10 +160,11 @@ def test_a_team_scores_the_sum_of_its_members_and_ranks_highest_first(path: Path
     assert teams[0].seat_ids == [3, 4]
 
 
-def test_a_team_whose_members_never_entered_scores_nothing(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path, round_count=1)
-    enter(session, "laufenbourg").trading_results = [_result(1, 100.0)]
-    _finish(session)
+def test_a_team_whose_members_never_entered_scores_nothing(harness: SessionHarness) -> None:
+    session = harness.open(workshop_config([AXPO, ROMANDE]), round_count=1)
+    harness.enter(session, "laufenbourg")
+    harness.set_trading_results(session, 1, [_result(1, 100.0)])
+    harness.set_checkpoint(session, Finished())  # so that every Trading result counts
 
     teams = session.scoreboard().teams
 
@@ -192,16 +175,11 @@ def test_a_team_whose_members_never_entered_scores_nothing(path: Path) -> None:
     ]
 
 
-def test_teams_on_the_same_score_keep_the_order_in_the_file(path: Path) -> None:
-    session = WorkshopSession.open(_config([AXPO, ROMANDE]), path, round_count=1)
-    _finish(session)
+def test_teams_on_the_same_score_keep_the_order_in_the_file(harness: SessionHarness) -> None:
+    session = harness.open(workshop_config([AXPO, ROMANDE]), round_count=1)
+    harness.set_checkpoint(session, Finished())  # so that every Trading result counts
 
     teams = session.scoreboard().teams
 
     assert teams is not None
     assert [team.name for team in teams] == ["Axpo", "Romande Energie"]
-
-
-def _finish(session: WorkshopSession) -> None:
-    """Mark every Round completed, so every Trading result counts."""
-    session.checkpoint = Finished()

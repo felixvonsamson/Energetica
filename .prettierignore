@@ -7,6 +7,9 @@ frontend/apps/*/src/types/api.generated.ts
 frontend/apps/landing/src/lib/facility-showcase.generated.ts
 frontend/eslint-suppressions.json
 
+# A Workshop session file, kept exactly as the server wrote it
+backend/tests/unit/workshop/data/session_state_v2.json
+
 # Vendored skills, installed from upstream and checked against the hashes in skills-lock.json
 .agents/
 skills-lock.json

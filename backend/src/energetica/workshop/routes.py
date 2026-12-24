@@ -101,6 +101,7 @@ from energetica.workshop.session import (
     NoSuchRoundError,
     NoSuchSeatError,
     PhaseTimers,
+    SessionState,
     TradingPeriod,
     WorkshopSession,
 )
@@ -115,14 +116,22 @@ Session = Annotated[WorkshopSession, Depends(get_workshop_session)]
 Entered = Annotated[Entrant, Depends(get_entrant)]
 
 
-def _own_player(entrant: Entrant, session: WorkshopSession) -> WorkshopPlayer | None:
-    """The calling seat's player, or None for the facilitator or a seat nobody has entered the Run from yet."""
-    return None if entrant.seat_id is None else session.player(entrant.seat_id)
+def _own_player(entrant: Entrant, state: SessionState) -> WorkshopPlayer | None:
+    """The calling seat's player in ``state``, or None for the facilitator or a seat nobody has entered the Run from
+    yet.
+    """
+    return None if entrant.seat_id is None else state.players.get(entrant.seat_id)
 
 
 def get_player(entrant: Entered, session: Session) -> WorkshopPlayer:
-    """The calling seat's player. The facilitator, or a seat that has not entered the Run yet, is refused."""
-    player = _own_player(entrant, session)
+    """
+    The calling seat's player. The facilitator, or a seat that has not entered the Run yet, is refused.
+
+    This is the player as they were when the request came in, and the session may have changed since: each change
+    replaces its state, and its players with it. So a route takes only what never changes from this player, such as the
+    seat id. It reads the rest of its answer, the player included, from one :attr:`WorkshopSession.state`.
+    """
+    player = _own_player(entrant, session.state)
     if player is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=IdentityErrorCode.USER_IS_NOT_A_PLAYER)
     return player
@@ -151,7 +160,7 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
         else WorkshopPhaseTimerOut(remaining_seconds=phase_timer.remaining(session.clock()).total_seconds()),
         players=[
             WorkshopMemberOut(seat_id=player.seat_id, name=player.name, team=player.team)
-            for player in session.network.players()
+            for player in session.players()
         ],
         teams=None
         if session.teams is None
@@ -171,9 +180,9 @@ def _session_out(session: WorkshopSession) -> WorkshopSessionOut:
 @router.post(":enter")
 async def enter(entrant: Entered, session: Session, request: Request) -> WorkshopEntryOut:
     """
-    Enter the Run. A seat gets a player in the shared Network the first time someone enters it, and the same
-    player every time after. The facilitator runs the session rather than plays, so is placed nowhere. A seat's first
-    entry tells every open page, so the facilitator sees the new player arrive.
+    Enter the Run. A seat gets a player the first time someone enters it, and the same player every time after. The
+    facilitator runs the session rather than plays, so gets no player. A seat's first entry tells every open page, so
+    the facilitator sees the new player arrive.
     """
     if entrant.seat is None:
         return WorkshopEntryOut(role="facilitator", player=None)
@@ -473,16 +482,17 @@ def get_facilities(entrant: Entered, session: Session) -> list[WorkshopFacilityO
     """The facilities players can buy in the current Round, and any others the calling player owns, in
     catalog order, at the current Round's prices. One that is not yet unlocked is left out, not shown as locked.
     """
-    for_sale = {facility.id for facility in session.offered_facilities()}
-    player = _own_player(entrant, session)
+    state = session.state
+    for_sale = {facility.id for facility in state.offered_facilities()}
+    player = _own_player(entrant, state)
     owned = {owned.facility for owned in player.owned_facilities} if player is not None else set()
     return [
         WorkshopFacilityOut.from_catalog(
             facility,
-            price_round_count=session.price_round_count,
-            price=session.facility_price(facility.id),
+            price_round_count=state.price_round_count,
+            price=state.facility_price(facility.id),
             for_sale=facility.id in for_sale,
-            weather_seed=session.weather_seed,
+            weather_seed=state.weather_seed,
         )
         for facility in CATALOG.values()
         if facility.id in for_sale or facility.id in owned
@@ -494,36 +504,38 @@ def get_fleet(entrant: Entered, session: Session) -> list[WorkshopOwnedFacilityO
     """The facilities the calling player owns, in the order they were bought. Empty for a facilitator,
     who does not play.
     """
-    player = _own_player(entrant, session)
+    state = session.state
+    player = _own_player(entrant, state)
     if player is None:
         return []
-    current_round = session.current_round()
+    current_round = state.current_round()
     return [
         WorkshopOwnedFacilityOut.from_owned(owned, current_round=current_round) for owned in player.owned_facilities
     ]
 
 
-def _selection_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopSelectionOut:
+def _selection_out(state: SessionState, seat_id: int) -> WorkshopSelectionOut:
+    player = state.players[seat_id]
     # Only warn once a full-season Round has been played. Full-season mode stays on once it is on, and before it
     # the stored energy matters little: a representative week starts from its cyclic charge, and batteries
     # hold little energy anyway.
-    previous_round = session.current_round() - 1
+    previous_round = state.current_round() - 1
     after_full_season = (
-        previous_round >= 1 and session.plans[previous_round - 1].levers.round_format.trading_format == "full_season"
+        previous_round >= 1 and state.plans[previous_round - 1].levers.round_format.trading_format == "full_season"
     )
     stored_energy_at_risk = (
         energy_at_risk(
             player.stored_energy,
             player.owned_facilities,
             player.selection,
-            current_round=session.current_round(),
+            current_round=state.current_round(),
         )
         if after_full_season
         else {}
     )
     return WorkshopSelectionOut(
         facilities=list(player.selection),
-        total_cost=player.selection_cost(session.facility_prices()),
+        total_cost=player.selection_cost(state.facility_prices()),
         money=player.money,
         stored_energy_at_risk=stored_energy_at_risk,
     )
@@ -532,7 +544,7 @@ def _selection_out(player: WorkshopPlayer, session: WorkshopSession) -> Workshop
 @router.get("/selection")
 def get_selection(player: Player, session: Session) -> WorkshopSelectionOut:
     """The facilities the calling player has picked to buy when the Investment phase closes."""
-    return _selection_out(player, session)
+    return _selection_out(session.state, player.seat_id)
 
 
 # Each change waits on the session's lock and writes the session file, so it runs on a worker thread.
@@ -545,7 +557,7 @@ async def add_to_selection(
     """
     await run_in_threadpool(session.select, player.seat_id, pick.facility)
     await invalidate_control_room(request.app)
-    return _selection_out(player, session)
+    return _selection_out(session.state, player.seat_id)
 
 
 @router.delete("/selection/{facility}")
@@ -557,10 +569,11 @@ async def remove_from_selection(
     """
     await run_in_threadpool(session.deselect, player.seat_id, facility)
     await invalidate_control_room(request.app)
-    return _selection_out(player, session)
+    return _selection_out(session.state, player.seat_id)
 
 
-def _prices_out(player: WorkshopPlayer) -> WorkshopPricesOut:
+def _prices_out(state: SessionState, seat_id: int) -> WorkshopPricesOut:
+    player = state.players[seat_id]
     return WorkshopPricesOut(
         sell=player.prices.sell,
         buy=player.prices.buy,
@@ -569,9 +582,9 @@ def _prices_out(player: WorkshopPlayer) -> WorkshopPricesOut:
 
 
 @router.get("/prices")
-def get_prices(player: Player) -> WorkshopPricesOut:
+def get_prices(player: Player, session: Session) -> WorkshopPricesOut:
     """The prices the calling player offers their facilities' power at."""
-    return _prices_out(player)
+    return _prices_out(session.state, player.seat_id)
 
 
 # Waits on the session's lock and writes the session file, so it runs on a worker thread.
@@ -584,22 +597,23 @@ async def set_price(
     """
     await run_in_threadpool(session.set_price, player.seat_id, facility, side, new.price)
     await invalidate_market_prices(request.app)
-    return _prices_out(player)
+    return _prices_out(session.state, player.seat_id)
 
 
-def _fuel_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopFuelOut:
-    needs = session.fuel_needs(player, session.current_round())
+def _fuel_out(state: SessionState, seat_id: int) -> WorkshopFuelOut:
+    player = state.players[seat_id]
+    needs = WorkshopSession.fuel_needs(player, state.current_round())
     # Only the last settled period counts. A player with nothing operating in it usually has no result for it, so
     # their last one is from further back. If they got a share of a carbon tax, their result for it has no
     # facilities, so no fuel ran out.
     last = player.trading_results[-1] if player.trading_results else None
     run_out = set()
-    if last is not None and TradingPeriod(round=last.round, season=last.season) == session.settled_period:
+    if last is not None and TradingPeriod(round=last.round, season=last.season) == state.settled_period:
         run_out = last.fuels_run_out
     lines = []
     for fuel in Fuel:
         # Before the first Trading period, a fuel is at its catalog price, as on the control room.
-        price = session.fuel_prices.get(fuel)
+        price = state.fuel_prices.get(fuel)
         # A fuel the player does not burn is listed for its price alone (#1290).
         burned = fuel in needs
         need = needs.get(fuel, 0.0)
@@ -608,7 +622,7 @@ def _fuel_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopFuelO
                 fuel=fuel,
                 name=FUEL_NAMES[fuel],
                 burned=burned,
-                price=session.fuel_price(fuel),
+                price=state.fuel_price(fuel),
                 change=None if price is None else price.change,
                 shocked=price is not None and price.shocked,
                 stock=player.fuel_stock.get(fuel, 0.0),
@@ -618,15 +632,15 @@ def _fuel_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopFuelO
                         facility=line.facility, name=CATALOG[line.facility].name, count=line.count, need=line.need
                     )
                     for line in season_needs_by_facility(
-                        fuel, player.owned_facilities, current_round=session.current_round()
+                        fuel, player.owned_facilities, current_round=state.current_round()
                     )
                 ],
                 stockpile_limit=STOCKPILE_SEASONS * need,
-                order=player.fuel_order.get(fuel) if burned and session.fuel_procurement == "manual" else None,
+                order=player.fuel_order.get(fuel) if burned and state.fuel_procurement == "manual" else None,
                 ran_out=fuel in run_out,
             )
         )
-    return WorkshopFuelOut(procurement=session.fuel_procurement, fuels=lines)
+    return WorkshopFuelOut(procurement=state.fuel_procurement, fuels=lines)
 
 
 @router.get("/fuel")
@@ -635,7 +649,7 @@ def get_fuel(player: Player, session: Session) -> WorkshopFuelOut:
     and for a fuel their operating facilities burn, under manual procurement, what they buy when the price-setting
     window closes.
     """
-    return _fuel_out(player, session)
+    return _fuel_out(session.state, player.seat_id)
 
 
 # Waits on the session's lock and writes the session file, so it runs on a worker thread.
@@ -646,7 +660,7 @@ async def set_fuel_order(player: Player, session: Session, fuel: Fuel, order: Wo
     take their stock over the stockpile limit is cut down to fit.
     """
     await run_in_threadpool(session.set_fuel_order, player.seat_id, fuel, order.quantity)
-    return _fuel_out(player, session)
+    return _fuel_out(session.state, player.seat_id)
 
 
 def _period_record(session: WorkshopSession, round_number: int, season: Season) -> TradingPeriodRecord:
@@ -724,17 +738,18 @@ def get_balance_sheet(player: Player, session: Session, round_number: int) -> Ba
     """The calling player's balance sheet for a Round: what each settled season earned and cost, and the Round's
     investments and net profit so far, and the loan and its payments.
     """
-    if not 1 <= round_number <= session.round_count:
+    state = session.state
+    if not 1 <= round_number <= state.round_count:
         raise NoSuchRoundError(f"the session has no Round {round_number}")
-    settled = session.settled_period
+    player, settled = state.players[player.seat_id], state.settled_period
     return balance_sheet(
         round_number,
         results=player.trading_results,
         purchases=player.purchases,
         settled=(settled.round, settled.season) if settled is not None else None,
-        blackouts=session.blackouts,
+        blackouts=state.blackouts,
         loan=player.loan,
-        round_count=session.round_count,
+        round_count=state.round_count,
     )
 
 
@@ -844,15 +859,15 @@ async def cast_ballot(player: Player, session: Session, ballot: WorkshopBallotIn
     return _vote_out(session, player.seat_id)
 
 
-def _loan_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopLoanOut:
-    loan, round_number = player.loan, session.current_round()
+def _loan_out(state: SessionState, seat_id: int) -> WorkshopLoanOut:
+    loan, round_number = state.players[seat_id].loan, state.current_round()
     payments = []
     if loan is not None:
         for index in range(LOAN_PAYMENTS):
             due = payment_round(loan, index)
             payments.append(
                 WorkshopLoanPaymentOut(
-                    round=due if due <= session.round_count else None,
+                    round=due if due <= state.round_count else None,
                     amount=LOAN_PAYMENT,
                     paid=index < loan.payments_made,
                 )
@@ -861,9 +876,9 @@ def _loan_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopLoanO
         amount=LOAN_AMOUNT,
         payment=LOAN_PAYMENT,
         payment_count=LOAN_PAYMENTS,
-        available=loan is None and round_number < session.round_count,
+        available=loan is None and round_number < state.round_count,
         taken_round=None if loan is None else loan.round,
-        cancellable=loan is not None and isinstance(session.checkpoint, Investment) and loan.round == round_number,
+        cancellable=loan is not None and isinstance(state.checkpoint, Investment) and loan.round == round_number,
         payments=payments,
     )
 
@@ -871,7 +886,7 @@ def _loan_out(player: WorkshopPlayer, session: WorkshopSession) -> WorkshopLoanO
 @router.get("/loan")
 def get_loan(player: Player, session: Session) -> WorkshopLoanOut:
     """The calling player's loan: its terms, whether they can take it now, and once taken, its payments."""
-    return _loan_out(player, session)
+    return _loan_out(session.state, player.seat_id)
 
 
 # Each change waits on the session's lock and writes the session file, so it runs on a worker thread.
@@ -881,7 +896,7 @@ async def take_loan(player: Player, session: Session) -> WorkshopLoanOut:
     open, in any Round but the last, and once per session.
     """
     await run_in_threadpool(session.take_loan, player.seat_id)
-    return _loan_out(player, session)
+    return _loan_out(session.state, player.seat_id)
 
 
 @router.delete("/loan")
@@ -890,4 +905,4 @@ async def cancel_loan(player: Player, session: Session) -> WorkshopLoanOut:
     selection still fits their cash without the loan.
     """
     await run_in_threadpool(session.cancel_loan, player.seat_id)
-    return _loan_out(player, session)
+    return _loan_out(session.state, player.seat_id)

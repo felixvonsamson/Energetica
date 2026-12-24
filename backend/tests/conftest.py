@@ -13,6 +13,9 @@ The autouse `_cheap_password_hashing` fixture hashes passwords at bcrypt's lowes
 production cost each hash takes about half a second, and most integration tests create several
 accounts, so it used to take half the suite's run time. Hashing and checking still run the real
 bcrypt code; only the cost factor stored in the hash changes.
+
+The `harness` fixture gives a test of a Workshop session the shared
+:class:`~tests._workshop_harness.SessionHarness`.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from energetica.identity import web
 from energetica.identity.lobby_service_client import BASE_URL, LobbyServiceClient
 from lobby_service.app import create_service_app
 from lobby_service.schema import upgrade_database
+
+from ._workshop_harness import SessionHarness
 
 
 @pytest.fixture(autouse=True)
@@ -68,6 +73,12 @@ def lobby_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> LobbyServi
     client = LobbyServiceClient(TestClient(create_service_app(), base_url=BASE_URL))
     monkeypatch.setattr(web, "_lobby_service", client)
     return client
+
+
+@pytest.fixture
+def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SessionHarness:
+    """A harness for Workshop sessions, which saves the one it opens in the test's own folder."""
+    return SessionHarness(tmp_path / "workshop_session.json", monkeypatch)
 
 
 @pytest.fixture

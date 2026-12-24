@@ -15,9 +15,9 @@ type Season = ApiSchema<"TradingPeriod">["season"];
 
 export const workshopApi = {
     /**
-     * Enter the Run: the Workshop's entry gate, in place of `/auth/me`. Places
-     * a player into the shared Network the first time and returns the same
-     * player after that. Returns the role either way.
+     * Enter the Run: the Workshop's entry gate, in place of `/auth/me`. Gives
+     * the seat a player the first time and returns the same player after that.
+     * Returns the role either way.
      */
     enter: () =>
         apiClient.post<ApiResponse<"/api/v1/workshop:enter", "post">>(

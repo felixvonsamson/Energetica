@@ -11,6 +11,10 @@ _Avoid_: moderator, for this role
 **Moderator**:
 The person in the room who speaks to the players and leads the session out loud. One person can be both the moderator and the facilitator, but it can also be two people. The moderator is not a role in the product: nothing in the code checks for it.
 
+**Session state** (#1611):
+Everything about a Workshop Run's session that a server restart must bring back, held as one value: where the session is, its seats and players, its **Round plans**, and what has happened in it so far. It is exactly what the session saves, so a restart continues from it. What can be worked out or started again is not part of it, such as a Trading period's simulation that had not finished.
+_Avoid_: save, checkpoint (in a Workshop Run, a checkpoint is a point the session stops at until the facilitator advances it)
+
 **Facility type pool**:
 All of a player's facilities of one type, simulated as a single facility whose power (and, for storage, capacity) is scaled by how many there are. Individual facilities have no output or charge of their own; only their lifetimes are tracked one by one.
 _Avoid_: unit SOC, per-facility charge
