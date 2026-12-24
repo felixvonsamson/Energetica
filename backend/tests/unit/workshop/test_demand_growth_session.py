@@ -46,20 +46,20 @@ def test_the_growth_is_worked_out_from_the_rooms_profit_when_the_recap_opens(har
     session = _session(harness)
     harness.advance_to(session, TradingPeriod(round=1, season="winter"))
     harness.close_and_settle(session)
-    assert session.demand_growth == {}
+    assert session.state.demand_growth == {}
     session.advance()
     assert session.checkpoint == Recap(round=1)
-    assert session.demand_growth == {2: pytest.approx(growth_factor(_average_profit(session, 1)))}
+    assert session.state.demand_growth == {2: pytest.approx(growth_factor(_average_profit(session, 1)))}
 
 
 def test_each_round_grows_from_the_one_before(harness: SessionHarness) -> None:
     session = _session(harness)
     harness.advance_to(session, TradingPeriod(round=2, season="spring"))
-    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * session.demand_growth[2])
+    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * session.state.demand_growth[2])
     harness.close_and_settle(session)
     harness.advance_to(session, TradingPeriod(round=3, season="spring"))
-    grown = session.demand_growth[2] * session.demand_growth[3]
-    assert session.demand_growth[3] == pytest.approx(growth_factor(_average_profit(session, 2)))
+    grown = session.state.demand_growth[2] * session.state.demand_growth[3]
+    assert session.state.demand_growth[3] == pytest.approx(growth_factor(_average_profit(session, 2)))
     assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * grown)
 
 
@@ -67,7 +67,7 @@ def test_events_move_demand_on_top_of_the_growth(harness: SessionHarness) -> Non
     session = _session(harness)
     session.plan_event(2, PlannedEvent(event="demand.ev_tipping_point", severity="base"))
     harness.advance_to(session, TradingPeriod(round=2, season="spring"))
-    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * session.demand_growth[2] * 1.12)
+    assert harness.demand_amplitude(session) == pytest.approx(BASE_AMPLITUDE * session.state.demand_growth[2] * 1.12)
 
 
 def test_the_recap_tells_the_growth_into_the_next_round(harness: SessionHarness) -> None:
@@ -75,18 +75,18 @@ def test_the_recap_tells_the_growth_into_the_next_round(harness: SessionHarness)
     harness.advance_to(session, Recap(round=1))
     year_ahead = session.recap(1).year_ahead
     assert year_ahead is not None
-    assert year_ahead.demand_growth == pytest.approx(session.demand_growth[2])
+    assert year_ahead.demand_growth == pytest.approx(session.state.demand_growth[2])
 
 
 def test_demand_does_not_grow_after_the_last_round(harness: SessionHarness) -> None:
     session = _session(harness, round_count=1)
     harness.advance_to(session, Recap(round=1))
-    assert session.demand_growth == {}
+    assert session.state.demand_growth == {}
 
 
 def test_the_growth_survives_a_restart(harness: SessionHarness) -> None:
     session = _session(harness)
     harness.advance_to(session, Recap(round=1))
     reloaded = harness.open()
-    assert reloaded.demand_growth == session.demand_growth
-    assert 2 in reloaded.demand_growth
+    assert reloaded.state.demand_growth == session.state.demand_growth
+    assert 2 in reloaded.state.demand_growth

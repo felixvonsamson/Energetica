@@ -56,9 +56,9 @@ def test_the_recap_reports_the_round_just_played_and_the_one_coming(harness: Ses
     assert recap.year_ahead.demand_article.event == "demand.ev_tipping_point"
     assert [forecast.season for forecast in recap.year_ahead.forecasts] == ["summer"]
     assert recap.year_ahead.demand is not None
-    assert recap.year_ahead.demand_growth == pytest.approx(session.demand_growth[2])
+    assert recap.year_ahead.demand_growth == pytest.approx(session.state.demand_growth[2])
     assert recap.year_ahead.demand.peak_next_round == pytest.approx(
-        recap.year_ahead.demand.peak_this_round * session.demand_growth[2] * 1.12
+        recap.year_ahead.demand.peak_this_round * session.state.demand_growth[2] * 1.12
     )
     harness.advance_to(session, Recap(round=2))
     recap = session.recap(2)
@@ -82,12 +82,12 @@ def test_each_rounds_peak_demand_is_the_most_any_of_its_periods_cleared(harness:
         peaks.append(outcome.peak_demand)
         session.finish_settlement(job, outcome)
     harness.advance_to(session, Recap(round=1))
-    assert session.peak_demand == {1: max(peaks)}
+    assert session.state.peak_demand == {1: max(peaks)}
     recap = session.recap(1)
     assert recap.year_ahead is not None
     assert recap.year_ahead.demand is not None
     assert recap.year_ahead.demand.peak_this_round == max(peaks)
-    assert harness.open().peak_demand == {1: max(peaks)}
+    assert harness.open().state.peak_demand == {1: max(peaks)}
 
 
 def test_the_recap_tells_the_weather_of_each_season_the_round_played(harness: SessionHarness) -> None:

@@ -164,7 +164,7 @@ def test_the_peak_is_each_seasons_in_its_trading_period_and_else_the_rounds(harn
     assert (round_peak.round, round_peak.season) == (1, None)
     assert [outlook.season for outlook in season_peaks] == list(SEASONS)
     # The engine records the highest must-serve demand it cleared in the Round.
-    assert round_peak.must_serve_peak == pytest.approx(session.peak_demand[1])
+    assert round_peak.must_serve_peak == pytest.approx(session.state.peak_demand[1])
     assert round_peak.must_serve_peak == pytest.approx(max(outlook.must_serve_peak for outlook in season_peaks))
     for outlook in [round_peak, *season_peaks]:
         assert outlook.all_tiers_peak == pytest.approx(

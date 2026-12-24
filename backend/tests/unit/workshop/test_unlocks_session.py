@@ -44,7 +44,7 @@ def test_an_upgrade_unlocks_from_the_next_round_once_the_room_has_spent_enough_o
     harness.advance_to(session, Recap(round=1))
 
     assert FacilityId.NUCLEAR_REACTOR_GEN4 not in _offered(session)
-    assert session.unlocks == [
+    assert session.state.unlocks == [
         Unlock(facility=FacilityId.NUCLEAR_REACTOR_GEN4, round=2, trigger="investment_threshold")
     ]
     harness.advance_to(session, Investment(round=2))
@@ -57,7 +57,7 @@ def test_spend_below_the_threshold_unlocks_nothing(harness: SessionHarness) -> N
 
     harness.advance_to(session, Investment(round=2))
 
-    assert session.unlocks == []
+    assert session.state.unlocks == []
     assert FacilityId.NUCLEAR_REACTOR_GEN4 not in _offered(session)
 
 
@@ -71,7 +71,10 @@ def test_spend_carries_over_from_round_to_round(harness: SessionHarness) -> None
 
     harness.advance_to(session, Investment(round=3))
 
-    assert Unlock(facility=FacilityId.NUCLEAR_REACTOR_GEN4, round=3, trigger="investment_threshold") in session.unlocks
+    assert (
+        Unlock(facility=FacilityId.NUCLEAR_REACTOR_GEN4, round=3, trigger="investment_threshold")
+        in session.state.unlocks
+    )
 
 
 def test_unlocks_survive_a_restart(harness: SessionHarness) -> None:
@@ -82,7 +85,7 @@ def test_unlocks_survive_a_restart(harness: SessionHarness) -> None:
 
     reopened = harness.open()
 
-    assert reopened.unlocks == session.unlocks
+    assert reopened.state.unlocks == session.state.unlocks
     assert FacilityId.NUCLEAR_REACTOR_GEN4 in _offered(reopened)
 
 
@@ -93,7 +96,7 @@ def test_concentrated_solar_power_unlocks_from_round_three(harness: SessionHarne
 
     harness.advance_to(session, Investment(round=3))
 
-    assert session.unlocks == [Unlock(facility=FacilityId.CSP_SOLAR, round=3, trigger="round_gate")]
+    assert session.state.unlocks == [Unlock(facility=FacilityId.CSP_SOLAR, round=3, trigger="round_gate")]
     assert FacilityId.CSP_SOLAR in _offered(session)
 
 
@@ -104,7 +107,7 @@ def test_the_last_rounds_end_unlocks_nothing(harness: SessionHarness) -> None:
 
     harness.advance_to(session, Recap(round=1))
 
-    assert session.unlocks == []
+    assert session.state.unlocks == []
 
 
 def test_full_season_storage_unlocks_at_the_recap_before_the_first_round_to_allow_every_storage_type(
@@ -115,7 +118,7 @@ def test_full_season_storage_unlocks_at_the_recap_before_the_first_round_to_allo
 
     harness.advance_to(session, Recap(round=1))
 
-    assert session.unlocks == [
+    assert session.state.unlocks == [
         Unlock(facility=FacilityId.HYDROGEN_STORAGE, round=2, trigger="format_lever"),
         Unlock(facility=FacilityId.PUMPED_HYDRO, round=2, trigger="format_lever"),
     ]
@@ -130,7 +133,7 @@ def test_full_season_storage_unlocks_with_round_one_if_it_allows_every_storage_t
 
     session.advance()
 
-    assert session.unlocks == [
+    assert session.state.unlocks == [
         Unlock(facility=FacilityId.HYDROGEN_STORAGE, round=1, trigger="format_lever"),
         Unlock(facility=FacilityId.PUMPED_HYDRO, round=1, trigger="format_lever"),
     ]
@@ -144,7 +147,7 @@ def test_full_season_storage_stays_unlocked_once_a_later_round_switches_storage_
 
     harness.advance_to(session, Investment(round=3))
 
-    assert [unlock.facility for unlock in session.unlocks if unlock.trigger == "format_lever"] == [
+    assert [unlock.facility for unlock in session.state.unlocks if unlock.trigger == "format_lever"] == [
         FacilityId.HYDROGEN_STORAGE,
         FacilityId.PUMPED_HYDRO,
     ]

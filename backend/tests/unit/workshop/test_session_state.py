@@ -15,7 +15,15 @@ from pydantic import BaseModel
 from energetica.workshop.facilities import FacilityId, Fuel
 from energetica.workshop.fleet import OwnedFacility
 from energetica.workshop.round_plan import LeverChanges, PlannedEvent
-from energetica.workshop.session import Checkpoint, Investment, PhaseTimers, TradingPeriod, WorkshopSession
+from energetica.workshop.session import (
+    Checkpoint,
+    Finished,
+    Investment,
+    PhaseTimers,
+    Recap,
+    TradingPeriod,
+    WorkshopSession,
+)
 
 from ...workshop_harness import SessionHarness, constructed_player, workshop_config
 
@@ -146,7 +154,7 @@ def _open_for_every_change(harness: SessionHarness) -> WorkshopSession:
 IN_INVESTMENT = Investment(round=2)
 IN_PRICE_SETTING = TradingPeriod(round=2, season="spring")
 
-# Every action that makes a single change, with the checkpoint it is taken at.
+# Every action a player or the facilitator takes on top of advancing, with the checkpoint it is taken at.
 SINGLE_CHANGES: dict[str, tuple[Checkpoint, Callable[[WorkshopSession], object]]] = {
     "select": (IN_INVESTMENT, lambda session: session.select(2, FacilityId.COAL_BURNER)),
     "deselect": (IN_INVESTMENT, lambda session: session.deselect(1, FacilityId.COAL_BURNER)),
@@ -169,41 +177,105 @@ SINGLE_CHANGES: dict[str, tuple[Checkpoint, Callable[[WorkshopSession], object]]
     "extend_phase": (IN_INVESTMENT, lambda session: session.extend_phase(timedelta(minutes=2))),
 }
 
+# Every kind of step that advancing takes, with the checkpoint it leaves.
+ADVANCES: dict[str, Checkpoint] = {
+    "advance out of an Investment phase": IN_INVESTMENT,
+    "advance to the next Trading period": IN_PRICE_SETTING,
+    "advance to a Recap": TradingPeriod(round=2, season="winter"),
+    "advance to a new Round": Recap(round=2),
+    "advance to the end": Recap(round=3),
+}
 
-@pytest.mark.parametrize("action", SINGLE_CHANGES)
+CLOSING_A_PHASE = "advance to close a phase"
+BUYING = "buy_selections"
+SETTLING = "finish_settlement"
+
+EVERY_CHANGE = [*SINGLE_CHANGES, CLOSING_A_PHASE, *ADVANCES, BUYING, SETTLING]
+
+
+def _ready_to(action: str, harness: SessionHarness, session: WorkshopSession) -> Callable[[], object]:
+    """Move ``session`` on to where ``action`` can be taken, and return what takes it."""
+    if action in SINGLE_CHANGES:
+        checkpoint, change = SINGLE_CHANGES[action]
+        harness.advance_to(session, checkpoint)
+        return lambda: change(session)
+    if action in ADVANCES:
+        harness.advance_to(session, ADVANCES[action])
+        if isinstance(session.checkpoint, TradingPeriod):
+            harness.close_and_settle(session)
+        # Any selection is still waiting, so that leaving an Investment phase buys it.
+        harness.clock.tick(minutes=60)
+        return session.advance
+    if action == CLOSING_A_PHASE:
+        harness.advance_to(session, IN_INVESTMENT)
+        return session.advance
+    if action == BUYING:
+        harness.advance_to(session, IN_INVESTMENT)
+        harness.clock.tick(minutes=60)
+        return session.buy_selections
+    assert action == SETTLING
+    harness.advance_to(session, IN_PRICE_SETTING)
+    session.advance()
+    job = session.start_settlement()
+    assert job is not None
+    outcome = session.run_settlement(job)
+    return lambda: session.finish_settlement(job, outcome)
+
+
+@pytest.mark.parametrize("action", EVERY_CHANGE)
 def test_a_change_replaces_the_session_state_and_leaves_the_one_before_as_it_was(
     harness: SessionHarness, action: str
 ) -> None:
     session = _open_for_every_change(harness)
-    checkpoint, change = SINGLE_CHANGES[action]
-    harness.advance_to(session, checkpoint)
+    change = _ready_to(action, harness, session)
     before = session.state
     content_before = before.model_dump_json()
 
-    change(session)
+    change()
 
     assert session.state != before
     assert before.model_dump_json() == content_before
     assert harness.open(workshop_config(TEAMS)).state == session.state
 
 
-@pytest.mark.parametrize("action", SINGLE_CHANGES)
+@pytest.mark.parametrize("action", EVERY_CHANGE)
 def test_a_change_that_cannot_be_saved_leaves_the_session_state_as_it_was(harness: SessionHarness, action: str) -> None:
     session = _open_for_every_change(harness)
-    checkpoint, change = SINGLE_CHANGES[action]
-    harness.advance_to(session, checkpoint)
+    change = _ready_to(action, harness, session)
     before = session.state
     content_before = before.model_dump_json()
 
     harness.fail_next_save()
     with pytest.raises(OSError, match="disk full"):
-        change(session)
+        change()
 
     assert session.state is before
     assert before.model_dump_json() == content_before
     # The session still works: the same change goes through once it can be saved.
-    change(session)
+    change()
     assert session.state != before
+
+
+def test_an_advance_that_cannot_be_saved_is_retried_with_the_same_outcome(harness: SessionHarness) -> None:
+    """The same session is played twice from one file, once with a save that fails at each step."""
+    played: list[str] = []
+    _open_for_every_change(harness)
+    start = harness.path.read_text(encoding="utf-8")
+    started_at = harness.clock.now
+    for fails in (False, True):
+        harness.path.write_text(start, encoding="utf-8")
+        harness.clock.now = started_at
+        session = harness.open(workshop_config(TEAMS))
+        while not isinstance(session.checkpoint, Finished):
+            harness.clock.tick(minutes=60)
+            harness.settle_now(session)
+            if fails:
+                harness.fail_next_save()
+                with pytest.raises(OSError, match="disk full"):
+                    session.advance()
+            session.advance()
+        played.append(session.state.model_dump_json())
+    assert played[0] == played[1]
 
 
 @pytest.mark.parametrize(
@@ -218,18 +290,18 @@ def test_a_change_that_cannot_be_saved_leaves_the_session_state_as_it_was(harnes
         "unplan_event",
         "set_timers",
         "set_bonus_multipliers",
+        BUYING,
     ],
 )
 def test_a_change_that_leaves_the_session_state_equal_is_not_saved(harness: SessionHarness, action: str) -> None:
     session = _open_for_every_change(harness)
-    checkpoint, change = SINGLE_CHANGES[action]
-    harness.advance_to(session, checkpoint)
-    change(session)
+    change = _ready_to(action, harness, session)
+    change()
     before = session.state
 
     # Fails if anything is saved.
     harness.fail_next_save()
-    change(session)
+    change()
 
     assert session.state is before
 

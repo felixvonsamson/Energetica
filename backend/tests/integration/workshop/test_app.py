@@ -2411,7 +2411,7 @@ def test_the_facilitator_sets_a_teams_bonus_multiplier_and_everyone_sees_it(sess
     teams = {team["name"]: team["bonus_multiplier"] for team in client.get(SCOREBOARD_URL).json()["teams"]}
     assert teams == {"Axpo": 1.0, "Romande Energie": 1.5}
     # The multiplier is saved with the session, so it survives a restart.
-    assert _client(session_path).app.state.workshop_session.bonus_multipliers == {"Romande Energie": 1.5}  # type: ignore[attr-defined]
+    assert _client(session_path).app.state.workshop_session.state.bonus_multipliers == {"Romande Energie": 1.5}  # type: ignore[attr-defined]
 
 
 def test_only_the_facilitator_sets_bonus_multipliers(session_path: Path) -> None:

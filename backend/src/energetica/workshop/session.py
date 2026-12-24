@@ -35,6 +35,11 @@ it was. What a restart does not need, such as the records in memory and how far 
 session and out of its state. This is Workshop's own persistence. It shares nothing with the persistent world's model
 store or checkpoints (#1049), and the file follows the shape of the session rather than of any persistent-world object.
 
+The session state is never changed outside a transaction. A transaction makes a working copy of the state, and once the
+change to the copy is done, saves it and puts it in the state's place. If anything fails before that, the copy is
+dropped and the session stays as it was, so nothing ever has to be undone. An advance is one transaction, however many
+steps it takes, and so is finishing a settlement.
+
 Each Round has its own plan (#1190, :mod:`~energetica.workshop.round_plan`): its format, its fuel procurement and
 its events. The facilitator edits any Round whose plan is not locked yet. Round 1's plan locks when the session starts,
 and Round N+1's when Recap N opens, so the Recap can tell players what is coming. Which Rounds are locked follows from
@@ -87,7 +92,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Never, Self
 
 from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer, TypeAdapter, field_validator, model_validator
 
@@ -665,6 +670,8 @@ def _with_own_containers[M: BaseModel](model: M) -> M:
 class SessionState(BaseModel):
     """Everything a session saves. Its JSON is the session's file.
 
+    The session changes it only inside a transaction (:meth:`WorkshopSession._transaction`), which works on a copy.
+
     A field's default is what a new session starts with. It never fills in for one missing from a file:
     :meth:`from_json` refuses such a file.
     """
@@ -753,6 +760,90 @@ class SessionState(BaseModel):
         copy.players = {seat_id: _with_own_containers(player) for seat_id, player in self.players.items()}
         return copy
 
+    def current_round(self) -> int:
+        """The Round the session is in. Round 1 before it starts, and the last Round once it is finished."""
+        match self.checkpoint:
+            case NotStarted():
+                return 1
+            case Finished():
+                return self.round_count
+            case _:
+                return self.checkpoint.round
+
+    def current_format(self) -> RoundFormat:
+        """The current Round's format. Before Round 1 starts, the format it will start with."""
+        return self.plans[self.current_round() - 1].levers.round_format
+
+    @property
+    def fuel_procurement(self) -> FuelProcurement:
+        """How players get fuel in the current Round (#1009). Before Round 1 starts, how they will in it."""
+        return self.plans[self.current_round() - 1].levers.fuel_procurement
+
+    def locked_rounds(self) -> int:
+        """How many Rounds have a locked plan: Rounds 1 to the number returned (#1190)."""
+        return locked_rounds(self.checkpoint, round_count=self.round_count)
+
+    def offered_facilities(self) -> list[WorkshopFacility]:
+        """The facilities players can buy in the current Round."""
+        unlocked = {unlock.facility for unlock in self.unlocks if unlock.round <= self.current_round()}
+        return available_facilities(self.current_format().storage, unlocked)
+
+    def facility_price(self, facility: FacilityId, round_number: int | None = None) -> float:
+        """What ``facility`` costs in Round ``round_number``, by default the current one: its price for the length the
+        session started with (#1306, #1298), moved by any price shock (#1012).
+        """
+        if round_number is None:
+            round_number = self.current_round()
+        price = session_price(facility, self.price_round_count)
+        return price * facility_price_factor(self.fired_events, facility, round_number)
+
+    def facility_prices(self, round_number: int | None = None) -> dict[FacilityId, float]:
+        """What each facility costs in Round ``round_number``, by default the current one."""
+        return {facility: self.facility_price(facility, round_number) for facility in CATALOG}
+
+    def invested(self) -> dict[FacilityId, float]:
+        """The money every player has spent on each base tier so far."""
+        return invested(purchase for player in self.players.values() for purchase in player.purchases)
+
+    def unlock_thresholds(self) -> dict[FacilityId, float]:
+        """The spend on each base tier that unlocks its upgrade, with the players the session has now."""
+        return unlock_thresholds(len(self.players))
+
+    def investment_open(self, now: datetime) -> bool:
+        """Whether players can at ``now`` change their selection: the session is in an Investment phase and its time
+        has not run out.
+        """
+        return (
+            isinstance(self.checkpoint, Investment) and self.phase_timer is not None and self.phase_timer.is_active(now)
+        )
+
+    def price_setting_open(self, now: datetime) -> bool:
+        """Whether players can at ``now`` change their prices: the session is in a Trading period and its
+        price-setting window has not run out.
+        """
+        return (
+            isinstance(self.checkpoint, TradingPeriod)
+            and self.phase_timer is not None
+            and self.phase_timer.is_active(now)
+        )
+
+    def vote_held(self, round_number: int | None = None) -> bool:
+        """Whether Round ``round_number``, by default the current one, holds a carbon tax vote (#1014)."""
+        if round_number is None:
+            round_number = self.current_round()
+        return vote_held(
+            lever=self.plans[round_number - 1].levers.carbon_tax_vote,
+            round_number=round_number,
+            outcomes=self.vote_outcomes,
+        )
+
+    def fuel_price(self, fuel: Fuel) -> float:
+        """``fuel``'s price per kg this season. Its catalog price if the season has none, as in a session saved
+        during a Trading period before fuel had prices.
+        """
+        price = self.fuel_prices.get(fuel)
+        return price.price if price is not None else CATALOG_FUEL_PRICES[fuel]
+
     @field_validator("plans")
     @classmethod
     def _drop_invalid_events(cls, plans: list[RoundPlan]) -> list[RoundPlan]:
@@ -770,11 +861,279 @@ class SessionState(BaseModel):
         return self
 
 
-class _Saved[T]:
-    """An attribute of the session that reads and writes the field of the same name in its state.
+# ----------------------------------------------------------------------------------------------
+# The steps of an advance and of settling a Trading period.
+#
+# Each takes the working copy of the transaction it is a part of and changes it. They are not methods of the session, so
+# that none can read the session's own state by mistake: it is still from before the transaction, and most steps rely on
+# what the ones before them changed. None opens a transaction, since transactions do not nest.
+# ----------------------------------------------------------------------------------------------
 
-    These let the session's code and its callers keep using ``session.checkpoint`` and the like while the changes to
-    the session move onto one transaction (#1615, #1616). New code reads :attr:`WorkshopSession.state`.
+
+def _buy_every_selection(state: SessionState, round_number: int) -> None:
+    """Buy every player's selection in Round ``round_number`` and drop the stored energy that no longer fits."""
+    prices = state.facility_prices(round_number)
+    for player in state.players.values():
+        player.money -= player.selection_cost(prices)
+        player.owned_facilities.extend(
+            OwnedFacility(facility=facility, built_round=round_number) for facility in player.selection
+        )
+        player.purchases.extend(
+            Purchase(facility=facility, round=round_number, price=prices[facility]) for facility in player.selection
+        )
+        player.selection.clear()
+        player.stored_energy = keep_what_fits(player.stored_energy, player.owned_facilities, current_round=round_number)
+
+
+def _count_vote(state: SessionState, round_number: int) -> None:
+    """Count Round ``round_number``'s vote, if it held one.
+
+    The outcome is kept and the ballots dropped. The lever then turns off in every later Round, whatever the
+    outcome and whether it was carried there or turned on there: it starts a vote, and this one is over. Those
+    Rounds are not locked yet, since the next Recap has not opened.
+    """
+    if not state.vote_held(round_number):
+        return
+    state.vote_outcomes.append(VoteOutcome(round=round_number, passed=passes(state.ballots.values())))
+    state.ballots.clear()
+    state.plans[round_number:] = [
+        plan.model_copy(update={"levers": plan.levers.model_copy(update={"carbon_tax_vote": False})})
+        for plan in state.plans[round_number:]
+    ]
+
+
+def _retire_facilities(state: SessionState, round_number: int) -> None:
+    """Retire every facility past its lifetime in Round ``round_number``.
+
+    Retirement needs no player action and pays nothing back (#992 §6).
+    """
+    for player in state.players.values():
+        player.owned_facilities = [
+            owned for owned in player.owned_facilities if lifetime_left(owned, current_round=round_number).rounds > 0
+        ]
+
+
+def _set_round_start_money(state: SessionState, round_number: int) -> None:
+    """Set every player's cash for the start of Round ``round_number``.
+
+    Any loan payment due is taken first (#1225). Then a player below the floor is topped up to it (#1016). Round 1
+    starts from the starting budget every player joined with, so it is left alone.
+    """
+    if round_number == 1:
+        return
+    _take_loan_payments(state, round_number)
+    for player in state.players.values():
+        player.money = round_start_money(player.money)
+
+
+def _take_loan_payments(state: SessionState, round_number: int) -> None:
+    """Take every loan payment due by the start of Round ``round_number`` (#1225). A Round after the last takes those
+    due when the session ends.
+    """
+    for player in state.players.values():
+        if player.loan is None:
+            continue
+        due = payments_due(player.loan, round_number=round_number)
+        if due:
+            player.money -= due * LOAN_PAYMENT
+            player.loan = player.loan.model_copy(update={"payments_made": player.loan.payments_made + due})
+
+
+def _grow_demand(state: SessionState, round_number: int) -> None:
+    """Work out how much demand grows from Round ``round_number`` to the next (#1226).
+
+    The factor follows the room's average operating profit per player in the Round, counting every player in the
+    session now, before any blackout cost. The last Round has no next one, so it is left alone.
+    """
+    if round_number >= state.round_count or not state.players:
+        return
+    profit = sum(
+        result.operating_profit
+        for player in state.players.values()
+        for result in player.trading_results
+        if result.round == round_number
+    )
+    state.demand_growth[round_number + 1] = growth_factor(profit / len(state.players))
+
+
+def _charge_blackout_cost(state: SessionState, round_number: int) -> None:
+    """Charge every player the cost of Round ``round_number``'s blackouts, a share of their operating profit for it
+    (#1286).
+    """
+    count = len(round_blackouts(state.blackouts, round_number))
+    for player in state.players.values():
+        player.money -= blackout_cost(round_operating_profit(player.trading_results, round_number), count)
+
+
+def _fire_events(state: SessionState, checkpoint: Checkpoint) -> None:
+    """Fire the events planned for ``checkpoint``, if it is a boundary.
+
+    An Investment phase fires the events planned for its Round, and a Trading period those planned for its
+    season.
+    """
+    match checkpoint:
+        case TradingPeriod(round=round_number, season=season):
+            fired_season: Season | None = season
+        case Investment(round=round_number):
+            fired_season = None
+        case _:
+            return
+    state.fired_events.extend(
+        FiredEvent.of(planned, round_number=round_number, season=fired_season)
+        for planned in state.plans[round_number - 1].events
+        if planned.season == fired_season
+    )
+
+
+def _open_fuel_market(state: SessionState, period: TradingPeriod) -> None:
+    """Set each fuel's price for ``period``, and under manual procurement start each player's fuel order from its
+    default.
+
+    A fuel shock that fired for ``period`` lands now, so its events must have fired already.
+    """
+    period_index = (period.round - 1) * len(SEASONS) + SEASONS.index(period.season)
+    shocks = fuel_shocks(state.fired_events, period.round, period.season)
+    state.fuel_prices = {
+        fuel: next_fuel_price(
+            fuel,
+            state.fuel_prices.get(fuel),
+            seed=state.weather_seed,
+            period_index=period_index,
+            shock=shocks.get(fuel),
+        )
+        for fuel in Fuel
+    }
+    if state.plans[period.round - 1].levers.fuel_procurement == "manual":
+        for player in state.players.values():
+            player.fuel_order = default_orders(_fuel_needs(player, period.round), stocks=player.fuel_stock)
+
+
+def _unlock_facilities(state: SessionState, checkpoint: Checkpoint) -> None:
+    """Unlock what the move to ``checkpoint`` unlocks.
+
+    At a Round's Recap, an upgrade whose base tier has had enough spent on it unlocks from the next Round, and
+    so does Concentrated solar power once that Round is far enough on. Full-season storage unlocks there too if
+    the next Round's plan allows every storage type, so the Recap can announce it. That plan is locked from the
+    Recap on. The last Round's Recap unlocks nothing. Round 1 has no Recap before it, so full-season storage
+    unlocks when its Investment phase opens if its plan allows every type.
+    """
+    unlocked = {unlock.facility for unlock in state.unlocks}
+    match checkpoint:
+        case Recap(round=round_number) if round_number < state.round_count:
+            state.unlocks += [
+                *round_end_unlocks(
+                    next_round=round_number + 1,
+                    spent=state.invested(),
+                    thresholds=state.unlock_thresholds(),
+                    unlocked=unlocked,
+                ),
+                *format_lever_unlocks(
+                    round_number=round_number + 1,
+                    storage=state.plans[round_number].levers.round_format.storage,
+                    unlocked=unlocked,
+                ),
+            ]
+        case Investment(round=1):
+            state.unlocks += format_lever_unlocks(
+                round_number=1, storage=state.plans[0].levers.round_format.storage, unlocked=unlocked
+            )
+
+
+def _settle(state: SessionState, job: SettlementJob, outcome: TradingOutcome) -> None:
+    """Apply ``outcome``, what the engine made of ``job``'s Trading period, and mark the period settled."""
+    period = job.period
+    players = [state.players[bidder.player_id] for bidder in job.bidders]
+    tax_rate = revenue_tax_rate(state.fired_events, period.round, period.season)
+    traded = {player.seat_id: outcome.results.get(player.seat_id) for player in players}
+    results = settle_carbon_tax(
+        {
+            player: None if result is None else result.model_copy(update={"revenue_tax_rate": tax_rate})
+            for player, result in traded.items()
+        },
+        rate=carbon_tax_rate(state.vote_outcomes, period.round),
+        round_number=period.round,
+        season=period.season,
+    )
+    state.demand_amplitude = job.base_demand_amplitude
+    peak = outcome.peak_demand
+    if peak is not None and peak > state.peak_demand.get(period.round, -math.inf):
+        state.peak_demand[period.round] = peak
+    state.blackouts.extend(
+        Blackout(round=period.round, season=period.season, day=day, minute=minute)
+        for day, minute in map(outcome.record.time_of, outcome.blackouts)
+    )
+    for player in players:
+        operating = {
+            owned.facility for owned in player.owned_facilities if is_operating(owned, current_round=period.round)
+        }
+        if operating:
+            player.locked_prices.append(
+                LockedPrices(round=period.round, season=period.season, prices=player.prices.only(operating))
+            )
+        player.stored_energy = outcome.stored_energy[player.seat_id]
+        result = results.get(player.seat_id)
+        if result is not None:
+            result, player.fuel_stock = _fuel_payment(state, player, result)
+            player.money += result.operating_profit - result.carbon_tax
+            player.trading_results.append(result)
+    state.settled_period = period
+
+
+def _fuel_payment(
+    state: SessionState, player: WorkshopPlayer, result: TradingResult
+) -> tuple[TradingResult, dict[Fuel, float]]:
+    """What ``player`` pays for the fuel of the Trading period ``result`` is for: the result with the fuel they paid
+    for, and their stock afterwards. Changes nothing.
+
+    Under manual procurement, the player pays for their order, which joins their stock, and the period's burn
+    comes out of it. Their facilities could burn no more than that (:meth:`WorkshopSession._fuel_held`). Under automatic
+    procurement, the burn comes out of their stock first, and they pay for the rest. Either way it is at the
+    season's price.
+    """
+    burned: dict[Fuel, float] = {}
+    for facility, performance in result.facilities.items():
+        fuel = CATALOG[facility].fuel_type
+        if fuel is not None:
+            burned[fuel] = burned.get(fuel, 0.0) + performance.fuel_burned
+    stock = dict(player.fuel_stock)
+    bought: dict[Fuel, float] = {}
+    if state.fuel_procurement == "manual":
+        for fuel, quantity in player.fuel_order.items():
+            if fuel in burned:
+                bought[fuel] = quantity
+                stock[fuel] = stock.get(fuel, 0.0) + quantity
+        for fuel, amount in burned.items():
+            held = stock.get(fuel, 0.0)
+            # Burning all of it can leave a rounding error either side of zero, which counts as none.
+            stock[fuel] = held - amount if held - amount > held * _EMPTY_STOCK else 0.0
+    else:
+        for fuel, amount in burned.items():
+            from_stock = min(stock.get(fuel, 0.0), amount)
+            stock[fuel] = stock.get(fuel, 0.0) - from_stock
+            bought[fuel] = amount - from_stock
+    purchases = [
+        FuelPurchase(fuel=fuel, quantity=quantity, price=state.fuel_price(fuel))
+        for fuel, quantity in bought.items()
+        if quantity > 0
+    ]
+    stock = {fuel: amount for fuel, amount in stock.items() if amount > 0}
+    return result.model_copy(update={"fuel": purchases}), stock
+
+
+def _fuel_needs(player: WorkshopPlayer, round_number: int) -> dict[Fuel, float]:
+    """The season need of each fuel the player's facilities operating in ``round_number`` burn."""
+    fleet = player.owned_facilities
+    return {
+        fuel: season_need(fuel, fleet, current_round=round_number)
+        for fuel in burned_fuels(fleet, current_round=round_number)
+    }
+
+
+class _Saved[T]:
+    """An attribute of the session that reads the field of the same name in its state, and cannot be set.
+
+    Each is left only for the readers outside the session that still use it, until they read
+    :attr:`WorkshopSession.state` instead (#1606). The session itself does not use them.
     """
 
     def __set_name__(self, owner: type[WorkshopSession], name: str) -> None:
@@ -783,8 +1142,8 @@ class _Saved[T]:
     def __get__(self, session: WorkshopSession, owner: type[WorkshopSession]) -> T:
         return getattr(session.state, self._name)
 
-    def __set__(self, session: WorkshopSession, value: T) -> None:
-        setattr(session.state, self._name, value)
+    def __set__(self, session: WorkshopSession, value: Never) -> Never:
+        raise AttributeError(f"{self._name} is a part of the session state, which only a transaction changes")
 
 
 class WorkshopSession:
@@ -804,16 +1163,9 @@ class WorkshopSession:
     demand_amplitude: _Saved[float | None] = _Saved()
     settled_period: _Saved[TradingPeriod | None] = _Saved()
     blackouts: _Saved[list[Blackout]] = _Saved()
-    recorded_periods: _Saved[list[TradingPeriod]] = _Saved()
     fuel_prices: _Saved[dict[Fuel, FuelPrice]] = _Saved()
-    unlocks: _Saved[list[Unlock]] = _Saved()
     plans: _Saved[list[RoundPlan]] = _Saved()
     fired_events: _Saved[list[FiredEvent]] = _Saved()
-    peak_demand: _Saved[dict[int, float]] = _Saved()
-    ballots: _Saved[dict[int, Ballot]] = _Saved()
-    vote_outcomes: _Saved[list[VoteOutcome]] = _Saved()
-    demand_growth: _Saved[dict[int, float]] = _Saved()
-    bonus_multipliers: _Saved[dict[str, float]] = _Saved()
 
     def __init__(
         self,
@@ -844,8 +1196,8 @@ class WorkshopSession:
         # whose simulation a restart cut short is simulated again from the start.
         self.settlement: SettlementProgress | None = None
         self.clock = clock
-        # Makes each change and the save that follows it one step, so two requests can neither
-        # advance from the same checkpoint nor save over each other's change.
+        # Held for a whole transaction, so two requests can neither advance from the same checkpoint nor save over each
+        # other's change.
         self._lock = threading.Lock()
 
     @classmethod
@@ -868,7 +1220,7 @@ class WorkshopSession:
         teams = workshop_run(config).teams
         if not path.exists():
             session = cls(SessionState.new(round_count=round_count), path, teams=teams, clock=clock)
-            session._save(session.checkpoint, session.phase_timer)
+            session._write(session.state)
             return session
         text = path.read_text(encoding="utf-8")
         _refuse_saved_with_accounts(text, path)
@@ -878,9 +1230,9 @@ class WorkshopSession:
     def state(self) -> SessionState:
         """Everything the session saves, as one value. Callers only read it: the session alone changes it.
 
-        Each change that goes through :meth:`_transaction` replaces the whole value and leaves the one before as it
-        was, so reading it needs no lock, and a caller that keeps it keeps the state from before the change. Advancing
-        and settling still change it in place (#1616).
+        A session state never changes outside a transaction (:meth:`_transaction`). Each transaction replaces the whole
+        value and leaves the one before as it was, so reading it needs no lock, and a caller that keeps it keeps the
+        state from before the change.
         """
         return self._state
 
@@ -897,7 +1249,7 @@ class WorkshopSession:
         """What ``period`` did at each settlement point, or None if it has no record: it has not been settled,
         or was settled before records were kept.
         """
-        if period not in self.recorded_periods:
+        if period not in self.state.recorded_periods:
             return None
         with self._records_lock:
             loaded = self._loaded_records
@@ -966,44 +1318,32 @@ class WorkshopSession:
 
     def current_round(self) -> int:
         """The Round the session is in. Round 1 before it starts, and the last Round once it is finished."""
-        match self.checkpoint:
-            case NotStarted():
-                return 1
-            case Finished():
-                return self.round_count
-            case _:
-                return self.checkpoint.round
+        return self.state.current_round()
 
     def current_format(self) -> RoundFormat:
         """The current Round's format. Before Round 1 starts, the format it will start with."""
-        return self.plans[self.current_round() - 1].levers.round_format
+        return self.state.current_format()
 
     @property
     def fuel_procurement(self) -> FuelProcurement:
         """How players get fuel in the current Round (#1009). Before Round 1 starts, how they will in it."""
-        return self.plans[self.current_round() - 1].levers.fuel_procurement
+        return self.state.fuel_procurement
 
     def locked_rounds(self) -> int:
         """How many Rounds have a locked plan: Rounds 1 to the number returned (#1190)."""
-        return locked_rounds(self.checkpoint, round_count=self.round_count)
+        return self.state.locked_rounds()
 
     def offered_facilities(self) -> list[WorkshopFacility]:
         """The facilities players can buy in the current Round."""
-        unlocked = {unlock.facility for unlock in self.unlocks if unlock.round <= self.current_round()}
-        return available_facilities(self.current_format().storage, unlocked)
+        return self.state.offered_facilities()
 
     def facility_price(self, facility: FacilityId, round_number: int | None = None) -> float:
-        """What ``facility`` costs in Round ``round_number``, by default the current one: its price for the length the
-        session started with (#1306, #1298), moved by any price shock (#1012).
-        """
-        if round_number is None:
-            round_number = self.current_round()
-        price = session_price(facility, self.price_round_count)
-        return price * facility_price_factor(self.fired_events, facility, round_number)
+        """What ``facility`` costs in Round ``round_number``, by default the current one."""
+        return self.state.facility_price(facility, round_number)
 
     def facility_prices(self, round_number: int | None = None) -> dict[FacilityId, float]:
         """What each facility costs in Round ``round_number``, by default the current one."""
-        return {facility: self.facility_price(facility, round_number) for facility in CATALOG}
+        return self.state.facility_prices(round_number)
 
     def emissions(self) -> float:
         """The CO₂ every player's facilities have emitted so far, in kg. Building them emits nothing (#1414)."""
@@ -1012,47 +1352,27 @@ class WorkshopSession:
     def unlock_progress(self) -> UnlockProgress:
         """How far each technology is from unlocking, read in one step so its parts agree (#1011)."""
         with self._lock:
-            return UnlockProgress(self._unlock_thresholds(), self._invested(), list(self.unlocks))
-
-    def _invested(self) -> dict[FacilityId, float]:
-        """The money every player has spent on each base tier so far. The caller holds the lock."""
-        return invested(purchase for player in self.players() for purchase in player.purchases)
-
-    def _unlock_thresholds(self) -> dict[FacilityId, float]:
-        """The spend on each base tier that unlocks its upgrade, with the players the session has now. The caller
-        holds the lock.
-        """
-        return unlock_thresholds(len(self.players()))
+            return UnlockProgress(self.state.unlock_thresholds(), self.state.invested(), list(self.state.unlocks))
 
     def investment_open(self) -> bool:
         """Whether players can change their selection: the session is in an Investment phase and its time
         has not run out.
         """
-        return (
-            isinstance(self.checkpoint, Investment)
-            and self.phase_timer is not None
-            and self.phase_timer.is_active(self.clock())
-        )
+        return self.state.investment_open(self.clock())
 
     def price_setting_open(self) -> bool:
         """Whether players can change their prices: the session is in a Trading period and its
         price-setting window has not run out.
         """
-        return (
-            isinstance(self.checkpoint, TradingPeriod)
-            and self.phase_timer is not None
-            and self.phase_timer.is_active(self.clock())
-        )
+        return self.state.price_setting_open(self.clock())
 
     def upcoming_checkpoint(self) -> Checkpoint | None:
         """The checkpoint :meth:`advance` would move to, or ``None`` once the session is finished."""
-        if isinstance(self.checkpoint, Finished):
+        # Read once, since this holds no lock and the session may advance meanwhile.
+        state = self.state
+        if isinstance(state.checkpoint, Finished):
             return None
-        return self._next_checkpoint()
-
-    def _next_checkpoint(self) -> Checkpoint:
-        """The checkpoint after the current one."""
-        return next_checkpoint(self.checkpoint, round_count=self.round_count)
+        return next_checkpoint(state.checkpoint, round_count=state.round_count)
 
     def advance(self) -> Checkpoint:
         """Move to the next checkpoint and return it. The only way the session changes phase.
@@ -1075,47 +1395,38 @@ class WorkshopSession:
         :class:`SettlementRunningError` while the Trading period is being simulated, and
         :class:`SessionFinishedError` once the session is :class:`Finished`.
         """
-        with self._lock:
-            if self.settlement is not None:
+        with self._transaction() as state:
+            # The progress is cleared just after the transaction that settles its period, so an advance waiting for that
+            # transaction to end can still find it here.
+            settlement = self.settlement
+            if settlement is not None and settlement.period != state.settled_period:
                 raise SettlementRunningError("the Trading period is being simulated")
-            if self.phase_timer is not None and self.phase_timer.is_active(self.clock()):
-                phase_timer = self.phase_timer.closed_at(self.clock())
-                self._save(self.checkpoint, phase_timer)
-                self.phase_timer = phase_timer
-                return self.checkpoint
-            if isinstance(self.checkpoint, TradingPeriod) and self.settled_period != self.checkpoint:
-                return self.checkpoint
-            checkpoint = self._next_checkpoint()
-            duration = phase_duration(checkpoint, self.timers)
-            phase_timer = None if duration is None else PhaseTimer(started_at=self.clock(), duration=duration)
-            # Saved before it is applied, so a failed write leaves the session where the file says. A purchase,
-            # retirement, round-start cash or new fuel price is saved in the same write, so it happens only if the
-            # advance does.
-            undos: list[Callable[[], None]] = []
-            try:
-                if isinstance(self.checkpoint, Investment):
-                    undos.append(self._apply_purchases(self.checkpoint.round)[1])
-                    undos.append(self._count_vote(self.checkpoint.round))
-                elif isinstance(checkpoint, Investment):
-                    undos.append(self._apply_retirement(checkpoint.round)[1])
-                    undos.append(self._apply_round_start_money(checkpoint.round))
-                elif isinstance(checkpoint, Finished):
-                    undos.append(self._apply_loan_payments(self.round_count + 1))
-                if isinstance(checkpoint, Recap):
-                    undos.append(self._grow_demand(checkpoint.round))
-                    undos.append(self._charge_blackout_cost(checkpoint.round))
-                undos.append(self._fire_events(checkpoint))
-                if isinstance(checkpoint, TradingPeriod):
-                    undos.append(self._open_fuel_market(checkpoint))
-                undos.append(self._apply_unlocks(checkpoint))
-                self._save(checkpoint, phase_timer)
-            except BaseException:
-                # Undo the changes, so the session matches the file and the next advance retries them.
-                for undo in reversed(undos):
-                    undo()
-                raise
-            self.checkpoint = checkpoint
-            self.phase_timer = phase_timer
+            now = self.clock()
+            if state.phase_timer is not None and state.phase_timer.is_active(now):
+                state.phase_timer = state.phase_timer.closed_at(now)
+                return state.checkpoint
+            leaving = state.checkpoint
+            if isinstance(leaving, TradingPeriod) and state.settled_period != leaving:
+                return leaving
+            checkpoint = next_checkpoint(leaving, round_count=state.round_count)
+            if isinstance(leaving, Investment):
+                _buy_every_selection(state, leaving.round)
+                _count_vote(state, leaving.round)
+            elif isinstance(checkpoint, Investment):
+                _retire_facilities(state, checkpoint.round)
+                _set_round_start_money(state, checkpoint.round)
+            elif isinstance(checkpoint, Finished):
+                _take_loan_payments(state, state.round_count + 1)
+            if isinstance(checkpoint, Recap):
+                _grow_demand(state, checkpoint.round)
+                _charge_blackout_cost(state, checkpoint.round)
+            _fire_events(state, checkpoint)
+            if isinstance(checkpoint, TradingPeriod):
+                _open_fuel_market(state, checkpoint)
+            _unlock_facilities(state, checkpoint)
+            state.checkpoint = checkpoint
+            duration = phase_duration(checkpoint, state.timers)
+            state.phase_timer = None if duration is None else PhaseTimer(started_at=now, duration=duration)
             return checkpoint
 
     def extend_phase(self, by: timedelta) -> PhaseTimer:
@@ -1134,21 +1445,21 @@ class WorkshopSession:
     def select(self, seat_id: int, facility: FacilityId) -> None:
         """Add one ``facility`` to the player's selection, to be bought when the Investment phase closes."""
         with self._transaction() as state:
-            if not self.investment_open():
+            if not state.investment_open(self.clock()):
                 raise InvestmentClosedError("the Investment phase is not open")
-            if facility not in {offered.id for offered in self.offered_facilities()}:
+            if facility not in {offered.id for offered in state.offered_facilities()}:
                 raise FacilityNotOfferedError(f"{facility} is not offered")
             player = state.players[seat_id]
             if player.at_limit(facility):
                 raise FacilityLimitReachedError(f"the player already has as many {facility} as allowed")
-            if player.selection_cost(self.facility_prices()) + self.facility_price(facility) > player.money:
+            if player.selection_cost(state.facility_prices()) + state.facility_price(facility) > player.money:
                 raise NotEnoughMoneyError("the selection would cost more than the player has")
             player.selection.append(facility)
 
     def deselect(self, seat_id: int, facility: FacilityId) -> None:
         """Take one ``facility`` out of the player's selection: the copy picked last."""
         with self._transaction() as state:
-            if not self.investment_open():
+            if not state.investment_open(self.clock()):
                 raise InvestmentClosedError("the Investment phase is not open")
             player = state.players[seat_id]
             if facility not in player.selection:
@@ -1161,9 +1472,9 @@ class WorkshopSession:
         Only while the Investment phase is open, in any Round but the last, and once per session.
         """
         with self._transaction() as state:
-            if not self.investment_open():
+            if not state.investment_open(self.clock()):
                 raise InvestmentClosedError("the Investment phase is not open")
-            round_number = self.current_round()
+            round_number = state.current_round()
             if round_number >= state.round_count:
                 raise LoanLastRoundError("no Round is left to pay the loan back in")
             player = state.players[seat_id]
@@ -1178,15 +1489,15 @@ class WorkshopSession:
         Only while the phase is open, and only if the player's selection still fits their cash without the loan.
         """
         with self._transaction() as state:
-            if not self.investment_open():
+            if not state.investment_open(self.clock()):
                 raise InvestmentClosedError("the Investment phase is not open")
             player = state.players[seat_id]
             if player.loan is None:
                 raise NoLoanError("the player has not taken the loan")
-            if player.loan.round != self.current_round():
+            if player.loan.round != state.current_round():
                 raise LoanFinalError("the loan was taken in an earlier Investment phase")
             money = player.money - LOAN_AMOUNT
-            if player.selection_cost(self.facility_prices()) > money:
+            if player.selection_cost(state.facility_prices()) > money:
                 raise LoanNeededError("the selection would cost more than the player has without the loan")
             player.loan, player.money = None, money
 
@@ -1198,251 +1509,16 @@ class WorkshopSession:
         energy that no longer fits its storage type is then lost (#1001). Nothing happens while the
         phase is open, or outside an Investment phase.
         """
-        with self._lock:
-            if not isinstance(self.checkpoint, Investment) or self.investment_open():
+        with self._transaction() as state:
+            if not isinstance(state.checkpoint, Investment) or state.investment_open(self.clock()):
                 return False
-            return self._buy_selections(self.checkpoint.round, checkpoint=self.checkpoint, phase_timer=self.phase_timer)
-
-    def _buy_selections(self, round_number: int, *, checkpoint: Checkpoint, phase_timer: PhaseTimer | None) -> bool:
-        """Buy every player's selection in Round ``round_number``, drop the stored energy that no longer
-        fits, and return whether anything changed.
-
-        This is saved with the session at ``checkpoint`` with ``phase_timer``, and nothing is saved if
-        nothing changed. The caller holds the lock.
-        """
-        changed, undo = self._apply_purchases(round_number)
-        if not changed:
-            return False
-        try:
-            self._save(checkpoint, phase_timer)
-        except BaseException:
-            # Undo the purchase, so the session matches the file and the next attempt retries it.
-            undo()
-            raise
-        return True
-
-    def _apply_purchases(self, round_number: int) -> tuple[bool, Callable[[], None]]:
-        """Buy every player's selection in Round ``round_number`` and drop the stored energy that no longer fits,
-        without saving. Returns whether anything changed, and what undoes it. The caller holds the lock.
-        """
-        players = self.players()
-        before = [
-            (
-                player.money,
-                list(player.owned_facilities),
-                list(player.purchases),
-                list(player.selection),
-                dict(player.stored_energy),
-            )
-            for player in players
-        ]
-        prices = self.facility_prices(round_number)
-        for player in players:
-            player.money -= player.selection_cost(prices)
-            player.owned_facilities.extend(
-                OwnedFacility(facility=facility, built_round=round_number) for facility in player.selection
-            )
-            player.purchases.extend(
-                Purchase(facility=facility, round=round_number, price=prices[facility]) for facility in player.selection
-            )
-            player.selection.clear()
-            player.stored_energy = keep_what_fits(
-                player.stored_energy, player.owned_facilities, current_round=round_number
-            )
-        changed = any(
-            (player.owned_facilities, player.stored_energy) != (owned_facilities, stored_energy)
-            for player, (_, owned_facilities, _, _, stored_energy) in zip(players, before, strict=True)
-        )
-
-        def undo() -> None:
-            for player, (money, owned_facilities, purchases, selection, stored_energy) in zip(
-                players, before, strict=True
-            ):
-                player.money, player.owned_facilities, player.selection = money, owned_facilities, selection
-                player.purchases = purchases
-                player.stored_energy = stored_energy
-
-        return changed, undo
-
-    def _apply_unlocks(self, checkpoint: Checkpoint) -> Callable[[], None]:
-        """Unlock what the move to ``checkpoint`` unlocks, without saving. Returns what undoes it.
-
-        At a Round's Recap, an upgrade whose base tier has had enough spent on it unlocks from the next Round, and
-        so does Concentrated solar power once that Round is far enough on. Full-season storage unlocks there too if
-        the next Round's plan allows every storage type, so the Recap can announce it. That plan is locked from the
-        Recap on. The last Round's Recap unlocks nothing. Round 1 has no Recap before it, so full-season storage
-        unlocks when its Investment phase opens if its plan allows every type. The caller holds the lock.
-        """
-        before = self.unlocks
-        unlocked = {unlock.facility for unlock in before}
-        match checkpoint:
-            case Recap(round=round_number) if round_number < self.round_count:
-                new = [
-                    *round_end_unlocks(
-                        next_round=round_number + 1,
-                        spent=self._invested(),
-                        thresholds=self._unlock_thresholds(),
-                        unlocked=unlocked,
-                    ),
-                    *format_lever_unlocks(
-                        round_number=round_number + 1,
-                        storage=self.plans[round_number].levers.round_format.storage,
-                        unlocked=unlocked,
-                    ),
-                ]
-            case Investment(round=1):
-                new = format_lever_unlocks(
-                    round_number=1, storage=self.plans[0].levers.round_format.storage, unlocked=unlocked
-                )
-            case _:
-                new = []
-        self.unlocks = [*before, *new]
-
-        def undo() -> None:
-            self.unlocks = before
-
-        return undo
-
-    def _apply_retirement(self, round_number: int) -> tuple[bool, Callable[[], None]]:
-        """Retire every facility past its lifetime in Round ``round_number``, without saving. Returns whether any
-        was, and what undoes it.
-
-        Retirement needs no player action and pays nothing back (#992 §6). The caller holds the lock.
-        """
-        before = [(player, list(player.owned_facilities)) for player in self.players()]
-        for player, _ in before:
-            player.owned_facilities = [
-                owned
-                for owned in player.owned_facilities
-                if lifetime_left(owned, current_round=round_number).rounds > 0
-            ]
-
-        def undo() -> None:
-            for player, owned in before:
-                player.owned_facilities = owned
-
-        return any(player.owned_facilities != owned for player, owned in before), undo
-
-    def _apply_round_start_money(self, round_number: int) -> Callable[[], None]:
-        """Set every player's cash for the start of Round ``round_number``, without saving. Returns what undoes it.
-
-        Any loan payment due is taken first (#1225). Then a player below the floor is topped up to it (#1016). Round 1
-        starts from the starting budget every player joined with, so it is left alone. The caller holds the lock.
-        """
-        if round_number == 1:
-            return lambda: None
-        undo_payments = self._apply_loan_payments(round_number)
-        before = [(player, player.money) for player in self.players()]
-        for player, money in before:
-            player.money = round_start_money(money)
-
-        def undo() -> None:
-            for player, money in before:
-                player.money = money
-            undo_payments()
-
-        return undo
-
-    def _apply_loan_payments(self, round_number: int) -> Callable[[], None]:
-        """Take every loan payment due by the start of Round ``round_number``, without saving (#1225). A Round after
-        the last takes those due when the session ends. Returns what undoes it. The caller holds the lock.
-        """
-        before = [(player, (player.money, player.loan)) for player in self.players()]
-        for player, _ in before:
-            if player.loan is None:
-                continue
-            due = payments_due(player.loan, round_number=round_number)
-            if due:
-                player.money -= due * LOAN_PAYMENT
-                player.loan = player.loan.model_copy(update={"payments_made": player.loan.payments_made + due})
-
-        def undo() -> None:
-            for player, (money, loan) in before:
-                player.money, player.loan = money, loan
-
-        return undo
-
-    def _grow_demand(self, round_number: int) -> Callable[[], None]:
-        """Work out how much demand grows from Round ``round_number`` to the next, without saving (#1226). Returns
-        what undoes it.
-
-        The factor follows the room's average operating profit per player in the Round, counting every player in the
-        session now, before any blackout cost. The last Round has no next one, so it is left alone. The caller holds
-        the lock.
-        """
-        players = self.players()
-        if round_number >= self.round_count or not players:
-            return lambda: None
-        profit = sum(
-            result.operating_profit
-            for player in players
-            for result in player.trading_results
-            if result.round == round_number
-        )
-        before = self.demand_growth
-        self.demand_growth = {**before, round_number + 1: growth_factor(profit / len(players))}
-
-        def undo() -> None:
-            self.demand_growth = before
-
-        return undo
-
-    def _charge_blackout_cost(self, round_number: int) -> Callable[[], None]:
-        """Charge every player the cost of Round ``round_number``'s blackouts, a share of their operating profit for
-        it, without saving (#1286). Returns what undoes it. The caller holds the lock.
-        """
-        count = len(round_blackouts(self.blackouts, round_number))
-        before = [(player, player.money) for player in self.players()]
-        for player, _ in before:
-            player.money -= blackout_cost(round_operating_profit(player.trading_results, round_number), count)
-
-        def undo() -> None:
-            for player, money in before:
-                player.money = money
-
-        return undo
-
-    def _open_fuel_market(self, period: TradingPeriod) -> Callable[[], None]:
-        """Set each fuel's price for ``period``, and under manual procurement start each player's fuel order from its
-        default, without saving. Returns what undoes it.
-
-        A fuel shock that fired for ``period`` lands now. The caller holds the lock, and has fired the events.
-        """
-        players = self.players()
-        before = self.fuel_prices
-        orders = [player.fuel_order for player in players]
-        period_index = (period.round - 1) * len(SEASONS) + SEASONS.index(period.season)
-        shocks = fuel_shocks(self.fired_events, period.round, period.season)
-        procurement = self.plans[period.round - 1].levers.fuel_procurement
-        self.fuel_prices = {
-            fuel: next_fuel_price(
-                fuel,
-                self.fuel_prices.get(fuel),
-                seed=self.weather_seed,
-                period_index=period_index,
-                shock=shocks.get(fuel),
-            )
-            for fuel in Fuel
-        }
-        if procurement == "manual":
-            for player in players:
-                player.fuel_order = default_orders(self.fuel_needs(player, period.round), stocks=player.fuel_stock)
-
-        def undo() -> None:
-            self.fuel_prices = before
-            for player, order in zip(players, orders, strict=True):
-                player.fuel_order = order
-
-        return undo
+            _buy_every_selection(state, state.checkpoint.round)
+            return state != self.state
 
     @staticmethod
     def fuel_needs(player: WorkshopPlayer, round_number: int) -> dict[Fuel, float]:
         """The season need of each fuel the player's facilities operating in ``round_number`` burn."""
-        fleet = player.owned_facilities
-        return {
-            fuel: season_need(fuel, fleet, current_round=round_number)
-            for fuel in burned_fuels(fleet, current_round=round_number)
-        }
+        return _fuel_needs(player, round_number)
 
     def set_price(self, seat_id: int, facility: FacilityId, side: PriceSide, price: float) -> None:
         """Set the price the player offers ``facility``'s power at, per MWh: its ``"sell"`` price, or for
@@ -1452,7 +1528,7 @@ class WorkshopSession:
         :data:`~energetica.workshop.prices.PRICE_CEILING`, both included.
         """
         with self._transaction() as state:
-            if not self.price_setting_open():
+            if not state.price_setting_open(self.clock()):
                 raise PriceSettingClosedError("the price-setting window is not open")
             if not (math.isfinite(price) and price >= PRICE_FLOOR):
                 raise PriceBelowFloorError(f"{price} is not a price of at least {PRICE_FLOOR}")
@@ -1471,14 +1547,14 @@ class WorkshopSession:
         A quantity that would take the player's stock over the stockpile limit is cut down to fit.
         """
         with self._transaction() as state:
-            if not self.price_setting_open():
+            if not state.price_setting_open(self.clock()):
                 raise PriceSettingClosedError("the price-setting window is not open")
-            if self.fuel_procurement != "manual":
+            if state.fuel_procurement != "manual":
                 raise FuelNotManualError("fuel procurement is automatic")
             if not (math.isfinite(quantity) and quantity >= 0):
                 raise InvalidFuelQuantityError(f"{quantity} is not a quantity of fuel")
             player = state.players[seat_id]
-            needs = self.fuel_needs(player, self.current_round())
+            needs = _fuel_needs(player, state.current_round())
             if fuel not in needs:
                 raise FuelNotBurnedError(f"no operating facility of the player burns {fuel}")
             quantity = capped_order(quantity, stock=player.fuel_stock.get(fuel, 0.0), need=needs[fuel])
@@ -1488,7 +1564,7 @@ class WorkshopSession:
     def events_view(self) -> EventsView:
         """The events fired, and what the climate suggestion goes on, read in one step so its parts agree (#1012)."""
         with self._lock:
-            return EventsView(list(self.fired_events), self.emissions(), len(self.players()))
+            return EventsView(list(self.state.fired_events), self.emissions(), len(self.players()))
 
     def recap(self, round_number: int) -> WorkshopRecap:
         """The Recap that closes Round ``round_number`` (#1013).
@@ -1497,29 +1573,29 @@ class WorkshopSession:
         Recap opens, so that no headline is told before.
         """
         with self._lock:
-            if not 1 <= round_number <= self.round_count:
+            if not 1 <= round_number <= self.state.round_count:
                 raise NoSuchRoundError(f"the session has no Round {round_number}")
-            if not recap_open(self.checkpoint, round_number):
+            if not recap_open(self.state.checkpoint, round_number):
                 raise RecapNotOpenError(f"Round {round_number}'s Recap has not opened")
         # Worked out without the lock, since it takes a moment the first time, and the weather seed never changes.
         weather: dict[Season, AverageOutput] = {
-            season: season_output(self.weather_seed, round_number, season) for season in SEASONS
+            season: season_output(self.state.weather_seed, round_number, season) for season in SEASONS
         }
         with self._lock:
             players = self.players()
             return recap(
                 round_number,
-                round_count=self.round_count,
-                plans=self.plans,
-                fired=self.fired_events,
-                blackouts=self.blackouts,
-                unlocks=self.unlocks,
+                round_count=self.state.round_count,
+                plans=self.state.plans,
+                fired=self.state.fired_events,
+                blackouts=self.state.blackouts,
+                unlocks=self.state.unlocks,
                 purchases=[purchase for player in players for purchase in player.purchases],
                 results=[result for player in players for result in player.trading_results],
-                peak_demand=self.peak_demand.get(round_number),
-                vote_outcomes=self.vote_outcomes,
+                peak_demand=self.state.peak_demand.get(round_number),
+                vote_outcomes=self.state.vote_outcomes,
                 weather=weather,
-                demand_growth=self.demand_growth.get(round_number + 1, 1.0),
+                demand_growth=self.state.demand_growth.get(round_number + 1, 1.0),
             )
 
     def market_prices(self, period: TradingPeriod) -> MarketPrices:
@@ -1542,10 +1618,10 @@ class WorkshopSession:
             )
             for player in players
         ]
-        if period in self.recorded_periods or any(sheet is not None for sheet in ran_at):
+        if period in self.state.recorded_periods or any(sheet is not None for sheet in ran_at):
             live = False
             sheets = [PriceSheet(sell={}, buy={}) if sheet is None else sheet for sheet in ran_at]
-        elif self.checkpoint == period:
+        elif self.state.checkpoint == period:
             live = self.price_setting_open()
             sheets = [
                 player.prices.only(
@@ -1575,30 +1651,30 @@ class WorkshopSession:
         come from each period's record, read outside the lock the first time, since a record is slow to read.
         """
         with self._lock:
-            last = self.settled_period
+            last = self.state.settled_period
             settled = self._settled_periods()
             history = settled[-HISTORY_SEASONS:]
             # The current Trading period's prices show while they are being set, and until it is settled.
             priced = list(settled)
-            if isinstance(self.checkpoint, TradingPeriod) and self.checkpoint != last:
-                priced.append(self.checkpoint)
+            if isinstance(self.state.checkpoint, TradingPeriod) and self.state.checkpoint != last:
+                priced.append(self.state.checkpoint)
             players = self.players()
             results = [result for player in players for result in player.trading_results]
-            started = not isinstance(self.checkpoint, NotStarted)
+            started = not isinstance(self.state.checkpoint, NotStarted)
             vote_open = self.investment_open() and self.vote_held()
             current_round = self.current_round()
             # Every Trading period opened so far set the fuel prices, with any shock that landed in it.
-            opened_shocks = [fuel_shocks(self.fired_events, period.round, period.season) for period in priced]
+            opened_shocks = [fuel_shocks(self.state.fired_events, period.round, period.season) for period in priced]
             fuels = [
                 FuelQuote(
                     fuel=fuel,
                     name=FUEL_NAMES[fuel],
                     price=self.fuel_price(fuel),
-                    change=None if (price := self.fuel_prices.get(fuel)) is None else price.change,
+                    change=None if (price := self.state.fuel_prices.get(fuel)) is None else price.change,
                     shocked=price is not None and price.shocked,
                     history=fuel_price_history(
                         fuel,
-                        seed=self.weather_seed,
+                        seed=self.state.weather_seed,
                         shocks=[shocks.get(fuel) for shocks in opened_shocks],
                         points=FUEL_HISTORY_POINTS,
                     ),
@@ -1606,16 +1682,16 @@ class WorkshopSession:
                 for fuel in Fuel
             ]
             raised = alarms(
-                fired=self.fired_events,
-                blackouts=self.blackouts,
-                unlocks=self.unlocks,
-                vote_outcomes=self.vote_outcomes,
+                fired=self.state.fired_events,
+                blackouts=self.state.blackouts,
+                unlocks=self.state.unlocks,
+                vote_outcomes=self.state.vote_outcomes,
                 vote_open=current_round if vote_open else None,
             )
             emitted = round_emissions(
                 results,
                 rounds=current_round if started else 0,
-                completed=completed_rounds(self.checkpoint, round_count=self.round_count),
+                completed=completed_rounds(self.state.checkpoint, round_count=self.state.round_count),
             )
             carbon_tax = CarbonTaxStatus(rate=CARBON_TAX_RATE, since=self.carbon_tax_since(), vote_open=vote_open)
             prices = [room_prices(market) for market in self._recent_market_prices(priced)]
@@ -1662,17 +1738,17 @@ class WorkshopSession:
         dams produce in its season, and in the Round's outlook the driest season counts. The caller holds the lock.
         """
         players = self.players()
-        plan = self.plans[round_number - 1]
+        plan = self.state.plans[round_number - 1]
         # The Round's events that are still to fire count as if they had.
         events = [
-            *self.fired_events,
+            *self.state.fired_events,
             *(
                 FiredEvent.of(planned, round_number=round_number, season=planned.season)
                 for planned in plan.events
-                if event_status(planned, round_number, fired=self.fired_events) == "planned"
+                if event_status(planned, round_number, fired=self.state.fired_events) == "planned"
             ),
         ]
-        amplitude = self._base_amplitude() * growth_through(self.demand_growth, round_number)
+        amplitude = self._base_amplitude() * growth_through(self.state.demand_growth, round_number)
 
         def season_peak(season: Season) -> float:
             return (
@@ -1682,10 +1758,10 @@ class WorkshopSession:
             )
 
         round_peak = max(season_peak(season) for season in SEASONS)
-        season = self.checkpoint.season if isinstance(self.checkpoint, TradingPeriod) else None
+        season = self.state.checkpoint.season if isinstance(self.state.checkpoint, TradingPeriod) else None
         peak = round_peak if season is None else season_peak(season)
         tiers = sum(tier.share for tier in DEMAND_TIERS)
-        selecting = self.checkpoint == Investment(round=round_number)
+        selecting = self.state.checkpoint == Investment(round=round_number)
         fleet = [
             owned
             for player in players
@@ -1701,7 +1777,7 @@ class WorkshopSession:
         capacity_factors = {
             facility: factor
             for facility in set(facilities)
-            if (factor := capacity_factor(self.weather_seed, facility)) is not None
+            if (factor := capacity_factor(self.state.weather_seed, facility)) is not None
         }
         hydro_output = min(
             hydro_output_factor(events, round_number, each) for each in (SEASONS if season is None else (season,))
@@ -1721,8 +1797,8 @@ class WorkshopSession:
         """The demand block's Round-1 amplitude: kept once the first Trading period settles, and until then worked out
         from the players who have entered. The caller holds the lock.
         """
-        if self.demand_amplitude is not None:
-            return self.demand_amplitude
+        if self.state.demand_amplitude is not None:
+            return self.state.demand_amplitude
         return round_one_amplitude(PER_PLAYER_BASE_AMPLITUDE, headcount=len(self.players()))
 
     def _recent_market_prices(self, periods: list[TradingPeriod]) -> list[MarketPrices]:
@@ -1741,7 +1817,7 @@ class WorkshopSession:
 
     def _settled_periods(self) -> list[TradingPeriod]:
         """Every Trading period settled so far, in order. The caller holds the lock."""
-        last = self.settled_period
+        last = self.state.settled_period
         if last is None:
             return []
         return [
@@ -1764,13 +1840,13 @@ class WorkshopSession:
         teams every team's (#1384). Final once the session is :class:`Finished`.
         """
         with self._lock:
-            completed = completed_rounds(self.checkpoint, round_count=self.round_count)
-            scores = ranked(self.players(), completed_rounds=completed, price_round_count=self.price_round_count)
+            completed = completed_rounds(self.state.checkpoint, round_count=self.state.round_count)
+            scores = ranked(self.players(), completed_rounds=completed, price_round_count=self.state.price_round_count)
             return Scoreboard(
                 completed_rounds=completed,
-                final=isinstance(self.checkpoint, Finished),
+                final=isinstance(self.state.checkpoint, Finished),
                 scores=scores,
-                teams=None if self.teams is None else ranked_teams(self.teams, scores, self.bonus_multipliers),
+                teams=None if self.teams is None else ranked_teams(self.teams, scores, self.state.bonus_multipliers),
             )
 
     def plans_view(self) -> PlansView:
@@ -1782,13 +1858,13 @@ class WorkshopSession:
                 [
                     (
                         planned,
-                        event_status(planned, round_number, fired=self.fired_events),
+                        event_status(planned, round_number, fired=self.state.fired_events),
                     )
                     for planned in plan.events
                 ]
-                for round_number, plan in enumerate(self.plans, start=1)
+                for round_number, plan in enumerate(self.state.plans, start=1)
             ]
-            return PlansView(list(self.plans), self.locked_rounds(), statuses, list(self.fired_events))
+            return PlansView(list(self.state.plans), self.locked_rounds(), statuses, list(self.state.fired_events))
 
     def set_levers(self, round_number: int, changes: LeverChanges) -> bool:
         """Apply ``changes`` to Round ``round_number``'s levers, and carry each lever that changed to every later
@@ -1801,7 +1877,7 @@ class WorkshopSession:
         A refused change changes nothing.
         """
         with self._transaction() as state:
-            self._check_editable(round_number)
+            self._check_editable(state, round_number)
             if changes.carbon_tax_vote:
                 if round_number == 1:
                     raise NoVoteInRoundOneError("Round 1 holds no vote")
@@ -1820,7 +1896,7 @@ class WorkshopSession:
         lacks the season a seasonal event needs.
         """
         with self._transaction() as state:
-            self._check_editable(round_number)
+            self._check_editable(state, round_number)
             if round_number == 1:
                 raise NoEventsInRoundOneError("Round 1 holds no events")
             before = state.plans[round_number - 1]
@@ -1832,7 +1908,7 @@ class WorkshopSession:
         Returns whether it was planned. Raises like :meth:`plan_event`.
         """
         with self._transaction() as state:
-            self._check_editable(round_number)
+            self._check_editable(state, round_number)
             before = state.plans[round_number - 1]
             state.plans[round_number - 1] = without_event(before, event_id, season)
             return state.plans[round_number - 1] != before
@@ -1852,62 +1928,29 @@ class WorkshopSession:
                 state.price_round_count = state.round_count
             state.plans.append(RoundPlan(levers=state.plans[-1].levers))
 
-    def _check_editable(self, round_number: int) -> None:
-        """Raise unless the session has Round ``round_number`` and its plan is not locked. The caller holds the lock."""
-        if not 1 <= round_number <= self.round_count:
+    @staticmethod
+    def _check_editable(state: SessionState, round_number: int) -> None:
+        """Raise unless the session has Round ``round_number`` and its plan is not locked."""
+        if not 1 <= round_number <= state.round_count:
             raise NoSuchRoundError(f"the session has no Round {round_number}")
-        if round_number <= self.locked_rounds():
+        if round_number <= state.locked_rounds():
             raise RoundLockedError(f"Round {round_number}'s plan is locked")
-
-    def _fire_events(self, checkpoint: Checkpoint) -> Callable[[], None]:
-        """Fire the events planned for ``checkpoint``, if it is a boundary, without saving. Returns what undoes it.
-
-        An Investment phase fires the events planned for its Round, and a Trading period those planned for its
-        season. The caller holds the lock.
-        """
-        match checkpoint:
-            case TradingPeriod(round=round_number, season=season):
-                fired_season: Season | None = season
-            case Investment(round=round_number):
-                fired_season = None
-            case _:
-                return lambda: None
-        before = self.fired_events
-        self.fired_events = [
-            *before,
-            *(
-                FiredEvent.of(planned, round_number=round_number, season=fired_season)
-                for planned in self.plans[round_number - 1].events
-                if planned.season == fired_season
-            ),
-        ]
-
-        def undo() -> None:
-            self.fired_events = before
-
-        return undo
 
     def vote_held(self, round_number: int | None = None) -> bool:
         """Whether Round ``round_number``, by default the current one, holds a carbon tax vote (#1014)."""
-        if round_number is None:
-            round_number = self.current_round()
-        return vote_held(
-            lever=self.plans[round_number - 1].levers.carbon_tax_vote,
-            round_number=round_number,
-            outcomes=self.vote_outcomes,
-        )
+        return self.state.vote_held(round_number)
 
     def carbon_tax_since(self) -> int | None:
         """The Round whose vote put the carbon tax in force, or None if none has passed (#1014)."""
-        return carbon_tax_since(self.vote_outcomes)
+        return carbon_tax_since(self.state.vote_outcomes)
 
     def vote_passed(self, round_number: int) -> bool | None:
         """Whether Round ``round_number``'s vote passed, or None if the Round has no counted vote."""
-        return next((outcome.passed for outcome in self.vote_outcomes if outcome.round == round_number), None)
+        return next((outcome.passed for outcome in self.state.vote_outcomes if outcome.round == round_number), None)
 
     def ballot(self, seat_id: int) -> Ballot | None:
         """The player's ballot in the vote in progress, or None if they have not cast one."""
-        return self.ballots.get(seat_id)
+        return self.state.ballots.get(seat_id)
 
     def cast_ballot(self, seat_id: int, ballot: Ballot) -> None:
         """Cast the player's ``ballot`` in the current Round's vote, in place of any they cast before. Only while the
@@ -1916,36 +1959,11 @@ class WorkshopSession:
         Raises :class:`InvestmentClosedError` if it is not, and :class:`NoVoteError` if the Round holds no vote.
         """
         with self._transaction() as state:
-            if not self.investment_open():
+            if not state.investment_open(self.clock()):
                 raise InvestmentClosedError("the Investment phase is not open")
-            if not self.vote_held():
+            if not state.vote_held():
                 raise NoVoteError("this Round holds no vote")
             state.ballots[seat_id] = ballot
-
-    def _count_vote(self, round_number: int) -> Callable[[], None]:
-        """Count Round ``round_number``'s vote, if it held one, without saving. Returns what undoes it.
-
-        The outcome is kept and the ballots dropped. The lever then turns off in every later Round, whatever the
-        outcome and whether it was carried there or turned on there: it starts a vote, and this one is over. Those
-        Rounds are not locked yet, since the next Recap has not opened. The caller holds the lock.
-        """
-        if not self.vote_held(round_number):
-            return lambda: None
-        ballots, outcomes, plans = self.ballots, self.vote_outcomes, self.plans
-        self.vote_outcomes = [*outcomes, VoteOutcome(round=round_number, passed=passes(ballots.values()))]
-        self.ballots = {}
-        self.plans = [
-            *plans[:round_number],
-            *(
-                plan.model_copy(update={"levers": plan.levers.model_copy(update={"carbon_tax_vote": False})})
-                for plan in plans[round_number:]
-            ),
-        ]
-
-        def undo() -> None:
-            self.ballots, self.vote_outcomes, self.plans = ballots, outcomes, plans
-
-        return undo
 
     def set_bonus_multipliers(self, multipliers: dict[str, float]) -> None:
         """Set the bonus multiplier of each team ``multipliers`` names, by team name. A team it leaves out keeps its
@@ -1974,12 +1992,12 @@ class WorkshopSession:
         fired (#1012) move the amplitude the period is simulated with.
         """
         with self._lock:
-            period = self.checkpoint
+            period = self.state.checkpoint
             if (
                 not isinstance(period, TradingPeriod)
                 or self.price_setting_open()
                 or self.settlement is not None
-                or self.settled_period == period
+                or self.state.settled_period == period
             ):
                 return None
             players = self.players()
@@ -1987,25 +2005,26 @@ class WorkshopSession:
             round_format = self.current_format()
             job = SettlementJob(
                 period=period,
-                # Copies, so the engine never reads a list the session changes.
+                # The engine reads these without the lock. They stay as they are, since a change to the session replaces
+                # its state rather than changing it in place.
                 bidders=[
                     Bidder(
                         player.seat_id,
-                        list(player.owned_facilities),
+                        player.owned_facilities,
                         player.prices,
-                        dict(player.stored_energy),
+                        player.stored_energy,
                         fuel=self._fuel_held(player),
                     )
                     for player in players
                 ],
                 round_format=round_format,
                 demand_amplitude=base_amplitude
-                * growth_through(self.demand_growth, period.round)
-                * demand_factor(self.fired_events, period.round, period.season),
+                * growth_through(self.state.demand_growth, period.round)
+                * demand_factor(self.state.fired_events, period.round, period.season),
                 base_demand_amplitude=base_amplitude,
-                weather_seed=self.weather_seed,
-                rationing=rationing(self.blackouts, period.round, period.season),
-                hydro_output=hydro_output_factor(self.fired_events, period.round, period.season),
+                weather_seed=self.state.weather_seed,
+                rationing=rationing(self.state.blackouts, period.round, period.season),
+                hydro_output=hydro_output_factor(self.state.fired_events, period.round, period.season),
             )
             self.settlement = SettlementProgress(period, 0, cleared_day_count(period.season, round_format))
             return job
@@ -2059,89 +2078,19 @@ class WorkshopSession:
         period is settled. If the save fails, nothing changes and the period still counts as being
         simulated, so the caller can try again with the same ``outcome`` rather than simulate it again.
         """
-        with self._lock:
-            self._settle(job, outcome)
-            self.settlement = None
-
-    def _settle(self, job: SettlementJob, outcome: TradingOutcome) -> None:
-        """Apply ``outcome`` to the session and save it. The caller holds the lock."""
         period = job.period
-        if self.checkpoint != period or self.settled_period == period:
-            raise RuntimeError(f"{period} is not waiting to be settled")
-        players = [self.state.players[bidder.player_id] for bidder in job.bidders]
-        # Worked out before anything changes, so a failure here leaves the session as it was.
-        tax_rate = revenue_tax_rate(self.fired_events, period.round, period.season)
-        summary = price_summary(outcome.record.price)
-        traded = {player.seat_id: outcome.results.get(player.seat_id) for player in players}
-        results = settle_carbon_tax(
-            {
-                player: None if result is None else result.model_copy(update={"revenue_tax_rate": tax_rate})
-                for player, result in traded.items()
-            },
-            rate=carbon_tax_rate(self.vote_outcomes, period.round),
-            round_number=period.round,
-            season=period.season,
-        )
-        paid = {
-            player.seat_id: self._fuel_payment(player, result)
-            for player in players
-            if (result := results.get(player.seat_id)) is not None
-        }
-        before = [
-            (
-                player.money,
-                list(player.locked_prices),
-                dict(player.stored_energy),
-                list(player.trading_results),
-                dict(player.fuel_stock),
-            )
-            for player in players
-        ]
-        previous_amplitude, settled_period, blackouts = self.demand_amplitude, self.settled_period, self.blackouts
-        recorded_periods, peak_demand = self.recorded_periods, self.peak_demand
-        self.demand_amplitude = job.base_demand_amplitude
-        peak = outcome.peak_demand
-        if peak is not None and peak > peak_demand.get(period.round, -math.inf):
-            self.peak_demand = {**peak_demand, period.round: peak}
-        self.blackouts = [
-            *blackouts,
-            *(
-                Blackout(round=period.round, season=period.season, day=day, minute=minute)
-                for day, minute in map(outcome.record.time_of, outcome.blackouts)
-            ),
-        ]
-        for player in players:
-            operating = {
-                owned.facility for owned in player.owned_facilities if is_operating(owned, current_round=period.round)
-            }
-            if operating:
-                player.locked_prices.append(
-                    LockedPrices(round=period.round, season=period.season, prices=player.prices.only(operating))
-                )
-        for player in players:
-            player.stored_energy = outcome.stored_energy[player.seat_id]
-            if player.seat_id in paid:
-                result, player.fuel_stock = paid[player.seat_id]
-                player.money += result.operating_profit - result.carbon_tax
-                player.trading_results.append(result)
-        self.settled_period = period
-        try:
-            # Listed only once its record is written: a page reading records does not take the session's
-            # lock, so it may look in between.
+        with self._transaction() as state:
+            if state.checkpoint != period or state.settled_period == period:
+                raise RuntimeError(f"{period} is not waiting to be settled")
+            summary = price_summary(outcome.record.price)
+            _settle(state, job, outcome)
+            # Written before the period is listed: a page reading records does not take the session's lock. If the save
+            # then fails, the file is left behind. Nothing reads it until the period is listed, and the next attempt
+            # overwrites it.
             outcome.record.save(self.record_path(period))
-            self.recorded_periods = [*recorded_periods, period]
-            self._save(self.checkpoint, self.phase_timer)
-        except BaseException:
-            # Undo the settlement, so the session matches the file and the next attempt retries it.
-            for player, (money, locked_prices, stored_energy, trading_results, fuel_stock) in zip(
-                players, before, strict=True
-            ):
-                player.money, player.locked_prices = money, locked_prices
-                player.stored_energy, player.trading_results = stored_energy, trading_results
-                player.fuel_stock = fuel_stock
-            self.demand_amplitude, self.settled_period, self.blackouts = previous_amplitude, settled_period, blackouts
-            self.recorded_periods, self.peak_demand = recorded_periods, peak_demand
-            raise
+            state.recorded_periods.append(period)
+        # Only now that the period is saved as settled. If the save failed, it still counts as being simulated.
+        self.settlement = None
         with self._summaries_lock:
             self._price_summaries[period] = summary
 
@@ -2157,50 +2106,9 @@ class WorkshopSession:
             held[fuel] = held.get(fuel, 0.0) + quantity
         return held
 
-    def _fuel_payment(self, player: WorkshopPlayer, result: TradingResult) -> tuple[TradingResult, dict[Fuel, float]]:
-        """What ``player`` pays for the fuel of the Trading period ``result`` is for: the result with the fuel they paid
-        for, and their stock afterwards. Changes nothing. The caller holds the lock.
-
-        Under manual procurement, the player pays for their order, which joins their stock, and the period's burn
-        comes out of it. Their facilities could burn no more than that (:meth:`_fuel_held`). Under automatic
-        procurement, the burn comes out of their stock first, and they pay for the rest. Either way it is at the
-        season's price.
-        """
-        burned: dict[Fuel, float] = {}
-        for facility, performance in result.facilities.items():
-            fuel = CATALOG[facility].fuel_type
-            if fuel is not None:
-                burned[fuel] = burned.get(fuel, 0.0) + performance.fuel_burned
-        stock = dict(player.fuel_stock)
-        bought: dict[Fuel, float] = {}
-        if self.fuel_procurement == "manual":
-            for fuel, quantity in player.fuel_order.items():
-                if fuel in burned:
-                    bought[fuel] = quantity
-                    stock[fuel] = stock.get(fuel, 0.0) + quantity
-            for fuel, amount in burned.items():
-                held = stock.get(fuel, 0.0)
-                # Burning all of it can leave a rounding error either side of zero, which counts as none.
-                stock[fuel] = held - amount if held - amount > held * _EMPTY_STOCK else 0.0
-        else:
-            for fuel, amount in burned.items():
-                from_stock = min(stock.get(fuel, 0.0), amount)
-                stock[fuel] = stock.get(fuel, 0.0) - from_stock
-                bought[fuel] = amount - from_stock
-        purchases = [
-            FuelPurchase(fuel=fuel, quantity=quantity, price=self.fuel_price(fuel))
-            for fuel, quantity in bought.items()
-            if quantity > 0
-        ]
-        stock = {fuel: amount for fuel, amount in stock.items() if amount > 0}
-        return result.model_copy(update={"fuel": purchases}), stock
-
     def fuel_price(self, fuel: Fuel) -> float:
-        """``fuel``'s price per kg this season. Its catalog price if the season has none, as in a session saved
-        during a Trading period before fuel had prices.
-        """
-        price = self.fuel_prices.get(fuel)
-        return price.price if price is not None else CATALOG_FUEL_PRICES[fuel]
+        """``fuel``'s price per kg this season, or its catalog price if the season has none."""
+        return self.state.fuel_price(fuel)
 
     def join(self, seat_id: int) -> WorkshopPlayer:
         """
@@ -2225,7 +2133,8 @@ class WorkshopSession:
         the copy is dropped, the session stays as it was and the error is passed on. A copy left equal to the state is
         dropped too, without saving.
 
-        It holds the session's lock throughout, so transactions never nest. Until the block ends, :attr:`state` and
+        This is the only way the session state changes. It holds the session's lock throughout, so transactions never
+        nest. Until the block ends, :attr:`state` and
         everything read through the session are still from before the change: read what the block has changed from the
         copy.
         """
@@ -2236,12 +2145,6 @@ class WorkshopSession:
                 return
             self._write(working)
             self._state = working
-
-    def _save(self, checkpoint: Checkpoint, phase_timer: PhaseTimer | None) -> None:
-        """Write the session to its file as it would be at ``checkpoint`` with ``phase_timer``. For advancing and
-        settling, which do not go through :meth:`_transaction` yet (#1616).
-        """
-        self._write(self.state.model_copy(update={"checkpoint": checkpoint, "phase_timer": phase_timer}))
 
     def _write(self, state: SessionState) -> None:
         """Write ``state`` to the session's file."""

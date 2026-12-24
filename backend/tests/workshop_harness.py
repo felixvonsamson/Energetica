@@ -294,29 +294,29 @@ class SessionHarness:
     @staticmethod
     def set_fuel_prices(session: WorkshopSession, prices: dict[Fuel, FuelPrice]) -> None:
         """Set each fuel's price in the current Trading period."""
-        session.fuel_prices = dict(prices)
+        session.state.fuel_prices = dict(prices)
 
     @staticmethod
     def set_plans(session: WorkshopSession, plans: list[RoundPlan]) -> None:
         """Give the Rounds ``plans``, including ones the facilitator could not make."""
-        session.plans = list(plans)
+        session.state.plans = list(plans)
 
     @staticmethod
     def set_unlocks(session: WorkshopSession, unlocks: Iterable[Unlock]) -> None:
         """Have exactly ``unlocks`` be unlocked."""
-        session.unlocks = list(unlocks)
+        session.state.unlocks = list(unlocks)
 
     @staticmethod
     def set_blackouts(session: WorkshopSession, blackouts: Iterable[Blackout]) -> None:
         """Have exactly ``blackouts`` have happened, oldest first."""
-        session.blackouts = list(blackouts)
+        session.state.blackouts = list(blackouts)
 
     @staticmethod
     def set_checkpoint(session: WorkshopSession, checkpoint: Checkpoint) -> None:
         """Put the session at ``checkpoint`` without playing what comes before it. Nothing else changes, so the current
         phase's timer keeps running. Use :meth:`advance_to` instead unless playing there would be too slow.
         """
-        session.checkpoint = checkpoint
+        session.state.checkpoint = checkpoint
 
     @classmethod
     def keep_the_lights_on(cls, session: WorkshopSession) -> None:

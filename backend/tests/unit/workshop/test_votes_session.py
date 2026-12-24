@@ -87,11 +87,11 @@ def test_the_vote_passes_when_the_investment_phase_closes_with_more_yes_than_no(
     session.cast_ballot(1, "yes")
     session.cast_ballot(2, "yes")
     session.cast_ballot(3, "no")
-    assert session.vote_outcomes == []
+    assert session.state.vote_outcomes == []
 
     harness.advance_to(session, TradingPeriod(round=1, season="spring"))
 
-    assert session.vote_outcomes == [VoteOutcome(round=1, passed=True)]
+    assert session.state.vote_outcomes == [VoteOutcome(round=1, passed=True)]
     assert session.carbon_tax_since() == 1
 
 
@@ -101,7 +101,7 @@ def test_players_who_do_not_vote_are_not_counted(harness: SessionHarness) -> Non
 
     harness.advance_to(session, TradingPeriod(round=1, season="spring"))
 
-    assert session.vote_outcomes == [VoteOutcome(round=1, passed=True)]
+    assert session.state.vote_outcomes == [VoteOutcome(round=1, passed=True)]
 
 
 def test_a_tie_fails(harness: SessionHarness) -> None:
@@ -111,7 +111,7 @@ def test_a_tie_fails(harness: SessionHarness) -> None:
 
     harness.advance_to(session, TradingPeriod(round=1, season="spring"))
 
-    assert session.vote_outcomes == [VoteOutcome(round=1, passed=False)]
+    assert session.state.vote_outcomes == [VoteOutcome(round=1, passed=False)]
     assert session.carbon_tax_since() is None
 
 
@@ -120,7 +120,7 @@ def test_a_vote_nobody_casts_a_ballot_in_fails(harness: SessionHarness) -> None:
 
     harness.advance_to(session, TradingPeriod(round=1, season="spring"))
 
-    assert session.vote_outcomes == [VoteOutcome(round=1, passed=False)]
+    assert session.state.vote_outcomes == [VoteOutcome(round=1, passed=False)]
 
 
 def test_the_ballots_are_not_kept_once_the_vote_closes(harness: SessionHarness) -> None:
@@ -196,7 +196,7 @@ def test_the_vote_and_its_ballots_survive_a_restart(harness: SessionHarness) -> 
 
     harness.advance_to(reloaded, TradingPeriod(round=1, season="spring"))
     again = harness.open()
-    assert again.vote_outcomes == [VoteOutcome(round=1, passed=True)]
+    assert again.state.vote_outcomes == [VoteOutcome(round=1, passed=True)]
 
 
 def test_the_recap_announces_a_vote_planned_for_the_next_round(harness: SessionHarness) -> None:

@@ -1369,7 +1369,7 @@ def test_a_period_is_listed_only_once_its_record_is_written(
     real_save = TradingPeriodRecord.save
 
     def save(record: TradingPeriodRecord, record_path: Path) -> None:
-        listed_while_writing.append(spring in session.recorded_periods)
+        listed_while_writing.append(spring in session.state.recorded_periods)
         real_save(record, record_path)
 
     monkeypatch.setattr(TradingPeriodRecord, "save", save)
@@ -1377,7 +1377,7 @@ def test_a_period_is_listed_only_once_its_record_is_written(
     assert harness.settle_now(session)
 
     assert listed_while_writing == [False]
-    assert spring in session.recorded_periods
+    assert spring in session.state.recorded_periods
 
 
 def test_a_record_read_once_is_kept_in_memory(harness: SessionHarness) -> None:
@@ -1854,7 +1854,7 @@ def test_demand_growth_counts_the_operating_profit_before_the_blackout_cost(harn
 
     session.advance()
 
-    assert session.demand_growth[2] == pytest.approx(growth_factor(average))
+    assert session.state.demand_growth[2] == pytest.approx(growth_factor(average))
 
 
 def test_a_recap_that_fails_to_save_charges_no_blackout_cost(harness: SessionHarness) -> None:
