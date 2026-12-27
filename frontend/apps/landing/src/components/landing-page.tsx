@@ -30,9 +30,7 @@ import resourcesManagement from "@/assets/resources_management.webp";
 import { HomeLayout } from "@/components/home-layout";
 import { callToActionClass } from "@/lib/call-to-action";
 
-type ImageTile =
-    | { type: "real"; src: string; alt: string; shadow?: boolean }
-    | { type: "placeholder"; text: string };
+type ImageTile = { src: string; alt: string; shadow?: boolean };
 
 const gameElements: {
     title: string;
@@ -52,7 +50,6 @@ const gameElements: {
         ),
         icon: <TrendingUp />,
         image: {
-            type: "real",
             src: investmentStrategies,
             alt: "Investment strategies: technology research tree and LCOE comparison",
         },
@@ -69,7 +66,6 @@ const gameElements: {
         ),
         icon: <Package />,
         image: {
-            type: "real",
             src: resourcesManagement,
             alt: "Resources management: network graph showing resource and energy flows",
         },
@@ -85,7 +81,6 @@ const gameElements: {
         ),
         icon: <BarChart3 />,
         image: {
-            type: "real",
             src: dynamicEnergyMarkets,
             alt: "Dynamic energy markets: merit order chart and electricity market",
             shadow: true,
@@ -103,7 +98,6 @@ const gameElements: {
         ),
         icon: <Sun />,
         image: {
-            type: "real",
             src: renewableIntermittency,
             alt: "Renewable intermittency: wind and solar production graph with weather model",
             shadow: true,
@@ -121,7 +115,6 @@ const gameElements: {
         ),
         icon: <Handshake />,
         image: {
-            type: "real",
             src: collectiveAction,
             alt: "Collective action: global average temperatures graph showing climate change",
             shadow: true,
@@ -138,7 +131,6 @@ const gameElements: {
         ),
         icon: <BookOpen />,
         image: {
-            type: "real",
             src: dailyKnowledgeBoost,
             alt: "Daily knowledge boost: daily quiz interface",
         },
@@ -175,39 +167,29 @@ function ImageLightbox({
 function ImageTileComponent({ image }: { image: ImageTile }) {
     const [lightboxOpen, setLightboxOpen] = useState(false);
 
-    if (image.type === "real") {
-        return (
-            <>
-                <button
-                    onClick={() => setLightboxOpen(true)}
-                    className={`group overflow-hidden rounded-4xl h-full relative cursor-zoom-in w-full text-left${image.shadow ? " shadow-md" : ""}`}
-                    aria-label={`Enlarge image: ${image.alt}`}
-                >
-                    <img
-                        src={image.src}
-                        alt={image.alt}
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                    />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 rounded-4xl flex items-center justify-center">
-                        <ZoomIn className="text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 size-8 drop-shadow-lg" />
-                    </div>
-                </button>
-                <ImageLightbox
+    return (
+        <>
+            <button
+                onClick={() => setLightboxOpen(true)}
+                className={`group overflow-hidden rounded-4xl h-full relative cursor-zoom-in w-full text-left${image.shadow ? " shadow-md" : ""}`}
+                aria-label={`Enlarge image: ${image.alt}`}
+            >
+                <img
                     src={image.src}
                     alt={image.alt}
-                    open={lightboxOpen}
-                    onOpenChange={setLightboxOpen}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
-            </>
-        );
-    }
-    return (
-        <div className="rounded-4xl border-2 border-dashed border-muted-foreground/30 bg-muted/20 h-full flex flex-col items-center justify-center gap-2 text-muted-foreground p-6">
-            <p className="text-sm font-semibold uppercase tracking-widest">
-                Screenshot placeholder
-            </p>
-            <p className="text-xs text-center max-w-xs">[{image.text}]</p>
-        </div>
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 rounded-4xl flex items-center justify-center">
+                    <ZoomIn className="text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 size-8 drop-shadow-lg" />
+                </div>
+            </button>
+            <ImageLightbox
+                src={image.src}
+                alt={image.alt}
+                open={lightboxOpen}
+                onOpenChange={setLightboxOpen}
+            />
+        </>
     );
 }
 
