@@ -1052,7 +1052,7 @@ function FuelLine({ game, fuel }: { game: Game; fuel: FakeFuel }) {
                         setOrder(snapFuel(at - fuel.stock, fuel));
                     })}
                     className="relative h-4 cursor-ew-resize touch-none rounded-sm bg-[#23352a]/8"
-                    title={`${fuelText(fuel.stock, fuel)} ${fuel.unit} in stock, buying ${fuelText(order, fuel)} ${fuel.unit}. Your fleet burns ${fuelText(fuel.max, fuel)} ${fuel.unit} at full output.`}
+                    title={`${fuelText(fuel.stock, fuel)} ${fuel.unit} in stock, buying ${fuelText(order, fuel)} ${fuel.unit}. Your facilities burn ${fuelText(fuel.max, fuel)} ${fuel.unit} at full output.`}
                 >
                     <span
                         className="absolute inset-y-0 left-0 rounded-l-sm bg-[#23352a]/35"

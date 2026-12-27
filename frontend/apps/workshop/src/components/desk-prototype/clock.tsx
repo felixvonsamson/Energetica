@@ -10,7 +10,7 @@
  */
 
 import { cn } from "@energetica/ui/lib/utils";
-import { Check, X } from "lucide-react";
+import { Check, Lightbulb, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Moment } from "@/components/desk-prototype/model";
@@ -31,6 +31,8 @@ export interface ClockProps {
     /** The player points at the note, or stops. */
     onPoint: (pointing: boolean) => void;
     onDismissNews: () => void;
+    /** The desk without trays (#1595), with the note at the bottom right. */
+    arc: boolean;
     /** The money, beside the clock. */
     budget?: ReactNode;
 }
@@ -61,9 +63,16 @@ export function Clock(props: ClockProps) {
                     )}
                 </div>
             </div>
-            {/* Felix: hints belong in the middle, not by a corner. */}
-            {announcing && moment.news ? (
-                <div className="absolute top-2.5 left-1/2 z-[500] -translate-x-1/2">
+            {/* In the arc, Felix chose the bottom right, under the cards. */}
+            {announcing && moment.news && !(props.arc && compact) ? (
+                <div
+                    className={cn(
+                        "absolute z-[500]",
+                        props.arc
+                            ? "right-4 bottom-2.5"
+                            : "top-2.5 left-1/2 -translate-x-1/2",
+                    )}
+                >
                     <News {...props} news={moment.news} />
                 </div>
             ) : null}
@@ -243,21 +252,39 @@ function News({
     news,
     onPoint,
     onDismissNews,
+    arc,
 }: ClockProps & { news: NonNullable<Moment["news"]> }) {
     return (
         <div
             role="status"
             onPointerEnter={() => onPoint(true)}
             onPointerLeave={() => onPoint(false)}
-            className="relative w-[28rem] cursor-help border-l-[6px] border-[#2f5d46] bg-[#fbfaf5] px-3.5 py-2 pr-10 text-[#23352a] shadow-[0_8px_18px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-news_350ms_ease-out]"
+            className={cn(
+                "relative cursor-help bg-[#fbfaf5] py-2 pr-10 text-[#23352a] shadow-[0_8px_18px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-news_350ms_ease-out]",
+                arc
+                    ? "flex h-11 w-max items-center pl-14"
+                    : "w-[28rem] border-l-[6px] border-[#2f5d46] pl-3.5",
+            )}
         >
-            <p className="text-[17px] leading-tight font-bold">{news.title}</p>
+            {/* In the arc, the papers' arrival already says a phase started. */}
+            {arc ? (
+                <span className="absolute inset-y-0 left-0 flex w-11 items-center justify-center bg-[#2f5d46] text-white">
+                    <Lightbulb className="size-5.5" aria-hidden />
+                </span>
+            ) : (
+                <p className="text-[17px] leading-tight font-bold">
+                    {news.title}
+                </p>
+            )}
             <button
                 type="button"
                 // For touch and the keyboard, which cannot hover.
                 onFocus={() => onPoint(true)}
                 onBlur={() => onPoint(false)}
-                className="mt-0.5 cursor-help text-left text-[15px] leading-tight underline decoration-dotted underline-offset-3"
+                className={cn(
+                    !arc && "mt-0.5",
+                    "cursor-help text-left text-[15px] leading-tight underline decoration-dotted underline-offset-3",
+                )}
             >
                 {news.body}
             </button>

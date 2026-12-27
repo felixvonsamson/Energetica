@@ -6,13 +6,17 @@
  */
 
 import { cardFrame } from "@energetica/facility-cards/components/facility-card";
-import { workshopFacilityImages } from "@energetica/facility-cards/lib/workshop-facilities";
+import {
+    workshopFacilityColor,
+    workshopFacilityImages,
+} from "@energetica/facility-cards/lib/workshop-facilities";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
 import { BarChart3, RotateCw, Table2, Users } from "lucide-react";
 import {
     type ReactNode,
     useEffect,
+    useId,
     useLayoutEffect,
     useRef,
     useState,
@@ -78,6 +82,8 @@ export interface Game {
     setBuy: (id: FacilityId, price: number) => void;
     /** Opens one object beside another, as a link on the first does. */
     openBeside: (id: ObjectId, from: ObjectId) => void;
+    /** The desk without trays (#1595): the cards are a fan and a small pile. */
+    arc: boolean;
     nav: Nav | null;
     portrait: boolean;
     variant: CardsVariant;
@@ -345,22 +351,80 @@ const handSlot = (i: number, n: number) => ({
     rotate: `${i % 2 === 0 ? 2 : -3}deg`,
 });
 
+/** A fan: cards on a circle whose centre lies below them. */
+const fanSlot = (
+    i: number,
+    n: number,
+    fan: { x: number; y: number; widest: number; tilt: number },
+) => {
+    const spread = Math.min(fan.widest, (n - 1) * 13);
+    const angle =
+        fan.tilt + (n === 1 ? 0 : -spread / 2 + (i * spread) / (n - 1));
+    const radians = (angle * Math.PI) / 180;
+    return {
+        left: fan.x + 190 * Math.sin(radians) - 44,
+        top: fan.y + 190 * (1 - Math.cos(radians)),
+        rotate: `${angle}deg`,
+    };
+};
+/**
+ * What the player owns, in front of the selection and below it, as in the
+ * opened cards. It only covers the blank foot of the selected ones.
+ */
+const OWNED_FAN = { x: 152, y: 108, widest: 44, tilt: 0 };
+const SELECTION_FAN = { x: 152, y: 10, widest: 36, tilt: 0 };
+
+/**
+ * A selected card's frame (#1595): the frame of an owned card, with the same
+ * gradient and thickness, but dashed until it is paid for. It is drawn as an
+ * SVG because a dashed CSS border cannot have a gradient.
+ */
+function DashedFrame({ id }: { id: FacilityId }) {
+    const gradient = useId();
+    const color = workshopFacilityColor(id);
+    return (
+        <svg
+            viewBox="0 0 88 124"
+            className="pointer-events-none absolute inset-0 size-full"
+            aria-hidden
+        >
+            <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" style={{ stopColor: color }} />
+                <stop
+                    offset="1"
+                    style={{
+                        stopColor: `color-mix(in srgb, ${color} 45%, white)`,
+                    }}
+                />
+            </linearGradient>
+            {/* A whole number of dashes, so the ends meet. */}
+            <rect
+                x="2"
+                y="2"
+                width="84"
+                height="120"
+                rx="6"
+                fill="none"
+                stroke={`url(#${gradient})`}
+                strokeWidth="4"
+                pathLength="360"
+                strokeDasharray="7 5"
+            />
+        </svg>
+    );
+}
+
 /** Only the cards: the tray they lie in belongs to the desk and stays still. */
 function CardsFace({ game }: { game: Game }) {
     const investing = game.moment.phase === "Investment";
     const fleet = entries(game.fleet);
     const joining = entries(game.joining);
+    const owned = (i: number, n: number) =>
+        game.arc ? fanSlot(i, n, OWNED_FAN) : fleetSlot(i, n, investing);
+    const selected = (i: number, n: number) =>
+        game.arc ? fanSlot(i, n, SELECTION_FAN) : handSlot(i, n);
     return (
         <div className="relative size-full">
-            {fleet.map(([id, n], i) => (
-                <MiniCard
-                    key={id}
-                    mini={`fleet-${id}`}
-                    id={id}
-                    count={n}
-                    style={fleetSlot(i, fleet.length, investing)}
-                />
-            ))}
             {investing
                 ? entries(game.hand).map(([id, n], i, all) => (
                       <MiniCard
@@ -368,9 +432,11 @@ function CardsFace({ game }: { game: Game }) {
                           mini={`hand-${id}`}
                           id={id}
                           count={n}
+                          selected={game.arc}
                           // Face down once it is bought.
                           faceDown={game.ready}
-                          style={handSlot(i, all.length)}
+                          corner={game.arc}
+                          style={selected(i, all.length)}
                       />
                   ))
                 : // Same keys as in the hand, so they move rather than appear.
@@ -380,13 +446,23 @@ function CardsFace({ game }: { game: Game }) {
                           id={id}
                           count={n}
                           leaving
-                          style={fleetSlot(
-                              fleet.findIndex(([owned]) => owned === id),
+                          corner={game.arc}
+                          style={owned(
+                              fleet.findIndex(([other]) => other === id),
                               fleet.length,
-                              false,
                           )}
                       />
                   ))}
+            {fleet.map(([id, n], i) => (
+                <MiniCard
+                    key={id}
+                    mini={`fleet-${id}`}
+                    id={id}
+                    count={n}
+                    corner={game.arc}
+                    style={owned(i, fleet.length)}
+                />
+            ))}
         </div>
     );
 }
@@ -397,6 +473,8 @@ function MiniCard({
     count,
     faceDown = false,
     leaving = false,
+    corner = false,
+    selected = false,
     style,
 }: {
     /** Which card it is when the cards are picked up. */
@@ -406,6 +484,10 @@ function MiniCard({
     faceDown?: boolean;
     /** On its way into the fleet, where it merges with the card there. */
     leaving?: boolean;
+    /** The count is in the top left corner, the part a fan leaves in view. */
+    corner?: boolean;
+    /** Set for a card that is only selected, not owned. */
+    selected?: boolean;
     style: React.CSSProperties;
 }) {
     return (
@@ -425,17 +507,32 @@ function MiniCard({
             >
                 <div
                     className="absolute inset-0 rounded-lg p-1 shadow-md backface-hidden"
-                    style={{ background: cardFrame({ id }) }}
+                    style={{
+                        background: selected ? "#fbfaf5" : cardFrame({ id }),
+                    }}
                 >
+                    {selected ? <DashedFrame id={id} /> : null}
                     <div className="flex size-full flex-col rounded-[5px] bg-[#fbfaf5] p-1 text-[#23352a]">
                         <img
                             src={workshopFacilityImages[id]}
                             alt=""
-                            className="h-[68px] w-full rounded-[3px] object-cover"
+                            className={cn(
+                                "h-[68px] w-full rounded-[3px] object-cover",
+                                selected && "opacity-75",
+                            )}
                         />
-                        <span className="mt-auto pl-0.5 text-[18px] leading-none font-bold">
-                            ×{count}
-                        </span>
+                        {count > 1 ? (
+                            <span
+                                className={cn(
+                                    "text-[18px] leading-none font-bold",
+                                    corner
+                                        ? "absolute top-0.5 left-0.5 rounded-md bg-[#fbfaf5] px-1 py-0.5 text-[16px]"
+                                        : "mt-auto pl-0.5",
+                                )}
+                            >
+                                ×{count}
+                            </span>
+                        ) : null}
                     </div>
                 </div>
                 <div className="absolute inset-0 rotate-y-180 rounded-lg border-4 border-[#f7f4ea] bg-[repeating-linear-gradient(45deg,#2f5d46_0_6px,#3b7055_6px_12px)] shadow-md backface-hidden" />

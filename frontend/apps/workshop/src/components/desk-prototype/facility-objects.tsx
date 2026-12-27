@@ -382,7 +382,7 @@ function AddTag({
             <button
                 type="button"
                 disabled={reason !== null}
-                aria-label={`Add ${facility.name} to your hand${reason ? `: ${reason}` : ""}`}
+                aria-label={`Add ${facility.name} to your selection${reason ? `: ${reason}` : ""}`}
                 onClick={(event) => {
                     event.stopPropagation();
                     if (facility.construction_lag_rounds > 0)
@@ -673,7 +673,9 @@ export function TopBudget({ game }: { game: Game }) {
                 )}
             >
                 <dt className="text-[12px]">
-                    {game.ready ? "Spent on your hand" : "In your hand"}
+                    {game.ready
+                        ? "Spent on your selection"
+                        : "In your selection"}
                 </dt>
                 <dd className="text-[17px] font-bold">
                     <Money amount={handCost} />
@@ -1357,10 +1359,10 @@ function Spread({ game }: { game: Game }) {
                                 }}
                             >
                                 {row.kind === "fleet"
-                                    ? "Your fleet"
+                                    ? "Your facilities"
                                     : game.ready
                                       ? "Just bought"
-                                      : "Your hand"}
+                                      : "Selection"}
                                 {row.kind === "hand" && showTotal ? (
                                     <>
                                         {" · "}
@@ -1476,7 +1478,7 @@ function Spread({ game }: { game: Game }) {
                                     <>
                                         <button
                                             type="button"
-                                            aria-label={`${facility?.name}, ${slot.count} in your ${kind}`}
+                                            aria-label={`${facility?.name}, ${slot.count} ${kind === "fleet" ? "owned" : "in your selection"}`}
                                             aria-pressed={held === key}
                                             onPointerEnter={() => setFront(key)}
                                             onFocus={() => setFront(key)}
@@ -1608,10 +1610,10 @@ function StripColumn({ game }: { game: Game }) {
                     <div className="relative" style={{ height: LABEL_HEIGHT }}>
                         <RowLabel style={{ left: 0, top: 2 }}>
                             {kind === "fleet"
-                                ? "Your fleet"
+                                ? "Your facilities"
                                 : game.ready
                                   ? "Just bought"
-                                  : "Your hand"}
+                                  : "Selection"}
                         </RowLabel>
                     </div>
                     {cards.length === 0 ? (
@@ -1641,7 +1643,7 @@ function StripColumn({ game }: { game: Game }) {
                                     data-hand-target={
                                         kind === "hand" ? id : undefined
                                     }
-                                    aria-label={`${byId(game, id)?.name}, ${n} in your ${kind}`}
+                                    aria-label={`${byId(game, id)?.name}, ${n} ${kind === "fleet" ? "owned" : "in your selection"}`}
                                     onFocus={() => bring(key)}
                                     className={cn(
                                         "absolute top-0 left-0 block overflow-hidden rounded-t-[13px] text-left outline-none focus-visible:ring-3 focus-visible:ring-white",

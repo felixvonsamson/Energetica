@@ -345,3 +345,151 @@ export function deskPose(
 
 /** The room kept free above and below open objects: the clock's line. */
 export const OPEN_AREA = { top: 68, bottom: 14 };
+
+/* ------------------------------------------------------ the arc (#1595) */
+
+/**
+ * PROTOTYPE (#1595): two ways to lay out the desk. "Boxes" is the desk with its
+ * three labelled trays. "Arc" has no trays: what the phase asks for lies at the
+ * bottom centre, and everything else has a fixed place around it.
+ */
+export type DeskLayout = "arc" | "boxes";
+export const DESK_LAYOUTS: Record<DeskLayout, string> = {
+    arc: "Arc",
+    boxes: "Boxes",
+};
+
+/** The arc's cards: a fan of what the player owns, the selection's behind. */
+export const ARC_CARDS_FACE = [300, 262] as const;
+
+/** Objects outside the centre, from the left, over the top, to the right. */
+const ARC_PLACES: Partial<Record<ObjectId, Place>> = {
+    accounts: [10, 43, -7, 0.85],
+    brochure: [36, 22.5, -4, 0.78],
+    tablet: [65, 21, 4, 0.85],
+    cards: [86.6, 71.5, 0, 1.08],
+};
+
+/** The order of the papers in the centre, from the left. */
+const CENTRE_ORDER: readonly ObjectId[] = [
+    "welcome",
+    "newspaper",
+    "brochure",
+    "prices",
+    "loan",
+    "ballot",
+];
+/** Almost straight, but not lined up by a machine. */
+const CENTRE_TILT: Partial<Record<ObjectId, number>> = {
+    welcome: -1.5,
+    newspaper: -1,
+    brochure: 0.5,
+    loan: 1.2,
+    ballot: -0.8,
+};
+/** The newspaper is much wider than the other papers. */
+const CENTRE_SIZE: Partial<Record<ObjectId, number>> = { newspaper: 0.85 };
+/** The centre's room, in % of the desk, and the gap between its papers. */
+const CENTRE = { left: 17.5, right: 73, y: 70, height: 48, gap: 16 };
+const CENTRE_MAX_SCALE = 1.3;
+
+/** The archive's pile, oldest first, in px at 1280x720. */
+const PILE = [
+    { x: -16, y: -30, rotate: -9 },
+    { x: 14, y: -4, rotate: 6 },
+    { x: -6, y: 26, rotate: -3 },
+] as const;
+const PILE_SIZE: Partial<Record<ObjectId, number>> = {
+    newspaper: 0.62,
+    oldnews: 0.62,
+    welcome: 0.8,
+};
+
+export interface ArcPlace extends Pose {
+    region: "centre" | "arc" | "archive";
+    /** What lies on top of what. */
+    z: number;
+    /** Under the pile's three papers, where it cannot be reached (#1596). */
+    buried: boolean;
+}
+
+/** `archived` is oldest first. */
+export function arcPlaces(
+    moment: Moment,
+    stage: Stage,
+    archived: readonly ObjectId[],
+): Partial<Record<ObjectId, ArcPlace>> {
+    const fit = Math.min(stage.width / 1280, stage.height / 720);
+    const places: Partial<Record<ObjectId, ArcPlace>> = {};
+    const inCentre = CENTRE_ORDER.filter(
+        (id) =>
+            moment.objects.includes(id) &&
+            !archived.includes(id) &&
+            // Outside an Investment phase the brochure is only there to read.
+            (id !== "brochure" || moment.phase === "Investment"),
+    );
+
+    for (const id of moment.objects) {
+        const place = ARC_PLACES[id];
+        if (!place || inCentre.includes(id)) continue;
+        places[id] = {
+            x: (place[0] / 100) * stage.width,
+            y: (place[1] / 100) * stage.height,
+            rotate: place[2],
+            scale: fit * (place[3] ?? 1),
+            region: "arc",
+            z: 1,
+            buried: false,
+        };
+    }
+
+    // One row. All its papers shrink together once they no longer fit.
+    const size = (id: ObjectId, side: 0 | 1) =>
+        OBJECTS[id].face[side] * (CENTRE_SIZE[id] ?? 1);
+    const gaps = CENTRE.gap * fit * Math.max(0, inCentre.length - 1);
+    const natural = inCentre.reduce((sum, id) => sum + size(id, 0), 0);
+    const tallest = Math.max(1, ...inCentre.map((id) => size(id, 1)));
+    const room = ((CENTRE.right - CENTRE.left) / 100) * stage.width;
+    const scale = Math.min(
+        CENTRE_MAX_SCALE * fit,
+        (room - gaps) / Math.max(1, natural),
+        ((CENTRE.height / 100) * stage.height) / tallest,
+    );
+    const width = natural * scale + gaps;
+    // In the middle of the screen, unless a long row would reach the cards.
+    const middle = Math.min(
+        stage.width / 2,
+        (CENTRE.right / 100) * stage.width - width / 2,
+    );
+    let left = middle - width / 2;
+    for (const id of inCentre) {
+        const own = size(id, 0) * scale;
+        places[id] = {
+            x: left + own / 2,
+            y: (CENTRE.y / 100) * stage.height,
+            rotate: CENTRE_TILT[id] ?? 0,
+            scale: scale * (CENTRE_SIZE[id] ?? 1),
+            region: "centre",
+            z: 2,
+            buried: false,
+        };
+        left += own + CENTRE.gap * fit;
+    }
+
+    const pile = archived.filter((id) => moment.objects.includes(id));
+    pile.forEach((id, index) => {
+        const fromTop = pile.length - 1 - index;
+        // A paper keeps its place in the pile while others land on it.
+        const spot = PILE[index % PILE.length]!;
+        places[id] = {
+            x: 0.085 * stage.width + spot.x * fit,
+            y: 0.8 * stage.height + spot.y * fit,
+            rotate: spot.rotate,
+            scale: fit * (PILE_SIZE[id] ?? 0.7),
+            region: "archive",
+            z: 1 + index,
+            buried: fromTop >= PILE.length,
+        };
+    });
+    return places;
+}

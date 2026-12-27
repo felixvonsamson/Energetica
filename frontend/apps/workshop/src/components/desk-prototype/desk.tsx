@@ -1,8 +1,10 @@
 /**
- * PROTOTYPE (#1458, #1575) — throwaway. The Workshop's home screen as a desk
- * seen from above, with three trays: the inbox holds what the phase asks of the
- * player, the fleet tray holds their facilities, and the archive holds what is
- * over. Everything else has a fixed place between them.
+ * PROTOTYPE (#1458, #1575, #1595) — throwaway. The Workshop's home screen as a
+ * desk seen from above, in two layouts. The arc (#1595) has no trays: what the
+ * phase asks for lies at the bottom centre, the rest around it, and papers move
+ * when the phase changes. The other has three trays: the inbox holds what the
+ * phase asks of the player, the fleet tray holds their facilities, and the
+ * archive holds what is over. Everything else has a fixed place between them.
  *
  * During an Investment phase the fleet tray splits, and its right half holds
  * the hand. When the phase ends, the divider goes and the hand joins the
@@ -30,8 +32,13 @@ import {
     withExtraFacilities,
 } from "@/components/desk-prototype/facility-objects";
 import {
+    ARC_CARDS_FACE,
+    type ArcPlace,
+    arcPlaces,
     ARCHIVE,
     BAND,
+    type DeskLayout,
+    OBJECT_IDS,
     type CardsVariant,
     type MoneyVariant,
     deskPose,
@@ -49,6 +56,7 @@ import {
     answerOf,
     Contents,
     type Counts,
+    entries,
     Face,
     type FacilityId,
     type Game,
@@ -82,6 +90,7 @@ export const PHASE_MS = 3 * 60_000;
 const KEYFRAMES = `
 ${NOW_PULSE_KEYFRAMES}
 @keyframes desk-land { from { opacity: 0; transform: translateY(-26px) scale(1.12); } }
+@keyframes desk-arrive { from { transform: translateY(110vh) rotate(9deg); } }
 @keyframes desk-stamp { from { opacity: 0; transform: scale(2.2); } }
 @keyframes desk-boot { from { transform: scaleX(0); } }
 @keyframes desk-join { from { opacity: 0; transform: scale(0.9); } }
@@ -110,6 +119,13 @@ const MARGIN = 12;
 /** Objects this narrow keep their width when two share the screen. */
 const NARROW = 460;
 const DEFAULT_STAGE: Stage = { width: 1280, height: 720 };
+
+const ARC_MOVE_MS = 650;
+/** Papers that are done with once they have been read. */
+const TO_READ: readonly ObjectId[] = ["welcome", "newspaper"];
+/** A new Round's paper is another paper, not last Round's coming back. */
+const keyOf = (id: ObjectId, moment: Moment) =>
+    id === "newspaper" || id === "loan" ? `${id}-${moment.round}` : id;
 
 /** Where each open object goes: alone, side by side, or slid aside. */
 function framesOf(
@@ -233,6 +249,7 @@ export function Desk({
     budgetOnTop,
     phaseOver,
     money,
+    layout,
 }: {
     moment: Moment;
     /** When the moment's (fake) timer started. */
@@ -249,7 +266,9 @@ export function Desk({
     /** The timer just ended: the hand is bought, and flips. */
     phaseOver: boolean;
     money: MoneyVariant;
+    layout: DeskLayout;
 }) {
+    const arc = layout === "arc";
     const stageRef = useRef<HTMLDivElement>(null);
     const [stage, setStage] = useState<Stage | null>(null);
     useLayoutEffect(() => {
@@ -297,6 +316,7 @@ export function Desk({
         reduced,
         budgetOnTop,
         money,
+        arc,
         openBeside,
     };
     const aside = active.find((item) => item.aside);
@@ -304,10 +324,58 @@ export function Desk({
     /** The desk is dimmed, and a click on it puts everything down. */
     const blocked = compact && !aside;
 
+    // The arc (#1595). What is over, oldest first: papers join it as they are
+    // put down, once they are read or answered.
+    const [read, setRead] = useState<ObjectId[]>([]);
+    const over = items.filter(
+        ({ id, closing }) =>
+            closing !== null &&
+            !read.includes(id) &&
+            (TO_READ.includes(id) || answerOf(game, id) !== null),
+    );
+    if (over.length > 0) setRead([...read, ...over.map(({ id }) => id)]);
+    // From Round 2 on, the welcome card has been read long ago.
+    const longOver: ObjectId[] =
+        (moment.round ?? 0) >= 2 ? ["welcome", "oldnews"] : [];
+    const archived = [
+        ...longOver,
+        ...read.filter((id) => !longOver.includes(id)),
+    ];
+    /** Papers of the last phase, on their way off the desk. */
+    const [leaving, setLeaving] = useState<
+        { id: ObjectId; key: string; place: ArcPlace }[]
+    >([]);
+    useEffect(() => {
+        if (leaving.length === 0) return;
+        const id = setTimeout(() => setLeaving([]), ARC_MOVE_MS);
+        return () => clearTimeout(id);
+    }, [leaving]);
+    const places = arcPlaces(moment, stage ?? DEFAULT_STAGE, archived);
+
     // A new moment: whatever left the desk is gone, and the clock says so.
-    const [seenMoment, setSeenMoment] = useState(moment.id);
-    if (seenMoment !== moment.id) {
-        setSeenMoment(moment.id);
+    const [seenMoment, setSeenMoment] = useState(moment);
+    if (seenMoment.id !== moment.id) {
+        setSeenMoment(moment);
+        const lastPlaces = arcPlaces(seenMoment, stage ?? DEFAULT_STAGE, read);
+        setLeaving(
+            arc
+                ? seenMoment.objects.flatMap((id) => {
+                      const place = lastPlaces[id];
+                      return place?.region === "centre" &&
+                          !moment.objects.includes(id) &&
+                          !items.some((item) => item.id === id)
+                          ? [{ id, key: keyOf(id, seenMoment), place }]
+                          : [];
+                  })
+                : [],
+        );
+        setRead(
+            read.filter(
+                (id) =>
+                    (id === "welcome" && moment.round !== null) ||
+                    (id === "newspaper" && moment.round === seenMoment.round),
+            ),
+        );
         const left = items.filter((item) => moment.objects.includes(item.id));
         setItems(left.length === 1 ? left.map(alone) : left);
         setNewsFor(moment.news ? moment.id : null);
@@ -315,6 +383,7 @@ export function Desk({
     }
 
     const poseOf = (id: ObjectId): Pose =>
+        (arc && places[id]) ||
         deskPose(
             moment,
             id,
@@ -403,9 +472,9 @@ export function Desk({
                         ...i,
                         closing: i.closing ?? frames[i.id] ?? null,
                     })),
-                // The same order as on the desk: cards left, inbox right.
-                open("cards", "left"),
-                open("brochure", "right"),
+                // The same order as on the desk: the arc has the cards right.
+                open("cards", arc ? "right" : "left"),
+                open("brochure", arc ? "left" : "right"),
             ]);
         }
         // Next to the one slid aside, which comes back. From the keyboard, a
@@ -458,11 +527,47 @@ export function Desk({
         const id = moment.objects.find(
             (candidate) => OBJECTS[candidate].key === event.key.toLowerCase(),
         );
-        if (!id) return;
+        if (!id || (arc && places[id]?.buried)) return;
         const item = active.find((candidate) => candidate.id === id);
         if (item && !item.aside) putDown((other) => other.id === id);
         else pickUp(id);
     });
+
+    // In a fixed order, since moving an element in the page restarts its
+    // animations.
+    const shown: {
+        id: ObjectId;
+        key: string;
+        place: ArcPlace | null;
+        gone: boolean;
+    }[] = arc
+        ? [
+              ...moment.objects
+                  // No cards yet: an empty place shows nothing.
+                  .filter((id) => id !== "cards" || hasCards(game))
+                  .map((id) => ({
+                      id,
+                      key: keyOf(id, moment),
+                      place: places[id] ?? null,
+                      gone: false,
+                  })),
+              ...leaving.map(({ id, key, place }) => ({
+                  id,
+                  key,
+                  place: {
+                      ...place,
+                      y: (stage ?? DEFAULT_STAGE).height * 1.4,
+                      rotate: place.rotate - 8,
+                  },
+                  gone: true,
+              })),
+          ].sort((a, b) => OBJECT_IDS.indexOf(a.id) - OBJECT_IDS.indexOf(b.id))
+        : moment.objects.map((id) => ({
+              id,
+              key: id,
+              place: null,
+              gone: false,
+          }));
 
     return (
         <div
@@ -475,21 +580,31 @@ export function Desk({
         >
             <style>{KEYFRAMES}</style>
             <link rel="stylesheet" href={NEWS_FONTS} />
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,250,225,0.28),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_55%,rgba(0,0,0,0.28))] dark:bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,236,180,0.13),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_50%,rgba(0,0,0,0.45))]" />
-            <Trays moment={moment} game={game} />
+            <div
+                className={cn(
+                    "pointer-events-none absolute inset-0",
+                    arc
+                        ? // A lamp over the centre, without an edge.
+                          "bg-[radial-gradient(ellipse_48%_52%_at_49%_72%,rgba(255,250,225,0.5),rgba(255,250,225,0.22)_45%,transparent),radial-gradient(ellipse_at_50%_60%,transparent_45%,rgba(0,0,0,0.3))] dark:bg-[radial-gradient(ellipse_48%_52%_at_49%_72%,rgba(255,236,180,0.22),rgba(255,236,180,0.09)_45%,transparent),radial-gradient(ellipse_at_50%_60%,transparent_45%,rgba(0,0,0,0.45))]"
+                        : "bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,250,225,0.28),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_55%,rgba(0,0,0,0.28))] dark:bg-[radial-gradient(ellipse_at_40%_20%,rgba(255,236,180,0.13),transparent_60%),radial-gradient(ellipse_at_50%_50%,transparent_50%,rgba(0,0,0,0.45))]",
+                )}
+            />
+            {arc ? null : <Trays moment={moment} game={game} />}
 
             {stage ? (
                 // Out of reach of the keyboard too while the desk is dimmed.
                 <div inert={blocked}>
-                    {moment.objects.map((id, index) => {
+                    {shown.map(({ id, key, place, gone }, index) => {
                         const item = items.find((other) => other.id === id);
                         return (
                             <DeskObject
-                                key={id}
+                                key={key}
                                 id={id}
                                 index={index}
                                 game={game}
-                                pose={poseOf(id)}
+                                pose={place ?? poseOf(id)}
+                                place={place}
+                                gone={gone}
                                 // With reduced motion it is back at once.
                                 away={
                                     item !== undefined &&
@@ -581,6 +696,7 @@ export function Desk({
                 announcing={newsFor === moment.id}
                 onPoint={setPointing}
                 onDismissNews={() => setNewsFor(null)}
+                arc={arc}
                 budget={
                     budgetOnTop && moment.round !== null ? (
                         <TopBudget game={game} />
@@ -589,6 +705,20 @@ export function Desk({
             />
         </div>
     );
+}
+
+const hasCards = (game: Game) =>
+    [game.fleet, game.hand, game.joining].some(
+        (counts) => entries(counts).length > 0,
+    );
+
+/** What the cards are called on the desk without trays. */
+function cardsName(game: Game) {
+    const owns = entries(game.fleet).length > 0;
+    const picked =
+        game.moment.phase === "Investment" && entries(game.hand).length > 0;
+    if (owns && picked) return "Your facilities and selection";
+    return picked ? "Your selection" : "Your facilities";
 }
 
 const opposite = (side: Side): Side => (side === "left" ? "right" : "left");
@@ -622,7 +752,9 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                 <span className={cn(TRAY_LABEL, "left-4")}>Inbox</span>
             </div>
             <div className={TRAY} style={at(FLEET)}>
-                <span className={cn(TRAY_LABEL, "left-4")}>Your fleet</span>
+                <span className={cn(TRAY_LABEL, "left-4")}>
+                    Your facilities
+                </span>
                 <div
                     className="h-full transition-[width] duration-500 ease-in-out"
                     style={{ width: investing ? "50%" : "100%" }}
@@ -670,7 +802,7 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                             "left-1/2 ml-4 motion-safe:animate-[desk-join_300ms_ease-out_200ms_both]",
                         )}
                     >
-                        {game.ready ? "Just bought" : "Your hand"}
+                        {game.ready ? "Just bought" : "Selection"}
                         {game.money === "B" && game.handCost > 0 ? (
                             <>
                                 {" · "}
@@ -705,6 +837,8 @@ function DeskObject({
     index,
     game,
     pose,
+    place,
+    gone,
     away,
     late,
     pointedAt,
@@ -714,6 +848,10 @@ function DeskObject({
     index: number;
     game: Game;
     pose: Pose;
+    /** Its place in the arc; null with the trays. */
+    place: ArcPlace | null;
+    /** Sliding off the desk, at the end of its phase. */
+    gone: boolean;
     /** Picked up: only a mark is left where it lay. */
     away: boolean;
     late: boolean;
@@ -721,8 +859,17 @@ function DeskObject({
     pointedAt: boolean;
     onPick: () => void;
 }) {
-    const { name, key, face } = OBJECTS[id];
-    const [width, height] = face;
+    const { key, face } = OBJECTS[id];
+    const name = place && id === "cards" ? cardsName(game) : OBJECTS[id].name;
+    const [width, height] = place && id === "cards" ? ARC_CARDS_FACE : face;
+    // Read once: a paper that moves later must not start another animation.
+    const [arrival] = useState(() =>
+        place === null || place.region === "arc"
+            ? "motion-safe:animate-[desk-land_420ms_ease-out_both]"
+            : place.region === "centre"
+              ? "motion-safe:animate-[desk-arrive_650ms_cubic-bezier(0.2,0.85,0.25,1)_both]"
+              : null,
+    );
     const answer = answerOf(game, id);
     const waiting =
         ((id === "loan" || id === "ballot") && answer === null) ||
@@ -731,9 +878,11 @@ function DeskObject({
         <button
             type="button"
             onClick={onPick}
+            inert={gone || place?.buried}
             aria-label={`Pick up: ${name}${waiting ? ", needs an answer" : ""}${answer ? `, ${answer}` : ""}`}
             className={cn(
                 "group absolute top-0 left-0 cursor-pointer text-left outline-none hover:z-40 focus-visible:z-40",
+                place && "z-(--desk-z)",
                 pointedAt && "z-[95]",
                 away && "pointer-events-none",
             )}
@@ -741,19 +890,17 @@ function DeskObject({
                 width,
                 height,
                 transform: `translate(${pose.x - width / 2}px, ${pose.y - height / 2}px) rotate(${pose.rotate}deg) scale(${pose.scale})`,
-                transition: `transform 380ms cubic-bezier(0.2, 0.85, 0.25, 1)`,
+                transition: `transform ${place ? ARC_MOVE_MS : 380}ms cubic-bezier(0.2, 0.85, 0.25, 1)`,
+                ...({ "--desk-z": place?.z } as React.CSSProperties),
             }}
         >
-            {away ? (
+            {away && !(place && id === "cards") ? (
                 <span className="absolute inset-0 rounded-md bg-black/10 shadow-[inset_0_0_10px_rgba(0,0,0,0.15)]" />
             ) : null}
             {/* Hidden, not removed, while away: landing on the desk is for
                 things that are new, not for being put down. */}
             <span
-                className={cn(
-                    "block size-full motion-safe:animate-[desk-land_420ms_ease-out_both]",
-                    away && "invisible",
-                )}
+                className={cn("block size-full", arrival, away && "invisible")}
                 style={{ animationDelay: `${index * 45}ms` }}
             >
                 <span
@@ -883,6 +1030,7 @@ function useGame(
     | "money"
     | "sheetVariant"
     | "openBeside"
+    | "arc"
 > & {
     toggleReady: () => void;
 } {
