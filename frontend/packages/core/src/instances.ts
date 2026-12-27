@@ -10,8 +10,6 @@
  * Visibility & Access.
  */
 
-import { isSingleOriginHost } from "#core/single-origin";
-
 /**
  * Public projection of an instance. Mirrors the backend `InstanceFragment`
  * model.
@@ -176,22 +174,6 @@ export function runEntry(
  */
 const BUILD_APEX = import.meta.env.VITE_APEX_DOMAIN;
 
-/**
- * The apex used to build cross-origin links, or `undefined` to force a
- * same-origin fallback.
- *
- * Normally the build-time {@link BUILD_APEX}. Suppressed to `undefined` on a
- * single-origin proxy host (`single-origin.ts`, ADR-0002 amendment): there, the
- * lobby and the one reachable instance share ONE origin, so `lobby.{apex}` and
- * `{slug}.{apex}` do not resolve and every helper below must emit a same-origin
- * path instead. Routing all apex reads through this one gate means the existing
- * no-apex fallbacks (`return path` / `"/app"`) cover `runAppHref`, `lobbyHref`,
- * `currentRunSlug`, and `landingHref` with no per-helper special-casing.
- */
-function apexDomain(): string | undefined {
-    return isSingleOriginHost() ? undefined : BUILD_APEX;
-}
-
 const LOBBY_SUBDOMAIN = "lobby.";
 
 /**
@@ -229,7 +211,7 @@ export function isValidRunSlug(slug: string): boolean {
  * intend.
  */
 export function runAppHref(slug: string): string {
-    const apex = apexDomain();
+    const apex = BUILD_APEX;
     if (!apex || !isValidRunSlug(slug)) return "/app";
     return `https://${slug}.${apex}/app`;
 }
@@ -284,7 +266,7 @@ export function resolveLobbyBaseUrl(opts: {
 function lobbyBaseUrl(): string | null {
     return resolveLobbyBaseUrl({
         dev: import.meta.env.DEV,
-        apex: apexDomain(),
+        apex: BUILD_APEX,
         lobbyDevUrl: LOBBY_DEV_URL,
     });
 }
@@ -327,7 +309,7 @@ export function devInstanceSlug(): string | null {
  * apex.
  */
 export function currentRunSlug(): string | null {
-    const apex = apexDomain();
+    const apex = BUILD_APEX;
     if (!apex) return null;
     const suffix = `.${apex}`;
     const { hostname } = window.location;
@@ -368,7 +350,7 @@ export function lobbyLoginHref(): string {
  * @param path Absolute landing path, e.g. `/workshop`.
  */
 export function landingHref(path: string): string {
-    const apex = apexDomain();
+    const apex = BUILD_APEX;
     if (!apex) return path;
     return `https://${apex}${path}`;
 }

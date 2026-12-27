@@ -72,12 +72,11 @@ export const ENV_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * Load the env for the deployment named by the `BACKEND` variable, else the
- * plain dev env. `BACKEND=game|edu|ethz` selects `.env.{game,edu,ethz}` (which
- * set `VITE_APEX_DOMAIN`), so `BACKEND=game bun run dev:freeplay` points the
- * dev server at the live game deployment; unset falls back to the local
- * backend. Read here (not from a Vite `--mode` flag) so every surface's dev
- * script stays a static `vite`/`vite --config …` and the selector is uniform
- * across them.
+ * plain dev env. `BACKEND=game|edu` selects `.env.{game,edu}` (which set
+ * `VITE_APEX_DOMAIN`), so `BACKEND=game bun run dev:freeplay` points the dev
+ * server at the live game deployment; unset falls back to the local backend.
+ * Read here (not from a Vite `--mode` flag) so every surface's dev script stays
+ * a static `vite`/`vite --config …` and the selector is uniform across them.
  */
 export function loadDeploymentEnv(mode: string): Record<string, string> {
     const deployment = process.env.BACKEND || undefined;

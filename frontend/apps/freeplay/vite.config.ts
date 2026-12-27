@@ -31,7 +31,7 @@ interface InstanceManifest {
  *
  * 1. An explicit VITE_BACKEND_URL always wins (a specific instance, a local
  *    backend, CI).
- * 2. A deployment selected via `BACKEND=game|edu|ethz` loads the matching
+ * 2. A deployment selected via `BACKEND=game|edu` loads the matching
  *    `.env.{deployment}`, which sets the stable VITE_APEX_DOMAIN. The game
  *    backend lives on a rotating instance _subdomain_ ({slug}.{apex}), never
  *    the apex — which post-cutover is the pure-static landing, whose

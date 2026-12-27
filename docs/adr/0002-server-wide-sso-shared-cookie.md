@@ -105,6 +105,11 @@ dependencies. This is an interim split ahead of a larger identity-package extrac
 
 ## Amendment (ETHZ single-origin mirror)
 
+> **Retired on 2026-12-27 (#1618).** The players this mirror existed for can now reach
+> `energetica-game.org`. All the ETHZ addresses redirect there permanently; see
+> `scripts/infra/apache-ethz-redirect.conf`. The rest of this section is kept as a record,
+> and the proxy config and frontend code it mentions are in the git history.
+
 **A subset of players reaches the game only through a reverse proxy on a foreign
 single-origin host, and that host is exempted from this ADR's multi-origin model by
 construction.** Some players sit behind a VPN that can reach `energetica.ethz.ch` (a

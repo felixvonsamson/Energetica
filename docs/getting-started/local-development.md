@@ -37,7 +37,7 @@ whole repo.)
 | **Backend** iteration, driven from the CLI                    | `bun run serve:lobby` + `bun run serve:app`        | local lobby + app     |
 | Run a **Workshop Run** locally                                | see [below](#running-a-workshop-run-locally)       | local lobby + app     |
 
-`BACKEND=game` selects the live game deployment; `edu` and `ethz` select the other two (each maps to
+`BACKEND=game` selects the live game deployment; `edu` selects the other one (each maps to
 `frontend/.env.{deployment}`). Omit `BACKEND` for a local backend. To pin one specific instance or
 URL, set `VITE_BACKEND_URL` instead — it overrides everything.
 
@@ -358,7 +358,7 @@ Run's `instance.json`, so you would repeat steps 1 and 2.
 **Frontend** (`cd frontend && bun run …`):
 
 ```bash
-dev:freeplay     dev:lobby       dev:landing        # dev servers (prefix BACKEND=game|edu|ethz for a live backend)
+dev:freeplay     dev:lobby       dev:landing        # dev servers (prefix BACKEND=game|edu for a live backend)
 build:freeplay   build:lobby     build:landing      build:all
 typecheck        lint            generate-types
 ```
