@@ -1,6 +1,5 @@
 import type { InstanceFragment } from "@energetica/core/instances";
 import type { ListedRun } from "@energetica/core/run-list";
-import { isSingleOriginHost } from "@energetica/core/single-origin";
 import { Button } from "@energetica/ui/components/button";
 import { InfoBanner } from "@energetica/ui/components/info-banner";
 import { Spinner } from "@energetica/ui/components/spinner";
@@ -32,28 +31,16 @@ function PickerPage() {
     // (so the spinner below holds while the navigation is in flight, instead of
     // flashing the picker); the ref keeps the assign one-shot across refetches.
     let bounceHref: string | null = null;
-    if (myRuns.data) {
-        if (isSingleOriginHost()) {
-            // Single-origin proxy host (e.g. energetica.ethz.ch): exactly one
-            // run is reachable through this origin, so the picker's choice is
-            // moot. Send the player straight into the app — the instance's
-            // entry gate provisions/authorises them per its access policy. The
-            // multi-run UI below is never rendered here. See @energetica/core/single-origin
-            // and the ADR-0002 amendment.
-            bounceHref = "/app";
-        } else if (returnSlug) {
-            // `?return=` bounce (client-side by design): forward a *validated* slug straight to
-            // its run, but only when the account has already joined it — a run the account has
-            // never joined stops here instead, on the picker, where the two-click join (#1030) is
-            // the only way in. This keeps "joined" meaning one consistent thing everywhere: no
-            // path silently joins an account without the explicit click. The URL is built against
-            // the fixed apex (runAppHref), never taken from the parameter — no open redirect.
-            const joinedSlugs = new Set(
-                myRuns.data.runs.map((run) => run.slug),
-            );
-            if (joinedSlugs.has(returnSlug)) {
-                bounceHref = runAppHref(returnSlug);
-            }
+    if (myRuns.data && returnSlug) {
+        // `?return=` bounce (client-side by design): forward a *validated* slug straight to
+        // its run, but only when the account has already joined it — a run the account has
+        // never joined stops here instead, on the picker, where the two-click join (#1030) is
+        // the only way in. This keeps "joined" meaning one consistent thing everywhere: no
+        // path silently joins an account without the explicit click. The URL is built against
+        // the fixed apex (runAppHref), never taken from the parameter — no open redirect.
+        const joinedSlugs = new Set(myRuns.data.runs.map((run) => run.slug));
+        if (joinedSlugs.has(returnSlug)) {
+            bounceHref = runAppHref(returnSlug);
         }
     }
     const bouncedRef = useRef(false);

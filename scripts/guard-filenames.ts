@@ -16,7 +16,7 @@
  *    edit — an allowlist here would rot on the first added route tree.
  * 2. **Known compound suffixes are stripped before the stem is judged**: `.d.ts`
  *    (ambient declarations) and `.test.ts` / `.test.tsx` (vitest). Without
- *    this, `single-origin.test.ts` would fail on a dot it is required to have.
+ *    this, `run-list.test.ts` would fail on a dot it is required to have.
  * 3. **Inside the route trees, the stem is a TanStack file-based route path, not a
  *    plain name.** `runs.$slug.recap.tsx` is three route segments, `$slug.tsx`
  *    is a path parameter and `__root.tsx` is the root layout — framework

@@ -17,7 +17,6 @@
  */
 
 import { lobbyHref } from "@energetica/core/instances";
-import { isSingleOriginHost } from "@energetica/core/single-origin";
 import Logo from "@energetica/ui/assets/simplified_logo.svg?react";
 import { Button } from "@energetica/ui/components/button";
 import {
@@ -262,16 +261,12 @@ function AccountMenu({ name }: { name: ReactNode }) {
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-                {/* On a single-origin host the lobby sends a logged-in
-                    account straight back here, so there is no lobby to go to. */}
-                {!isSingleOriginHost() && (
-                    <DropdownMenuItem asChild>
-                        <a href={lobbyHref("/")}>
-                            <ArrowLeft className="size-4" />
-                            Back to lobby
-                        </a>
-                    </DropdownMenuItem>
-                )}
+                <DropdownMenuItem asChild>
+                    <a href={lobbyHref("/")}>
+                        <ArrowLeft className="size-4" />
+                        Back to lobby
+                    </a>
+                </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                     <a href={lobbyHref("/logout")}>
                         <LogOut className="size-4" />

@@ -14,11 +14,6 @@
  * - On mobile the menu also carries Notifications, which is a separate top-bar
  *   button on desktop.
  *
- * On a single-origin proxy host (e.g. energetica.ethz.ch) exactly one run is
- * reachable and the lobby is the same origin, so "Switch run" and "Open lobby"
- * would both land back on this app; they are hidden. See
- * `@energetica/core/single-origin` and ADR-0002.
- *
  * In a live-backend dev server (`BACKEND=game bun run dev`) the `/api` proxy is
  * pinned to one live instance, so links to other runs would leave the local dev
  * app for prod. Those runs are listed but disabled, and the pinned run counts
@@ -35,7 +30,6 @@ import {
     type RunEntry,
 } from "@energetica/core/instances";
 import { bandRuns, runBadge, type ListedRun } from "@energetica/core/run-list";
-import { isSingleOriginHost } from "@energetica/core/single-origin";
 import { Button } from "@energetica/ui/components/button";
 import {
     DropdownMenu,
@@ -227,8 +221,6 @@ export function AccountMenu({
     const pinnedSlug = devInstanceSlug();
     const here = currentRunSlug() ?? pinnedSlug;
     const { runs, hasOtherRun } = useSwitchableRuns(here);
-    const singleOrigin = isSingleOriginHost();
-    const showSwitchRun = !singleOrigin && hasOtherRun;
     const runItems = (
         <RunItems
             runs={runs}
@@ -276,7 +268,7 @@ export function AccountMenu({
                     </>
                 )}
 
-                {showSwitchRun &&
+                {hasOtherRun &&
                     (isMobile ? (
                         <>
                             <DropdownMenuItem
@@ -314,17 +306,13 @@ export function AccountMenu({
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
                     ))}
-                {!singleOrigin && (
-                    <>
-                        <DropdownMenuItem asChild>
-                            <a href={lobbyHref("/")}>
-                                <Home size={16} />
-                                Open lobby
-                            </a>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                    </>
-                )}
+                <DropdownMenuItem asChild>
+                    <a href={lobbyHref("/")}>
+                        <Home size={16} />
+                        Open lobby
+                    </a>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
 
                 <DropdownMenuLabel asChild>
                     <p>{username}</p>

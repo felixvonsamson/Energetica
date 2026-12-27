@@ -106,7 +106,7 @@ Subdomains also require less build configuration: subpaths need a per-instance V
 
 > **On shared credentials.** Server-wide accounts (introduced in [Server-Wide Accounts](#server-wide-accounts)) do **not** undo the cookie-isolation argument above. Credentials are shared via a server-side SQLite file; sessions are still per-subdomain. A user re-enters their password on each instance they visit and gets an independent session cookie for that origin. The cookie-leak class of bug remains structurally impossible.
 
-> **Exception — the ETHZ single-origin mirror.** One deployment deliberately serves the lobby + a _single_ instance on one origin (`energetica.ethz.ch`), for VPN-blocked players who cannot reach `*.energetica-game.org` and where we cannot create subdomains. This is the subpath/single-origin arrangement argued against above, but the "most critical" cookie-leak reason is void there **because only one instance is ever exposed per origin** — there is no instance B to leak to. See the _ETHZ single-origin mirror_ amendment in ADR-0002, `scripts/infra/apache-ethz-proxy.conf`, and `frontend/src/lib/single-origin.ts`. The constraint (at most one instance per proxy host) is what keeps it safe.
+> **Past exception — the ETHZ single-origin mirror.** Until 2026-12-27, `energetica.ethz.ch` served the lobby and a single instance on one origin, for players who could not reach `*.energetica-game.org`. It now redirects to `energetica-game.org` (`scripts/infra/apache-ethz-redirect.conf`). See the _ETHZ single-origin mirror_ amendment in ADR-0002.
 
 ---
 
@@ -189,9 +189,8 @@ Those right-hand paths are relative to the instance directory, `/var/www/energet
 ships `dist-lobby/`. Both apps land at the same path, so the vhost is the same for either mode.
 
 The public URL `/static/app/` and the directory `dist-app/` do not match, on purpose, and the
-vhost aliases map one to the other. The URL is frozen: `scripts/infra/apache-ethz-proxy.conf` proxies
-`/static` to the instance, and ETHZ owns that file rather than this project, so renaming the
-prefix would mean asking a third party to edit their config. #1064 moved the bundle out of
+vhost aliases map one to the other. The URL was frozen while the ETHZ mirror proxied `/static` to
+the instance. The mirror was retired in #1618, so that reason no longer applies. #1064 moved the bundle out of
 `src/energetica/` — where it was a vestige of the Flask/Jinja era, build output from another
 language sitting inside a Python package — without touching a single public URL.
 
