@@ -72,6 +72,7 @@ export function OpenObject({
     children,
     bare = false,
     headless = false,
+    solo = false,
     onSlide,
     onPutDown,
     onClosed,
@@ -91,6 +92,8 @@ export function OpenObject({
     bare?: boolean;
     /** Without its handle and buttons. */
     headless?: boolean;
+    /** It cannot share the screen, so it cannot be slid aside. */
+    solo?: boolean;
     /** To a side, or back to the middle. */
     onSlide: (side: Side | null) => void;
     onPutDown: () => void;
@@ -260,6 +263,7 @@ export function OpenObject({
     const dragHandlers = {
         onPointerDown: (event: PointerEvent<HTMLElement>) => {
             if ((event.target as HTMLElement).closest("[data-no-drag]")) return;
+            if (solo) return;
             event.currentTarget.setPointerCapture(event.pointerId);
             grab.current = { pointer: event.clientX, left };
         },
@@ -331,7 +335,8 @@ export function OpenObject({
                     <div
                         {...dragHandlers}
                         className={cn(
-                            "relative flex h-10 shrink-0 cursor-grab touch-none items-center justify-end gap-1 px-2 active:cursor-grabbing",
+                            "relative flex h-10 shrink-0 touch-none items-center justify-end gap-1 px-2",
+                            !solo && "cursor-grab active:cursor-grabbing",
                             bare
                                 ? "pointer-events-auto mb-2 ml-auto w-52 rounded-full bg-[#23352a] text-[#f7f4ea]"
                                 : null,
@@ -339,19 +344,23 @@ export function OpenObject({
                             bare && closing ? "invisible" : null,
                         )}
                     >
-                        <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
-                        <EdgeButton
-                            label="Keep on the left, and pick up something to put next to it (Shift ←)"
-                            onClick={() => onSlide("left")}
-                        >
-                            <PanelLeft className="size-4.5" />
-                        </EdgeButton>
-                        <EdgeButton
-                            label="Keep on the right, and pick up something to put next to it (Shift →)"
-                            onClick={() => onSlide("right")}
-                        >
-                            <PanelRight className="size-4.5" />
-                        </EdgeButton>
+                        {solo ? null : (
+                            <>
+                                <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
+                                <EdgeButton
+                                    label="Keep on the left, and pick up something to put next to it (Shift ←)"
+                                    onClick={() => onSlide("left")}
+                                >
+                                    <PanelLeft className="size-4.5" />
+                                </EdgeButton>
+                                <EdgeButton
+                                    label="Keep on the right, and pick up something to put next to it (Shift →)"
+                                    onClick={() => onSlide("right")}
+                                >
+                                    <PanelRight className="size-4.5" />
+                                </EdgeButton>
+                            </>
+                        )}
                         <EdgeButton
                             label={`Put down (${OBJECTS[id].key.toUpperCase()})`}
                             onClick={onPutDown}

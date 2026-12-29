@@ -33,6 +33,8 @@ export interface ClockProps {
     onDismissNews: () => void;
     /** The desk without trays (#1595), with the note at the bottom right. */
     arc: boolean;
+    /** The tip is a post-it on the desk (#1619), so it is not shown here. */
+    edge: boolean;
     /** The money, beside the clock. */
     budget?: ReactNode;
 }
@@ -64,7 +66,10 @@ export function Clock(props: ClockProps) {
                 </div>
             </div>
             {/* In the arc, Felix chose the bottom right, under the cards. */}
-            {announcing && moment.news && !(props.arc && compact) ? (
+            {announcing &&
+            moment.news &&
+            !props.edge &&
+            !(props.arc && compact) ? (
                 <div
                     className={cn(
                         "absolute z-[500]",
@@ -296,6 +301,56 @@ function News({
                     onDismissNews();
                 }}
                 className="absolute top-2 right-2 cursor-pointer rounded-md p-1 hover:bg-black/10"
+            >
+                <X className="size-4.5" />
+            </button>
+        </div>
+    );
+}
+
+/** The tip as a post-it on the desk (#1619). It says and does what `News` does. */
+export function PostIt({
+    news,
+    leaving = false,
+    onPoint,
+    onDismiss,
+}: {
+    news: NonNullable<Moment["news"]>;
+    /** Peeling off the desk. */
+    leaving?: boolean;
+    onPoint: (pointing: boolean) => void;
+    onDismiss: () => void;
+}) {
+    return (
+        <div
+            role="status"
+            onPointerEnter={() => onPoint(true)}
+            onPointerLeave={() => onPoint(false)}
+            className={cn(
+                "relative flex size-[190px] cursor-help flex-col bg-[linear-gradient(170deg,#eed865,#f8e88c_22%,#f6e27d)] p-4 text-[#23352a] shadow-[0_1px_2px_rgba(0,0,0,0.3),0_12px_14px_-6px_rgba(0,0,0,0.45)] [border-bottom-right-radius:60px_10px]",
+                leaving
+                    ? "origin-top motion-safe:animate-[desk-peel_600ms_ease-in_both]"
+                    : "motion-safe:animate-[desk-land_420ms_ease-out_both]",
+            )}
+        >
+            <Lightbulb className="size-7 shrink-0" aria-hidden />
+            <button
+                type="button"
+                // For touch and the keyboard, which cannot hover.
+                onFocus={() => onPoint(true)}
+                onBlur={() => onPoint(false)}
+                className="mt-2.5 cursor-help text-left text-[19px] leading-snug font-semibold outline-none focus-visible:underline"
+            >
+                {news.body}
+            </button>
+            <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => {
+                    onPoint(false);
+                    onDismiss();
+                }}
+                className="absolute top-2.5 right-2.5 cursor-pointer rounded-md p-1 hover:bg-black/10"
             >
                 <X className="size-4.5" />
             </button>

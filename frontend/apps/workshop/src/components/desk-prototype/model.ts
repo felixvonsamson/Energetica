@@ -163,7 +163,11 @@ export const MOMENTS: readonly Moment[] = [
         season: null,
         phase: "Starting soon",
         objects: ["tablet", "welcome", "brochure"],
-        news: null,
+        news: {
+            title: "Welcome",
+            body: "Read the welcome card while the others join.",
+            points: ["welcome"],
+        },
     },
     {
         id: "r1-invest",
@@ -349,12 +353,16 @@ export const OPEN_AREA = { top: 68, bottom: 14 };
 /* ------------------------------------------------------ the arc (#1595) */
 
 /**
- * PROTOTYPE (#1595): two ways to lay out the desk. "Boxes" is the desk with its
- * three labelled trays. "Arc" has no trays: what the phase asks for lies at the
- * bottom centre, and everything else has a fixed place around it.
+ * PROTOTYPE (#1595, #1619): three ways to lay out the desk. "Boxes" is the desk
+ * with its three labelled trays. "Arc" has no trays: what the phase asks for
+ * lies at the bottom centre, and everything else has a fixed place around it.
+ * "Edge" is the arc without the cards: the fleet is held at the bottom edge of
+ * the screen, the selection lies on the brochure, and the phase's tip is a
+ * post-it under the clock.
  */
-export type DeskLayout = "arc" | "boxes";
+export type DeskLayout = "edge" | "arc" | "boxes";
 export const DESK_LAYOUTS: Record<DeskLayout, string> = {
+    edge: "Fleet at the edge",
     arc: "Arc",
     boxes: "Boxes",
 };
@@ -368,6 +376,17 @@ const ARC_PLACES: Partial<Record<ObjectId, Place>> = {
     brochure: [36, 22.5, -4, 0.78],
     tablet: [65, 21, 4, 0.85],
     cards: [86.6, 71.5, 0, 1.08],
+};
+
+/**
+ * The same with the fleet at the edge (#1619). What never moves is at the top.
+ * Below it is what comes and goes: the post-it on the left, and on the right
+ * the brochure, outside an Investment phase.
+ */
+const EDGE_PLACES: typeof ARC_PLACES = {
+    accounts: [37, 20, -4, 0.95],
+    tablet: [65, 21, 4, 0.85],
+    brochure: [89.5, 62, 4, 0.85],
 };
 
 /** The order of the papers in the centre, from the left. */
@@ -391,7 +410,24 @@ const CENTRE_TILT: Partial<Record<ObjectId, number>> = {
 const CENTRE_SIZE: Partial<Record<ObjectId, number>> = { newspaper: 0.85 };
 /** The centre's room, in % of the desk, and the gap between its papers. */
 const CENTRE = { left: 17.5, right: 73, y: 70, height: 48, gap: 16 };
+/** Higher up when the fleet's cards show along the bottom edge. */
+const CENTRE_OVER_FLEET = { left: 17.5, right: 82.5, y: 65, height: 45 };
 const CENTRE_MAX_SCALE = 1.3;
+/** So the selection, which hangs over the brochure's foot, clears the fleet. */
+const CENTRE_MAX_SCALE_OVER_FLEET = 1.15;
+
+export const fitOf = (stage: Stage) =>
+    Math.min(stage.width / 1280, stage.height / 720);
+/** How much of the fleet's cards shows along the bottom edge, in px. */
+export const fleetPeek = (stage: Stage) => Math.round(50 * fitOf(stage));
+/** Where the post-it with the tip is stuck, under the clock: [x %, y %, size]. */
+export const POST_IT = [9.5, 44, 0.84] as const;
+/** Without the cards beside it, the brochure shows four facilities a row. */
+export const WIDE_BROCHURE = [1072, 900] as const;
+/** With two facilities a row, on a screen too narrow for four. */
+export const NARROW_BROCHURE = 616;
+/** The room for the selection beside the brochure. */
+export const SELECTION_WIDTH = 172;
 
 /** The archive's pile, oldest first, in px at 1280x720. */
 const PILE = [
@@ -418,7 +454,9 @@ export function arcPlaces(
     moment: Moment,
     stage: Stage,
     archived: readonly ObjectId[],
+    edge: boolean,
 ): Partial<Record<ObjectId, ArcPlace>> {
+    const row = edge ? CENTRE_OVER_FLEET : CENTRE;
     const fit = Math.min(stage.width / 1280, stage.height / 720);
     const places: Partial<Record<ObjectId, ArcPlace>> = {};
     const inCentre = CENTRE_ORDER.filter(
@@ -430,7 +468,7 @@ export function arcPlaces(
     );
 
     for (const id of moment.objects) {
-        const place = ARC_PLACES[id];
+        const place = (edge ? EDGE_PLACES : ARC_PLACES)[id];
         if (!place || inCentre.includes(id)) continue;
         places[id] = {
             x: (place[0] / 100) * stage.width,
@@ -449,24 +487,24 @@ export function arcPlaces(
     const gaps = CENTRE.gap * fit * Math.max(0, inCentre.length - 1);
     const natural = inCentre.reduce((sum, id) => sum + size(id, 0), 0);
     const tallest = Math.max(1, ...inCentre.map((id) => size(id, 1)));
-    const room = ((CENTRE.right - CENTRE.left) / 100) * stage.width;
+    const room = ((row.right - row.left) / 100) * stage.width;
     const scale = Math.min(
-        CENTRE_MAX_SCALE * fit,
+        (edge ? CENTRE_MAX_SCALE_OVER_FLEET : CENTRE_MAX_SCALE) * fit,
         (room - gaps) / Math.max(1, natural),
-        ((CENTRE.height / 100) * stage.height) / tallest,
+        ((row.height / 100) * stage.height) / tallest,
     );
     const width = natural * scale + gaps;
     // In the middle of the screen, unless a long row would reach the cards.
     const middle = Math.min(
         stage.width / 2,
-        (CENTRE.right / 100) * stage.width - width / 2,
+        (row.right / 100) * stage.width - width / 2,
     );
     let left = middle - width / 2;
     for (const id of inCentre) {
         const own = size(id, 0) * scale;
         places[id] = {
             x: left + own / 2,
-            y: (CENTRE.y / 100) * stage.height,
+            y: (row.y / 100) * stage.height,
             rotate: CENTRE_TILT[id] ?? 0,
             scale: scale * (CENTRE_SIZE[id] ?? 1),
             region: "centre",

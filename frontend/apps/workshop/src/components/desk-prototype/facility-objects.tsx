@@ -39,7 +39,7 @@ import {
 } from "@energetica/ui/components/dialog";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import {
     type CSSProperties,
     type ReactNode,
@@ -57,15 +57,15 @@ import {
     type FacilityId,
     type Game,
     LOAN,
+    MiniCard,
     Title,
 } from "@/components/desk-prototype/objects";
 import { ClosingContext } from "@/components/desk-prototype/open-object";
-import { SheetLink } from "@/components/desk-prototype/price-sheet";
 import { WorkshopFacilityCard } from "@/components/workshop-facility-card";
 import { constructionLagWarning } from "@/lib/workshop-fleet";
 
 /** The real card's size. Every card is the same height. */
-const CARD = { width: 240, height: 301 };
+export const CARD = { width: 240, height: 301 };
 const LABEL_HEIGHT = 30;
 /** The room under a card for its count. */
 const TAG_ROOM = 38;
@@ -79,13 +79,14 @@ const isInvesting = (game: Game) =>
 
 /* ---------------------------------------------------------------- a card */
 
-function Card({
+export function Card({
     game,
     id,
     zoom = 1,
     faceDown = false,
     delay = 0,
     fleet = false,
+    roundsLeft,
 }: {
     game: Game;
     id: FacilityId;
@@ -95,6 +96,8 @@ function Card({
     delay?: number;
     /** Shows the lifetime left instead of the whole lifetime. */
     fleet?: boolean;
+    /** Shows one copy, with the Rounds it has left. */
+    roundsLeft?: number;
 }) {
     const facility = byId(game, id);
     if (!facility) return null;
@@ -115,7 +118,12 @@ function Card({
                     <WorkshopFacilityCard
                         facility={facility}
                         footer={
-                            fleet ? (
+                            roundsLeft !== undefined ? (
+                                <OneLifetime
+                                    left={roundsLeft}
+                                    facility={facility}
+                                />
+                            ) : fleet ? (
                                 <LifetimeLeft game={game} facility={facility} />
                             ) : undefined
                         }
@@ -148,17 +156,21 @@ function LifetimeLeft({ game, facility }: { game: Game; facility: Facility }) {
                     .join(", ")}
             />
         );
+    return <OneLifetime left={first[0]} facility={facility} />;
+}
+
+function OneLifetime({ left, facility }: { left: number; facility: Facility }) {
     return (
         <CardFooterRow
             left="Left"
             right={
                 <>
                     <LifetimePips
-                        left={first[0]}
+                        left={left}
                         total={facility.lifetime_rounds}
                         color={workshopFacilityColor(facility.id)}
                     />
-                    {roundsLabel(first[0])}
+                    {roundsLabel(left)}
                 </>
             }
         />
@@ -197,7 +209,7 @@ function flyBack(id: FacilityId, reduced: boolean) {
 }
 
 /** A copy of `from` flies to where `target` is after `delay` ms. */
-function flyBetween(
+export function flyBetween(
     from: Element | null,
     target: () => Element | null,
     reduced: boolean,
@@ -206,6 +218,9 @@ function flyBetween(
     if (!from || reduced) return;
     const start = from.getBoundingClientRect();
     const copy = from.cloneNode(true) as HTMLElement;
+    // On the desk, `from` is drawn smaller or larger than its own size.
+    const own =
+        start.width / ((from as HTMLElement).offsetWidth || start.width);
     Object.assign(copy.style, {
         position: "fixed",
         left: `${start.left}px`,
@@ -220,9 +235,9 @@ function flyBetween(
         if (!to) {
             copy.animate(
                 [
-                    { transform: "none", opacity: 1 },
+                    { transform: `scale(${own})`, opacity: 1 },
                     {
-                        transform: "translateY(-60px) rotate(-4deg)",
+                        transform: `translateY(-60px) scale(${own}) rotate(-4deg)`,
                         opacity: 0,
                     },
                 ],
@@ -236,14 +251,14 @@ function flyBetween(
         const dy = end.top - start.top;
         copy.animate(
             [
-                { transform: "none", opacity: 1 },
+                { transform: `scale(${own})`, opacity: 1 },
                 {
-                    transform: `translate(${dx * 0.55}px, ${dy * 0.5 - 50}px) scale(${(1 + scale) / 2}) rotate(4deg)`,
+                    transform: `translate(${dx * 0.55}px, ${dy * 0.5 - 50}px) scale(${(own * (1 + scale)) / 2}) rotate(4deg)`,
                     opacity: 1,
                     offset: 0.5,
                 },
                 {
-                    transform: `translate(${dx}px, ${dy}px) scale(${scale})`,
+                    transform: `translate(${dx}px, ${dy}px) scale(${own * scale})`,
                     opacity: 0.9,
                 },
             ],
@@ -381,6 +396,7 @@ function AddTag({
         <>
             <button
                 type="button"
+                data-add
                 disabled={reason !== null}
                 aria-label={`Add ${facility.name} to your selection${reason ? `: ${reason}` : ""}`}
                 onClick={(event) => {
@@ -541,58 +557,165 @@ export function BrochureContents({ game }: { game: Game }) {
             </div>
         );
     return (
-        <div className="relative h-full overflow-auto">
+        <div className="relative h-full">
             {/* The fold between the two pages. */}
             <div
                 aria-hidden
-                className="pointer-events-none sticky top-0 z-10 -mb-[100%] h-full bg-[linear-gradient(90deg,transparent_calc(50%-22px),rgba(0,0,0,0.07)_calc(50%-6px),rgba(0,0,0,0.2)_50%,rgba(0,0,0,0.06)_calc(50%+6px),transparent_calc(50%+22px))]"
+                className="pointer-events-none absolute inset-0 z-10 bg-[linear-gradient(90deg,transparent_calc(50%-22px),rgba(0,0,0,0.07)_calc(50%-6px),rgba(0,0,0,0.2)_50%,rgba(0,0,0,0.06)_calc(50%+6px),transparent_calc(50%+22px))]"
             />
-            <header className="grid grid-cols-2 gap-x-[52px] px-4 font-['Barlow_Condensed']">
-                <div className="border-b-[3px] border-[#1f2328] pb-1.5">
-                    <p className="w-max bg-[#2f5d46] px-1.5 text-[15px] leading-snug font-extrabold text-white">
-                        Gridworks
-                    </p>
-                    <h2 className="mt-1 text-[28px] leading-[0.95] font-extrabold">
-                        Power plants and storage
-                    </h2>
-                </div>
-                <div className="flex flex-col justify-end border-b-[3px] border-[#1f2328] pb-1.5">
-                    {!game.budgetOnTop && investing ? (
-                        <BudgetSlip game={game} />
-                    ) : (
-                        <p className="text-right text-[17px] leading-tight font-semibold">
-                            Prices for Round {round}
+            <div className="@container h-full overflow-auto">
+                <header className="grid grid-cols-2 gap-x-[52px] px-4 font-['Barlow_Condensed']">
+                    <div className="border-b-[3px] border-[#1f2328] pb-1.5">
+                        <p className="w-max bg-[#2f5d46] px-1.5 text-[15px] leading-snug font-extrabold text-white">
+                            Gridworks
                         </p>
-                    )}
-                    {/* PROTOTYPE (#1593): what the player can afford. */}
-                    <p className="text-right font-sans">
-                        <SheetLink
-                            onClick={() =>
-                                game.openBeside("accounts", "brochure")
-                            }
-                        >
-                            Your accounts
-                        </SheetLink>
+                        <h2 className="mt-1 text-[28px] leading-[0.95] font-extrabold">
+                            Power plants and storage
+                        </h2>
+                    </div>
+                    <div className="flex flex-col justify-end border-b-[3px] border-[#1f2328] pb-1.5">
+                        {!game.budgetOnTop && investing ? (
+                            <BudgetSlip game={game} />
+                        ) : (
+                            <p className="text-right text-[17px] leading-tight font-semibold">
+                                Prices for Round {round}
+                            </p>
+                        )}
+                    </div>
+                </header>
+                {isInvesting(game) ? null : (
+                    <p className="px-4 pt-2 text-[14px] font-semibold">
+                        {investing
+                            ? "This selection is bought."
+                            : "You can buy in the next Investment phase."}
                     </p>
+                )}
+                <div className="grid grid-cols-[240px_240px] justify-center gap-x-[52px] gap-y-5 px-4 pt-4 pb-8 @[1050px]:grid-cols-[repeat(4,240px)] @[1050px]:gap-x-6 @[1050px]:px-2">
+                    {forSale.map((facility) => (
+                        <CatalogCard
+                            key={facility.id}
+                            game={game}
+                            facility={facility}
+                        />
+                    ))}
                 </div>
-            </header>
-            {isInvesting(game) ? null : (
-                <p className="px-4 pt-2 text-[14px] font-semibold">
-                    {investing
-                        ? "This selection is bought."
-                        : "You can buy in the next Investment phase."}
-                </p>
-            )}
-            <div className="grid grid-cols-[240px_240px] justify-center gap-x-[52px] gap-y-5 px-4 pt-4 pb-8">
-                {forSale.map((facility) => (
-                    <CatalogCard
-                        key={facility.id}
-                        game={game}
-                        facility={facility}
-                    />
-                ))}
             </div>
         </div>
+    );
+}
+
+/**
+ * The selection beside the open brochure (#1619), as the small cards that lie
+ * on its cover. Only the brochure adds to it; from here a copy can be thrown
+ * out. It has no panel: the cards lie on the dimmed desk.
+ */
+export function SelectionColumn({
+    game,
+    closing,
+    style,
+}: {
+    game: Game;
+    /** The brochure is being put down, and the cards with it. */
+    closing: boolean;
+    style: CSSProperties;
+}) {
+    const cards = entries(game.hand);
+    const minis = useRef(new Map<string, HTMLDivElement>());
+    useLayoutEffect(() => {
+        for (const [id, element] of minis.current)
+            flyWithDesk(element, `hand-${id}`, closing, game.reduced);
+        // Only when the brochure is picked up or put down.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [closing]);
+    const chrome = closing
+        ? "invisible"
+        : "motion-safe:animate-[desk-chrome_420ms_both]";
+    return (
+        <section
+            aria-label="Your selection"
+            className="pointer-events-none absolute z-[101] flex flex-col gap-3 text-[#f7f4ea]"
+            style={style}
+        >
+            <h3
+                className={cn(
+                    "w-max rounded bg-[#f7f4ea] px-2.5 py-0.5 text-[15px] font-semibold text-[#23352a] shadow",
+                    chrome,
+                )}
+            >
+                {game.ready ? "Just bought" : "Selection"}
+            </h3>
+            {cards.length === 0 ? (
+                <p
+                    className={cn(
+                        "rounded-lg border-2 border-dashed border-white/60 p-3 text-[15px] leading-snug font-semibold",
+                        chrome,
+                    )}
+                >
+                    Click a facility in the brochure to select it
+                </p>
+            ) : null}
+            <div
+                className={cn(
+                    "flex min-h-0 flex-col gap-3",
+                    // Would cut off the cards on their way to the desk.
+                    cards.length > 4 && !closing && "overflow-y-auto",
+                )}
+            >
+                {cards.map(([id, count]) => {
+                    const facility = byId(game, id);
+                    return (
+                        <div
+                            key={id}
+                            className="pointer-events-auto flex shrink-0 gap-2.5"
+                        >
+                            <div
+                                ref={(element) => {
+                                    if (element) minis.current.set(id, element);
+                                    else minis.current.delete(id);
+                                }}
+                                data-hand-target={id}
+                                className="relative z-10 h-[124px] w-[88px] shrink-0"
+                            >
+                                <MiniCard
+                                    id={id}
+                                    count={count}
+                                    corner
+                                    faceDown={game.ready}
+                                    style={{ left: 0, top: 0 }}
+                                />
+                            </div>
+                            <div
+                                className={cn(
+                                    "-ml-3.5 flex min-w-0 flex-1 flex-col items-start rounded-r-lg bg-[#23352a] py-1.5 pr-1 pl-3 text-[14px] leading-tight",
+                                    chrome,
+                                )}
+                            >
+                                <p className="font-semibold">
+                                    {facility?.name}
+                                </p>
+                                <p className="mt-0.5 tabular-nums">
+                                    <Money amount={cardCost(game, id, count)} />
+                                </p>
+                                {game.ready ? null : (
+                                    <button
+                                        type="button"
+                                        aria-label={`Remove one ${facility?.name} from your selection`}
+                                        title="Remove one"
+                                        onClick={() => {
+                                            flyBack(id, game.reduced);
+                                            game.changeHand(id, -1);
+                                        }}
+                                        className="mt-auto flex size-9 cursor-pointer items-center justify-center rounded-md bg-[#fbfaf5] text-[#23352a] shadow-[0_2px_4px_rgba(0,0,0,0.4)] outline-none hover:bg-[#b3261e] hover:text-white focus-visible:ring-2 focus-visible:ring-white"
+                                    >
+                                        <Trash2 className="size-4.5" />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
     );
 }
 
@@ -604,9 +727,29 @@ export function BrochureContents({ game }: { game: Game }) {
  */
 function CatalogCard({ game, facility }: { game: Game; facility: Facility }) {
     const { id } = facility;
+    const canAdd = isInvesting(game) && refusal(game, facility) === null;
     return (
         <div data-catalog={id} className="flex flex-col items-center gap-2">
-            <Card game={game} id={id} />
+            {/* A larger target for the button under it, which is what the
+                keyboard uses. */}
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+            <div
+                onClick={(event) => {
+                    const { target, currentTarget } = event;
+                    // The card's own notes open on a click.
+                    if ((target as HTMLElement).closest("button, a")) return;
+                    currentTarget.parentElement
+                        ?.querySelector<HTMLButtonElement>("[data-add]")
+                        ?.click();
+                }}
+                className={cn(
+                    "rounded-2xl transition-[translate,box-shadow] duration-150",
+                    canAdd &&
+                        "cursor-pointer hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.3)] active:translate-y-0",
+                )}
+            >
+                <Card game={game} id={id} />
+            </div>
             <AddTag
                 game={game}
                 facility={facility}

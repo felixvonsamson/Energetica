@@ -84,6 +84,8 @@ export interface Game {
     openBeside: (id: ObjectId, from: ObjectId) => void;
     /** The desk without trays (#1595): the cards are a fan and a small pile. */
     arc: boolean;
+    /** The arc without the cards (#1619): the selection is on the brochure. */
+    edge: boolean;
     nav: Nav | null;
     portrait: boolean;
     variant: CardsVariant;
@@ -124,7 +126,16 @@ const NEWS = "bg-[#f4f3ef] text-neutral-900";
 
 /* ------------------------------------------------------------ on the desk */
 
-export function Face({ id, game }: { id: ObjectId; game: Game }) {
+export function Face({
+    id,
+    game,
+    flying = false,
+}: {
+    id: ObjectId;
+    game: Game;
+    /** On the way to or from the desk: the selection's cards fly alone. */
+    flying?: boolean;
+}) {
     switch (id) {
         case "tablet":
             return <TabletFace game={game} />;
@@ -145,7 +156,14 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
                 </div>
             );
         case "brochure":
-            return <BrochureCover game={game} />;
+            return game.edge && !flying ? (
+                <div className="relative size-full">
+                    <BrochureCover game={game} />
+                    <SelectionOnCover game={game} />
+                </div>
+            ) : (
+                <BrochureCover game={game} />
+            );
         case "cards":
             return <CardsFace game={game} />;
         case "budget":
@@ -374,6 +392,7 @@ const fanSlot = (
  * opened cards. It only covers the blank foot of the selected ones.
  */
 const OWNED_FAN = { x: 152, y: 108, widest: 44, tilt: 0 };
+const COVER_FAN = { x: 0, y: 0, widest: 34, tilt: 0 };
 const SELECTION_FAN = { x: 152, y: 10, widest: 36, tilt: 0 };
 
 /**
@@ -469,7 +488,37 @@ function CardsFace({ game }: { game: Game }) {
     );
 }
 
-function MiniCard({
+/** The selection, lying on the closed brochure and over its foot (#1619). */
+function SelectionOnCover({ game }: { game: Game }) {
+    const investing = game.moment.phase === "Investment";
+    return (
+        <div
+            className={cn(
+                "absolute top-[166px] left-1/2 origin-top scale-[0.9]",
+                // Bought: only the copies on their way to the fleet show.
+                !investing && "invisible",
+            )}
+        >
+            {entries(investing ? game.hand : game.joining).map(
+                ([id, n], i, all) => (
+                    <MiniCard
+                        key={id}
+                        mini={`hand-${id}`}
+                        id={id}
+                        count={n}
+                        corner
+                        faceDown={investing && game.ready}
+                        // A copy of it flies to the fleet.
+                        leaving={!investing}
+                        style={fanSlot(i, all.length, COVER_FAN)}
+                    />
+                ),
+            )}
+        </div>
+    );
+}
+
+export function MiniCard({
     mini,
     id,
     count,

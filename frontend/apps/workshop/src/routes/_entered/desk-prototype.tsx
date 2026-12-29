@@ -1,7 +1,7 @@
 /**
- * PROTOTYPE (#1458, #1575, #1571, #1588, #1593, #1595, #1597) — throwaway. The
- * desk as the Workshop's home screen. The bar under the desk is the
- * prototype's, not part of the design; the ` key hides it.
+ * PROTOTYPE (#1458, #1575, #1571, #1588, #1593, #1595, #1597, #1619) —
+ * throwaway. The desk as the Workshop's home screen. The bar under the desk is
+ * the prototype's, not part of the design; the ` key hides it.
  *
  * The bar only holds what is still open. Choices already decided are fixed
  * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
@@ -95,7 +95,7 @@ function DeskPrototype() {
         };
     }, [momentIndex]);
     const layout = (
-        search.layout && search.layout in DESK_LAYOUTS ? search.layout : "arc"
+        search.layout && search.layout in DESK_LAYOUTS ? search.layout : "edge"
     ) as DeskLayout;
     // The other ways to show the money were drawn on the trays (#1597).
     const money = (

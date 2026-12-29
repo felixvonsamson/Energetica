@@ -23,14 +23,20 @@ import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Clock, type ClockProps } from "@/components/desk-prototype/clock";
+import {
+    Clock,
+    type ClockProps,
+    PostIt,
+} from "@/components/desk-prototype/clock";
 import {
     HeldMoney,
+    SelectionColumn,
     TopBudget,
     BUSY_FLEET,
     BUSY_HAND,
     withExtraFacilities,
 } from "@/components/desk-prototype/facility-objects";
+import { Fleet, type FleetState } from "@/components/desk-prototype/fleet-fan";
 import {
     ARC_CARDS_FACE,
     type ArcPlace,
@@ -42,15 +48,21 @@ import {
     type CardsVariant,
     type MoneyVariant,
     deskPose,
+    fitOf,
     FLEET,
+    fleetPeek,
     INBOX,
     type Moment,
+    NARROW_BROCHURE,
     type ObjectId,
     OBJECTS,
     OPEN_AREA,
     openSize,
     type Pose,
+    POST_IT,
+    SELECTION_WIDTH,
     type Stage,
+    WIDE_BROCHURE,
 } from "@/components/desk-prototype/model";
 import {
     answerOf,
@@ -90,6 +102,12 @@ export const PHASE_MS = 3 * 60_000;
 const KEYFRAMES = `
 ${NOW_PULSE_KEYFRAMES}
 @keyframes desk-land { from { opacity: 0; transform: translateY(-26px) scale(1.12); } }
+@keyframes desk-fade { from { opacity: 0; } }
+@keyframes desk-peel {
+    0% { transform: perspective(700px); }
+    35% { transform: perspective(700px) translateY(-6px) rotateX(48deg) rotate(-3deg); opacity: 1; }
+    100% { transform: perspective(700px) translate(90px, 170px) rotateX(20deg) rotate(38deg) scale(0.85); opacity: 0; }
+}
 @keyframes desk-arrive { from { transform: translateY(110vh) rotate(9deg); } }
 @keyframes desk-stamp { from { opacity: 0; transform: scale(2.2); } }
 @keyframes desk-boot { from { transform: scaleX(0); } }
@@ -134,19 +152,42 @@ function framesOf(
     portrait: boolean,
     variant: CardsVariant,
     sheet: SheetVariant,
+    edge: boolean,
+    /** The selection lies beside the brochure. */
+    selecting: boolean,
 ): Partial<Record<ObjectId, Frame>> {
-    const room = stage.height - OPEN_AREA.top - OPEN_AREA.bottom;
+    // Open objects end above the tops of the fleet's cards.
+    const bottom = OPEN_AREA.bottom + (edge ? fleetPeek(stage) : 0);
+    const room = stage.height - OPEN_AREA.top - bottom;
     const sizes = active.map(({ id }) => {
         const [width, height] =
             id === "tablet" && portrait
                 ? [540, 900]
-                : openSize(id, variant, sheet);
+                : id === "brochure" && edge
+                  ? WIDE_BROCHURE
+                  : openSize(id, variant, sheet);
         return {
             width: Math.min(width, stage.width - 2 * MARGIN),
             height: Math.min(height, room),
         };
     });
     const frames: Partial<Record<ObjectId, Frame>> = {};
+    if (selecting && active.length === 1 && active[0]!.id === "brochure") {
+        const beside = SELECTION_WIDTH + MARGIN;
+        const available = stage.width - 2 * MARGIN - beside;
+        const width =
+            available >= WIDE_BROCHURE[0]
+                ? WIDE_BROCHURE[0]
+                : Math.min(available, NARROW_BROCHURE);
+        return {
+            brochure: {
+                left: (stage.width - width - beside) / 2,
+                top: OPEN_AREA.top,
+                width,
+                height: room,
+            },
+        };
+    }
     const brochure = active.find((item) => item.id === "brochure");
     if (brochure && active.some((item) => item.id === "cards"))
         return pairFrames(stage, variant, brochure.side === "right");
@@ -268,7 +309,10 @@ export function Desk({
     money: MoneyVariant;
     layout: DeskLayout;
 }) {
-    const arc = layout === "arc";
+    const arc = layout !== "boxes";
+    /** The cards are not on the desk: the fleet is at the screen's edge. */
+    const edge = layout === "edge";
+    const [fleetState, setFleetState] = useState<FleetState>("down");
     const stageRef = useRef<HTMLDivElement>(null);
     const [stage, setStage] = useState<Stage | null>(null);
     useLayoutEffect(() => {
@@ -290,10 +334,17 @@ export function Desk({
         setTimeout(() => putDownLater.current(id), 900),
     );
     const investing = moment.phase === "Investment";
+    /**
+     * While the player can buy, the selection lies beside the open brochure, so
+     * the brochure cannot share the screen with another document.
+     */
+    const selecting = edge && investing;
     const late = useLate(phaseStart, moment);
 
     const [items, setItems] = useState<OpenItem[]>([]);
-    const [newsFor, setNewsFor] = useState<Moment["id"] | null>(null);
+    const [newsFor, setNewsFor] = useState<Moment["id"] | null>(
+        edge && moment.news ? moment.id : null,
+    );
     const [pointing, setPointing] = useState(false);
 
     const active = items.filter((item) => item.closing === null);
@@ -303,6 +354,8 @@ export function Desk({
         base.portrait,
         variant,
         sheetVariant,
+        edge,
+        selecting,
     );
     const paired =
         active.some((item) => item.id === "brochure") &&
@@ -317,6 +370,7 @@ export function Desk({
         budgetOnTop,
         money,
         arc,
+        edge,
         openBeside,
     };
     const aside = active.find((item) => item.aside);
@@ -350,13 +404,18 @@ export function Desk({
         const id = setTimeout(() => setLeaving([]), ARC_MOVE_MS);
         return () => clearTimeout(id);
     }, [leaving]);
-    const places = arcPlaces(moment, stage ?? DEFAULT_STAGE, archived);
+    const places = arcPlaces(moment, stage ?? DEFAULT_STAGE, archived, edge);
 
     // A new moment: whatever left the desk is gone, and the clock says so.
     const [seenMoment, setSeenMoment] = useState(moment);
     if (seenMoment.id !== moment.id) {
         setSeenMoment(moment);
-        const lastPlaces = arcPlaces(seenMoment, stage ?? DEFAULT_STAGE, read);
+        const lastPlaces = arcPlaces(
+            seenMoment,
+            stage ?? DEFAULT_STAGE,
+            read,
+            edge,
+        );
         setLeaving(
             arc
                 ? seenMoment.objects.flatMap((id) => {
@@ -376,10 +435,16 @@ export function Desk({
                     (id === "newspaper" && moment.round === seenMoment.round),
             ),
         );
-        const left = items.filter((item) => moment.objects.includes(item.id));
+        const kept = items.filter((item) => moment.objects.includes(item.id));
+        const shared = kept.length > 1 || kept.some((item) => item.aside);
+        const left =
+            selecting && shared
+                ? kept.filter((item) => item.id !== "brochure")
+                : kept;
         setItems(left.length === 1 ? left.map(alone) : left);
         setNewsFor(moment.news ? moment.id : null);
         setPointing(false);
+        setFleetState("down");
     }
 
     const poseOf = (id: ObjectId): Pose =>
@@ -408,6 +473,7 @@ export function Desk({
     });
 
     function slide(id: ObjectId, side: Side | null) {
+        if (selecting && id === "brochure" && side) return;
         setItems(
             items.map((item) => {
                 if (item.closing) return item;
@@ -425,6 +491,7 @@ export function Desk({
      * A link on one object to another uses it.
      */
     function openBeside(id: ObjectId, from: ObjectId) {
+        if (edge && id === "cards") return setFleetState("open");
         if (active.some((item) => item.id === id)) return;
         const source = items.find((item) => item.id === from);
         const before = items.find((item) => item.id === id);
@@ -457,7 +524,12 @@ export function Desk({
         if (active.some((item) => item.id === id)) return slide(id, null);
         // While the player can buy, the brochure and the cards come together,
         // unless something else is waiting at the side.
-        if (investing && !aside && (id === "brochure" || id === "cards")) {
+        if (
+            !edge &&
+            investing &&
+            !aside &&
+            (id === "brochure" || id === "cards")
+        ) {
             const open = (one: "brochure" | "cards", side: Side): OpenItem => ({
                 id: one,
                 side,
@@ -477,6 +549,25 @@ export function Desk({
                 open("brochure", arc ? "left" : "right"),
             ]);
         }
+        // Alone, whatever was slid aside.
+        if (selecting && id === "brochure")
+            return setItems([
+                ...items
+                    .filter((item) => item.id !== id)
+                    .map((item) => ({
+                        ...item,
+                        closing: item.closing ?? frames[item.id] ?? null,
+                    })),
+                {
+                    id,
+                    side: null,
+                    aside: false,
+                    closing: null,
+                    from:
+                        items.find((item) => item.id === id)?.from ??
+                        poseOf(id),
+                },
+            ]);
         // Next to the one slid aside, which comes back. From the keyboard, a
         // third object takes the second one's place, and without an object
         // slid aside the new one takes the old one's place.
@@ -507,6 +598,12 @@ export function Desk({
     }
 
     useKeys((event) => {
+        // The open fleet covers the rest, so the keys only close it.
+        if (fleetState === "open") {
+            if (event.key === "Escape" || event.key.toLowerCase() === "c")
+                setFleetState("closing");
+            return;
+        }
         if (event.key === "Escape") return putDown(() => true);
         const last = active.at(-1);
         if (event.shiftKey && last && event.key.startsWith("Arrow")) {
@@ -528,6 +625,10 @@ export function Desk({
             (candidate) => OBJECTS[candidate].key === event.key.toLowerCase(),
         );
         if (!id || (arc && places[id]?.buried)) return;
+        if (edge && id === "cards")
+            return entries(game.fleet).length > 0
+                ? setFleetState("open")
+                : undefined;
         const item = active.find((candidate) => candidate.id === id);
         if (item && !item.aside) putDown((other) => other.id === id);
         else pickUp(id);
@@ -544,7 +645,7 @@ export function Desk({
         ? [
               ...moment.objects
                   // No cards yet: an empty place shows nothing.
-                  .filter((id) => id !== "cards" || hasCards(game))
+                  .filter((id) => id !== "cards" || (!edge && hasCards(game)))
                   .map((id) => ({
                       id,
                       key: keyOf(id, moment),
@@ -620,6 +721,15 @@ export function Desk({
                             />
                         );
                     })}
+                    {edge ? (
+                        <Tip
+                            news={newsFor === moment.id ? moment.news : null}
+                            stage={stage}
+                            reduced={reduced}
+                            onPoint={setPointing}
+                            onDismiss={() => setNewsFor(null)}
+                        />
+                    ) : null}
                 </div>
             ) : null}
 
@@ -659,7 +769,8 @@ export function Desk({
                               headless={item.id === "cards" && paired}
                               reduced={reduced}
                               className={panelClass(item.id)}
-                              face={<Face id={item.id} game={game} />}
+                              face={<Face id={item.id} game={game} flying />}
+                              solo={selecting && item.id === "brochure"}
                               onSlide={(side) => slide(item.id, side)}
                               onPutDown={() =>
                                   putDown((other) => other.id === item.id)
@@ -680,6 +791,26 @@ export function Desk({
                   })
                 : null}
 
+            {selecting
+                ? items.map((item) => {
+                      const frame = item.closing ?? frames[item.id];
+                      if (item.id !== "brochure" || !frame) return null;
+                      return (
+                          <SelectionColumn
+                              key="selection"
+                              game={game}
+                              closing={item.closing !== null}
+                              style={{
+                                  left: frame.left + frame.width + MARGIN,
+                                  top: frame.top,
+                                  width: SELECTION_WIDTH,
+                                  height: frame.height,
+                              }}
+                          />
+                      );
+                  })
+                : null}
+
             {aside ? (
                 <p className="pointer-events-none absolute top-4 left-1/2 z-[95] -translate-x-1/2 rounded-full bg-[#23352a] px-4 py-1.5 text-[15px] font-semibold text-[#f7f4ea] motion-safe:animate-[desk-news_250ms_ease-out]">
                     Pick up something to put next to the{" "}
@@ -687,16 +818,26 @@ export function Desk({
                 </p>
             ) : null}
 
+            {edge && stage && moment.objects.includes("cards") ? (
+                <Fleet
+                    game={game}
+                    stage={stage}
+                    state={fleetState}
+                    onState={setFleetState}
+                />
+            ) : null}
+
             <TickingClock
                 moment={moment}
                 phaseStart={phaseStart}
                 ready={game.ready}
                 onReady={game.toggleReady}
-                compact={compact}
+                compact={compact || fleetState !== "down"}
                 announcing={newsFor === moment.id}
                 onPoint={setPointing}
                 onDismissNews={() => setNewsFor(null)}
                 arc={arc}
+                edge={edge}
                 budget={
                     budgetOnTop && moment.round !== null ? (
                         <TopBudget game={game} />
@@ -704,6 +845,59 @@ export function Desk({
                 }
             />
         </div>
+    );
+}
+
+const PEEL_MS = 600;
+
+/** The phase's tip on its post-it, which peels off once it is done with. */
+function Tip({
+    news,
+    stage,
+    reduced,
+    onPoint,
+    onDismiss,
+}: {
+    news: Moment["news"];
+    stage: Stage;
+    reduced: boolean;
+    onPoint: (pointing: boolean) => void;
+    onDismiss: () => void;
+}) {
+    const [last, setLast] = useState(news);
+    const [leaving, setLeaving] = useState<Moment["news"]>(null);
+    if (last !== news) {
+        setLast(news);
+        if (!reduced) setLeaving(last);
+    }
+    useEffect(() => {
+        if (!leaving) return;
+        const id = setTimeout(() => setLeaving(null), PEEL_MS);
+        return () => clearTimeout(id);
+    }, [leaving]);
+    // The old one lies on top of the new one while it peels off.
+    return [news, leaving].map((note, index) =>
+        note ? (
+            <div
+                key={`${index === 1 ? "leaving" : "tip"}-${note.body}`}
+                className={cn(
+                    "absolute",
+                    index === 1 ? "pointer-events-none z-[4]" : "z-[3]",
+                )}
+                style={{
+                    left: (POST_IT[0] / 100) * stage.width,
+                    top: (POST_IT[1] / 100) * stage.height,
+                    transform: `translate(-50%, -50%) rotate(-3deg) scale(${fitOf(stage) * POST_IT[2]})`,
+                }}
+            >
+                <PostIt
+                    news={note}
+                    leaving={index === 1}
+                    onPoint={onPoint}
+                    onDismiss={onDismiss}
+                />
+            </div>
+        ) : null,
     );
 }
 
@@ -1029,6 +1223,7 @@ function useGame(
     | "sheetVariant"
     | "openBeside"
     | "arc"
+    | "edge"
 > & {
     toggleReady: () => void;
 } {
