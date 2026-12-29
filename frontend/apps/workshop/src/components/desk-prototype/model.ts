@@ -100,7 +100,7 @@ export const CARDS_VARIANTS: Record<CardsVariant, string> = {
  */
 export type MoneyVariant = "A" | "B" | "C" | "D";
 export const MONEY_VARIANTS: Record<MoneyVariant, string> = {
-    A: "Pile in the hand",
+    A: "Pile by the selection",
     B: "On each card",
     C: "Split strip",
     D: "Available and committed",

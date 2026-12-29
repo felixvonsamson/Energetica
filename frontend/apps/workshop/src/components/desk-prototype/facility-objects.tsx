@@ -314,7 +314,7 @@ function BudgetSlip({ game }: { game: Game }) {
             className="flex shrink-0 rotate-1 gap-5 bg-[#fbfaf5] px-4 py-1.5 text-[13px] leading-tight shadow-[0_2px_5px_rgba(0,0,0,0.35)]"
         >
             <div>
-                <dt>This hand</dt>
+                <dt>This selection</dt>
                 <dd className="text-[17px] font-bold">
                     <Money amount={game.handCost} />
                 </dd>
@@ -437,7 +437,7 @@ function AddTag({
                                     add(button);
                             }}
                         >
-                            Add to your hand
+                            Add to your selection
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -579,7 +579,7 @@ export function BrochureContents({ game }: { game: Game }) {
             {isInvesting(game) ? null : (
                 <p className="px-4 pt-2 text-[14px] font-semibold">
                     {investing
-                        ? "This hand is bought."
+                        ? "This selection is bought."
                         : "You can buy in the next Investment phase."}
                 </p>
             )}
@@ -1359,7 +1359,7 @@ function Spread({ game }: { game: Game }) {
                                 }}
                             >
                                 {row.kind === "fleet"
-                                    ? "Your facilities"
+                                    ? "Your fleet"
                                     : game.ready
                                       ? "Just bought"
                                       : "Selection"}
@@ -1478,7 +1478,7 @@ function Spread({ game }: { game: Game }) {
                                     <>
                                         <button
                                             type="button"
-                                            aria-label={`${facility?.name}, ${slot.count} ${kind === "fleet" ? "owned" : "in your selection"}`}
+                                            aria-label={`${facility?.name}, ${slot.count} ${kind === "fleet" ? "in your fleet" : "in your selection"}`}
                                             aria-pressed={held === key}
                                             onPointerEnter={() => setFront(key)}
                                             onFocus={() => setFront(key)}
@@ -1610,7 +1610,7 @@ function StripColumn({ game }: { game: Game }) {
                     <div className="relative" style={{ height: LABEL_HEIGHT }}>
                         <RowLabel style={{ left: 0, top: 2 }}>
                             {kind === "fleet"
-                                ? "Your facilities"
+                                ? "Your fleet"
                                 : game.ready
                                   ? "Just bought"
                                   : "Selection"}
@@ -1643,7 +1643,7 @@ function StripColumn({ game }: { game: Game }) {
                                     data-hand-target={
                                         kind === "hand" ? id : undefined
                                     }
-                                    aria-label={`${byId(game, id)?.name}, ${n} ${kind === "fleet" ? "owned" : "in your selection"}`}
+                                    aria-label={`${byId(game, id)?.name}, ${n} ${kind === "fleet" ? "in your fleet" : "in your selection"}`}
                                     onFocus={() => bring(key)}
                                     className={cn(
                                         "absolute top-0 left-0 block overflow-hidden rounded-t-[13px] text-left outline-none focus-visible:ring-3 focus-visible:ring-white",

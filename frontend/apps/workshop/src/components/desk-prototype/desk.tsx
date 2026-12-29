@@ -717,8 +717,8 @@ function cardsName(game: Game) {
     const owns = entries(game.fleet).length > 0;
     const picked =
         game.moment.phase === "Investment" && entries(game.hand).length > 0;
-    if (owns && picked) return "Your facilities and selection";
-    return picked ? "Your selection" : "Your facilities";
+    if (owns && picked) return "Your fleet and selection";
+    return picked ? "Your selection" : "Your fleet";
 }
 
 const opposite = (side: Side): Side => (side === "left" ? "right" : "left");
@@ -752,9 +752,7 @@ function Trays({ moment, game }: { moment: Moment; game: Game }) {
                 <span className={cn(TRAY_LABEL, "left-4")}>Inbox</span>
             </div>
             <div className={TRAY} style={at(FLEET)}>
-                <span className={cn(TRAY_LABEL, "left-4")}>
-                    Your facilities
-                </span>
+                <span className={cn(TRAY_LABEL, "left-4")}>Your fleet</span>
                 <div
                     className="h-full transition-[width] duration-500 ease-in-out"
                     style={{ width: investing ? "50%" : "100%" }}

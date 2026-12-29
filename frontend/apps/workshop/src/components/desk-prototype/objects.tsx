@@ -151,7 +151,9 @@ export function Face({ id, game }: { id: ObjectId; game: Game }) {
         case "budget":
             return (
                 <Paper title="Budget">
-                    <p className="mt-2 text-[11px] leading-tight">This hand</p>
+                    <p className="mt-2 text-[11px] leading-tight">
+                        This selection
+                    </p>
                     <p className="text-[17px] leading-tight font-bold">
                         <Money amount={game.handCost} />
                     </p>
@@ -966,8 +968,8 @@ function BudgetContents({ game }: { game: Game }) {
             </div>
             {game.moneyLeft < 0 ? (
                 <p className="mt-2 font-semibold text-[#b3261e]">
-                    Your hand costs more than you have. Take something out of
-                    it.
+                    Your selection costs more than you have. Take something out
+                    of it.
                 </p>
             ) : null}
             {game.loanOnBudget ? (
