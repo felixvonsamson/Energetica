@@ -5,9 +5,10 @@
  *
  * The bar only holds what is still open. Choices already decided are fixed
  * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
- * the money as a strip by the clock, the loan as its own letter, and a dimmed
- * desk behind open objects (#1575). Earlier variants are in the branch's
- * history.
+ * the money as a strip by the clock, the fleet at the screen's edge (#1619),
+ * the Accounts' dividers on the right (#1593), the loan as its own letter, and
+ * a dimmed desk behind open objects (#1575). Earlier variants are in the
+ * branch's history.
  *
  * It renders outside the Workshop shell, since the desk replaces the top bar,
  * the timeline and the side panel.
@@ -18,31 +19,18 @@ import { cn } from "@energetica/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
-import {
-    AccountsSettingsContext,
-    DIVIDER_EDGES,
-    type DividerEdge,
-} from "@/components/desk-prototype/accounts";
+import { AccountsSettingsContext } from "@/components/desk-prototype/accounts";
 import { Desk, PHASE_MS } from "@/components/desk-prototype/desk";
 import {
     MarketSettingsContext,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
-import {
-    DESK_LAYOUTS,
-    type DeskLayout,
-    MONEY_VARIANTS,
-    MOMENTS,
-    type MoneyVariant,
-} from "@/components/desk-prototype/model";
+import { MOMENTS } from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
 interface Search {
     moment?: string;
-    dividers?: string;
-    money?: string;
-    layout?: string;
 }
 
 const text = (value: unknown) =>
@@ -53,12 +41,10 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     staticData: { title: "Desk prototype" },
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
-        dividers: text(search.dividers),
-        money: text(search.money),
-        layout: text(search.layout),
     }),
 });
 
+const accountsSettings = { edge: "right" } as const;
 const noPanel = () => {};
 const timestamp = () => Date.now();
 
@@ -80,12 +66,6 @@ function DeskPrototype() {
     // is settled: linear.
     const ticks: TickMode = "linear";
     const marketSettings = useMemo(() => ({ case: null, ticks }), [ticks]);
-    const dividers = (
-        search.dividers && search.dividers in DIVIDER_EDGES
-            ? search.dividers
-            : "right"
-    ) as DividerEdge;
-    const accountsSettings = useMemo(() => ({ edge: dividers }), [dividers]);
     // The money is a strip by the clock, so the budget paper is gone.
     const moment = useMemo(() => {
         const found = MOMENTS[momentIndex]!;
@@ -94,15 +74,6 @@ function DeskPrototype() {
             objects: found.objects.filter((o) => o !== "budget"),
         };
     }, [momentIndex]);
-    const layout = (
-        search.layout && search.layout in DESK_LAYOUTS ? search.layout : "edge"
-    ) as DeskLayout;
-    // The other ways to show the money were drawn on the trays (#1597).
-    const money = (
-        layout === "boxes" && search.money && search.money in MONEY_VARIANTS
-            ? search.money
-            : "D"
-    ) as MoneyVariant;
     const reduced = useSystemReducedMotion();
 
     const [phaseStart, setPhaseStart] = useState(() => Date.now());
@@ -155,8 +126,8 @@ function DeskPrototype() {
                             loanOnBudget={false}
                             budgetOnTop
                             phaseOver={phaseOver}
-                            money={money}
-                            layout={layout}
+                            money="D"
+                            layout="edge"
                         />
                         {barShown ? (
                             <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 bg-black px-3 py-1.5 text-[13px] whitespace-nowrap text-white">
@@ -177,60 +148,6 @@ function DeskPrototype() {
                                             End the phase
                                         </BarButton>
                                     ) : null}
-                                </BarGroup>
-
-                                <BarGroup label="Layout">
-                                    {(
-                                        Object.keys(
-                                            DESK_LAYOUTS,
-                                        ) as DeskLayout[]
-                                    ).map((key) => (
-                                        <BarButton
-                                            key={key}
-                                            on={key === layout}
-                                            onClick={() => set({ layout: key })}
-                                        >
-                                            {DESK_LAYOUTS[key]}
-                                        </BarButton>
-                                    ))}
-                                </BarGroup>
-
-                                {layout === "boxes" ? (
-                                    <BarGroup label="Money">
-                                        {(
-                                            Object.keys(
-                                                MONEY_VARIANTS,
-                                            ) as MoneyVariant[]
-                                        ).map((key) => (
-                                            <BarButton
-                                                key={key}
-                                                on={key === money}
-                                                onClick={() =>
-                                                    set({ money: key })
-                                                }
-                                            >
-                                                {key} — {MONEY_VARIANTS[key]}
-                                            </BarButton>
-                                        ))}
-                                    </BarGroup>
-                                ) : null}
-
-                                <BarGroup label="Dividers">
-                                    {(
-                                        Object.keys(
-                                            DIVIDER_EDGES,
-                                        ) as DividerEdge[]
-                                    ).map((key) => (
-                                        <BarButton
-                                            key={key}
-                                            on={key === dividers}
-                                            onClick={() =>
-                                                set({ dividers: key })
-                                            }
-                                        >
-                                            {DIVIDER_EDGES[key]}
-                                        </BarButton>
-                                    ))}
                                 </BarGroup>
                             </div>
                         ) : null}

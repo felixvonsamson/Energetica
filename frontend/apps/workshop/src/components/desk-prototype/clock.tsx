@@ -1,8 +1,9 @@
 /**
  * PROTOTYPE (#1458, #1575) — throwaway. The clock: where the session is, the
- * time left, "I'm ready", and a note when a phase starts. It sits in the top
- * left, the money in the top right, and the note in the middle. It shrinks to
- * one line once something is open, and nothing ever covers it.
+ * time left, "I'm ready", and a note when a phase starts. The first three are
+ * one object (#1619), a green device. It sits in the top left, the money in the
+ * top right, and the note in the middle. It shrinks to one line once something
+ * is open, and nothing ever covers it.
  *
  * The note teaches rather than acts: pointing at it shows where its objects lie
  * on the desk and which key picks them up. It goes once the player has picked
@@ -10,13 +11,13 @@
  */
 
 import { cn } from "@energetica/ui/lib/utils";
-import { Check, Lightbulb, X } from "lucide-react";
+import { Check, Coins, Hourglass, Lightbulb, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Moment } from "@/components/desk-prototype/model";
 import { SEASON_ICONS } from "@/components/season-icons";
 import { formatCountdown } from "@/lib/workshop-countdown";
-import { SEASON_LABELS } from "@/lib/workshop-timeline";
+import { SEASON_LABELS, SEASONS } from "@/lib/workshop-timeline";
 
 export interface ClockProps {
     moment: Moment;
@@ -59,9 +60,9 @@ export function Clock(props: ClockProps) {
                     }
                 >
                     {compact ? (
-                        <ClockLine {...props} late={late} />
+                        <DeviceLine {...props} late={late} />
                     ) : (
-                        <DialClock {...props} late={late} />
+                        <Device {...props} late={late} />
                     )}
                 </div>
             </div>
@@ -94,164 +95,288 @@ const phaseName = (moment: Moment) =>
         ? `${SEASON_LABELS[moment.season]}, ${moment.phase.toLowerCase()}`
         : moment.phase;
 
-function DialClock(props: FaceProps) {
-    return (
-        <div className="flex items-start gap-3">
-            <Calendar moment={props.moment} />
-            <div className="flex flex-col items-center gap-2">
-                <Dial {...props} size={92} />
-                <ReadyButton {...props} />
-            </div>
-        </div>
-    );
+/** The season; before Round 1 an hourglass, while investing coins. */
+function PhaseIcon({
+    moment: { season, round },
+    className,
+}: {
+    moment: Moment;
+    className: string;
+}) {
+    const Icon = season
+        ? SEASON_ICONS[season]
+        : round === null
+          ? Hourglass
+          : Coins;
+    return <Icon className={className} aria-hidden />;
 }
 
-function ClockLine(props: FaceProps) {
-    const { moment, elapsed, remainingMs, late } = props;
-    return (
-        <div className="flex h-12 items-center gap-3 rounded-full bg-[#f7f4ea] pr-2 pl-1.5 text-[#23352a] shadow-[0_3px_10px_rgba(0,0,0,0.4)]">
-            <Dial {...props} size={38} />
-            <div className="leading-tight">
-                <p className="text-[13px] font-semibold">{roundName(moment)}</p>
-                <p className="text-[13px]">{phaseName(moment)}</p>
-            </div>
-            {elapsed !== null ? (
-                <p
-                    className={cn(
-                        "min-w-12 text-right text-[20px] font-bold tabular-nums",
-                        late && "text-[#b3261e]",
-                    )}
-                >
-                    {formatCountdown(remainingMs)}
-                </p>
-            ) : (
-                <span className="w-1" />
-            )}
-            <ReadyButton {...props} />
-        </div>
-    );
-}
+/** Each season has its colour, which marks the Round's current step. */
+const STEP_COLORS: Record<string, string> = {
+    invest: "#2f5d46",
+    spring: "#5f8a35",
+    summer: "#cf9c0a",
+    autumn: "#c4701c",
+    winter: "#3f7ba8",
+};
+const LATE = "#b3261e";
 
-/** The wedge is the time already gone; the number is the time left. */
-function Dial({
+const stepOf = ({ round, season }: Moment) =>
+    round === null ? null : (season ?? "invest");
+
+/** The time's size in px. It must not grow when the clock shrinks to a line. */
+const TIME_ON_DESK = 27;
+const TIME_IN_LINE = 22;
+
+/** The time left, in the typeface of the money. */
+function TimeLeft({
     elapsed,
     remainingMs,
     late,
-    size,
-}: FaceProps & { size: number }) {
-    const small = size < 60;
-    const gone = (elapsed ?? 0) * 360;
-    const color = late ? "#b3261e" : "#2f5d46";
+    size = TIME_ON_DESK,
+}: FaceProps & { size?: number }) {
+    if (elapsed === null) return null;
+    const text = formatCountdown(remainingMs);
     return (
-        <div
+        <p
             role="timer"
-            aria-label={
-                elapsed === null
-                    ? "No time limit"
-                    : `${formatCountdown(remainingMs)} left`
-            }
-            className="relative shrink-0 rounded-full bg-[#fbfaf5] shadow-[0_4px_10px_rgba(0,0,0,0.4)]"
+            aria-label={`${text} left`}
+            className={cn(
+                "font-mono leading-none font-bold tracking-tight",
+                late && "text-[#b3261e]",
+            )}
+            style={{ fontSize: size }}
+        >
+            {text}
+        </p>
+    );
+}
+
+/** The Round's steps. `current` replaces the current one's circle. */
+function Steps({
+    moment,
+    current: shown,
+}: {
+    moment: Moment;
+    current?: ReactNode;
+}) {
+    const steps = ["invest", ...SEASONS] as const;
+    const step = stepOf(moment);
+    const current = steps.findIndex((id) => id === step);
+    return (
+        <ol className="relative flex items-center justify-between">
+            <span className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-[#23352a]/20" />
+            {steps.map((id, index) => {
+                const Icon = id === "invest" ? Coins : SEASON_ICONS[id];
+                const label =
+                    id === "invest" ? "Investment" : SEASON_LABELS[id];
+                const now = index === current;
+                return (
+                    <li
+                        key={id}
+                        title={label}
+                        aria-label={label}
+                        aria-current={now ? "step" : undefined}
+                        className="relative"
+                    >
+                        {now && shown ? (
+                            shown
+                        ) : (
+                            <span
+                                className={cn(
+                                    "flex items-center justify-center rounded-full",
+                                    now ? "size-11" : "size-8",
+                                    now
+                                        ? "text-white ring-2 ring-[#fbfaf5]"
+                                        : index < current
+                                          ? "bg-[#b9c9ae] text-[#23352a]"
+                                          : "bg-[#dfd9c2] text-[#23352a]/65",
+                                )}
+                                style={
+                                    now
+                                        ? { background: STEP_COLORS[id] }
+                                        : undefined
+                                }
+                            >
+                                <Icon
+                                    className={now ? "size-6" : "size-4"}
+                                    aria-hidden
+                                />
+                            </span>
+                        )}
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+const colorOf = ({ moment, late }: FaceProps) =>
+    late ? LATE : STEP_COLORS[stepOf(moment) ?? "invest"]!;
+
+/** The current step, with the time already gone as a ring around it. */
+function StepRing(props: FaceProps) {
+    const gone = (props.elapsed ?? 0) * 360;
+    return (
+        <span
+            className="flex size-12 items-center justify-center rounded-full"
             style={{
-                width: size,
-                height: size,
-                border: `${small ? 3 : 4}px solid #23352a`,
+                background: `conic-gradient(${colorOf(props)} ${gone}deg, #d5dccb ${gone}deg)`,
             }}
         >
-            <div
-                className="absolute inset-[6%] rounded-full opacity-30"
-                style={{
-                    background: `conic-gradient(${color} ${gone}deg, transparent ${gone}deg)`,
-                }}
-            />
-            {small
-                ? null
-                : Array.from({ length: 12 }, (_, i) => (
-                      <span
-                          key={i}
-                          className="absolute inset-0"
-                          style={{ rotate: `${i * 30}deg` }}
-                      >
-                          <span
-                              className={cn(
-                                  "absolute top-1 left-1/2 w-px -translate-x-1/2 bg-[#23352a]",
-                                  i % 3 === 0 ? "h-2" : "h-1",
-                              )}
-                          />
-                      </span>
-                  ))}
-            <span className="absolute inset-0" style={{ rotate: `${gone}deg` }}>
-                <span
-                    className="absolute top-[10%] left-1/2 h-[40%] w-[3px] -translate-x-1/2 rounded-full"
-                    style={{ background: color }}
-                />
-            </span>
-            {small || elapsed === null ? null : (
-                <span
-                    className="absolute inset-x-0 bottom-[18%] text-center text-[16px] leading-none font-bold tabular-nums"
-                    style={{ color }}
-                >
-                    {formatCountdown(remainingMs)}
-                </span>
-            )}
-        </div>
-    );
-}
-
-/** A page torn off at each phase. */
-function Calendar({ moment }: { moment: Moment }) {
-    const Icon = moment.season ? SEASON_ICONS[moment.season] : null;
-    return (
-        <div className="w-[168px] overflow-hidden rounded-md bg-[#fbfaf5] text-center text-[#23352a] shadow-[0_4px_10px_rgba(0,0,0,0.35)]">
-            <p className="bg-[#2f5d46] py-1.5 text-[17px] font-semibold text-white">
-                {roundName(moment)}
-            </p>
-            <div
-                key={moment.id}
-                className="flex h-[104px] flex-col items-center justify-center gap-1 px-2 motion-safe:animate-[desk-page_350ms_ease-out]"
+            <span
+                className="flex size-9 items-center justify-center rounded-full text-white ring-2 ring-[#fbfaf5]"
+                style={{ background: STEP_COLORS[stepOf(props.moment)!] }}
             >
-                {Icon ? <Icon className="size-8" /> : null}
-                {moment.season ? (
-                    <p className="text-[19px] leading-tight font-bold">
-                        {SEASON_LABELS[moment.season]}
-                    </p>
-                ) : null}
-                <p
-                    className={cn(
-                        "leading-tight",
-                        moment.season ? "text-[15px]" : "text-[20px] font-bold",
-                    )}
-                >
-                    {moment.phase}
-                </p>
-            </div>
-        </div>
+                <PhaseIcon moment={props.moment} className="size-5.5" />
+            </span>
+        </span>
     );
 }
 
-function ReadyButton({ moment, ready, onReady }: ClockProps) {
+function RoundSteps(props: FaceProps) {
+    return (
+        <Steps
+            moment={props.moment}
+            current={
+                props.elapsed === null ? undefined : <StepRing {...props} />
+            }
+        />
+    );
+}
+
+const BODY =
+    "rounded-2xl bg-[linear-gradient(#3a6e54,#28503c)] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_3px_0_#1b382a,0_12px_16px_rgba(0,0,0,0.45)]";
+const DISPLAY =
+    "rounded-lg bg-[#f3eedb] px-3 text-[#23352a] shadow-[inset_0_2px_5px_rgba(0,0,0,0.4)]";
+
+/**
+ * The device's key. Once pressed it stays down, and says how many players are
+ * ready.
+ */
+function ReadyKey({
+    moment,
+    ready,
+    onReady,
+    className,
+}: FaceProps & { className: string }) {
     if (moment.round === null) return null;
     return (
         <button
             type="button"
             aria-pressed={ready}
             onClick={onReady}
-            title={
-                ready
-                    ? "Click to undo. The phase ends early once everyone is ready."
-                    : "The phase ends early once everyone is ready."
-            }
+            title={readyTitle(ready)}
             className={cn(
-                "flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-white",
+                "flex cursor-pointer items-center justify-center gap-1 rounded-lg text-center text-[14px] leading-tight font-bold outline-none focus-visible:ring-2 focus-visible:ring-white",
                 ready
-                    ? "bg-[#2f5d46] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)]"
-                    : "bg-[#f7f4ea] text-[#23352a] shadow-[0_3px_0_#2f5d46] ring-2 ring-[#2f5d46] ring-inset hover:bg-white active:translate-y-0.5 active:shadow-none",
+                    ? "translate-y-[3px] bg-[#a9c78f] text-[#1d3a2a] shadow-[inset_0_2px_5px_rgba(0,0,0,0.4)]"
+                    : "bg-[#f3eedb] text-[#23352a] shadow-[0_4px_0_#b9ae8c] hover:bg-white active:translate-y-[3px] active:shadow-none",
+                className,
             )}
         >
-            {ready ? <Check className="size-4" /> : null}
-            {ready ? "Ready, 7 of 12" : "I'm ready"}
+            {ready ? <Check className="size-4 shrink-0" aria-hidden /> : null}
+            {ready ? (
+                <span className="leading-none">
+                    Ready
+                    <span className="block text-[12px] leading-none font-semibold whitespace-nowrap">
+                        {readyCount(ready)}
+                    </span>
+                </span>
+            ) : (
+                "I'm ready"
+            )}
         </button>
     );
 }
+
+const readyCount = (ready: boolean) => `${ready ? 7 : 6} of 12`;
+
+/**
+ * The Round's steps on a display, with the time and the key under it. The body
+ * shows equally wide all around them, so the key and its edge are together as
+ * high as the time's window.
+ */
+function Device(props: FaceProps) {
+    return (
+        <div className={cn(BODY, "w-max")}>
+            <div className={cn(DISPLAY, "w-[256px] pt-2 pb-1.5")}>
+                <div className="mb-1 flex items-baseline justify-between">
+                    <p className="text-[19px] leading-none font-bold">
+                        {roundName(props.moment)}
+                    </p>
+                    <p className="text-[14px] leading-none">
+                        {phaseName(props.moment)}
+                    </p>
+                </div>
+                <RoundSteps {...props} />
+            </div>
+            {props.moment.round !== null ? (
+                <div className="mt-2.5 flex gap-2.5">
+                    <div
+                        className={cn(
+                            DISPLAY,
+                            "flex h-10 flex-1 items-center justify-center",
+                        )}
+                    >
+                        <TimeLeft {...props} />
+                    </div>
+                    <ReadyKey {...props} className="h-9 flex-1 text-[15px]" />
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/**
+ * The device once something is open, in one line. The Round lies on a light
+ * panel, and the green body with the time and the key lies on top of its end.
+ */
+function DeviceLine(props: FaceProps) {
+    const { moment } = props;
+    const timed = props.elapsed !== null;
+    return (
+        <div className="flex h-12 w-max rounded-xl shadow-[0_6px_12px_rgba(0,0,0,0.45)]">
+            <div
+                className={cn(
+                    "flex items-center gap-2.5 bg-[#f3eedb] pl-3 text-[#23352a] shadow-[0_3px_0_#b9ae8c]",
+                    // It goes on under the green body, whose corners show it.
+                    timed ? "-mr-4 rounded-l-xl pr-7.5" : "rounded-xl pr-4",
+                )}
+            >
+                {timed ? (
+                    // Scaled down from 48 px, without the room it leaves.
+                    <span className="-mx-1.5 scale-[0.75]">
+                        <StepRing {...props} />
+                    </span>
+                ) : (
+                    <PhaseIcon moment={moment} className="size-6" />
+                )}
+                <div>
+                    <p className="text-[16px] leading-none font-bold">
+                        {roundName(moment)}
+                    </p>
+                    <p className="mt-0.5 text-[13px] leading-none whitespace-nowrap">
+                        {phaseName(moment)}
+                    </p>
+                </div>
+            </div>
+            {timed ? (
+                <div className="relative flex gap-1.5 rounded-xl bg-[linear-gradient(#3a6e54,#28503c)] p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_3px_0_#1b382a,-2px_1px_5px_rgba(0,0,0,0.35)]">
+                    <div className={cn(DISPLAY, "flex items-center px-2")}>
+                        <TimeLeft {...props} size={TIME_IN_LINE} />
+                    </div>
+                    <ReadyKey {...props} className="h-8 w-[88px]" />
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+const readyTitle = (ready: boolean) =>
+    ready
+        ? "Click to undo. The phase ends early once everyone is ready."
+        : "The phase ends early once everyone is ready.";
 
 function News({
     news,

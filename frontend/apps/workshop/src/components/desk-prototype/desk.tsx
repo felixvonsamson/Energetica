@@ -87,6 +87,7 @@ import {
     type SheetVariant,
     START_SHEET,
 } from "@/components/desk-prototype/price-sheet";
+import { Wood } from "@/components/desk-prototype/wood/wood";
 import { type NavPosition, useNavAt } from "@/components/nav-prototype/use-nav";
 import { NOW_PULSE_KEYFRAMES } from "@/components/nav-prototype/variant-d";
 import {
@@ -681,6 +682,7 @@ export function Desk({
         >
             <style>{KEYFRAMES}</style>
             <link rel="stylesheet" href={NEWS_FONTS} />
+            <Wood />
             <div
                 className={cn(
                     "pointer-events-none absolute inset-0",
