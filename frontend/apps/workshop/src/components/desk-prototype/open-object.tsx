@@ -22,6 +22,7 @@ import {
 } from "react";
 
 import {
+    isNews,
     type ObjectId,
     OBJECTS,
     type Pose,
@@ -58,6 +59,8 @@ export interface OpenItem {
     closing: Frame | null;
     /** Where it was picked up from. */
     from: Pose;
+    /** Taken out of the open archive, where it goes back to (#1596). */
+    filed?: boolean;
 }
 
 export function OpenObject({
@@ -105,7 +108,7 @@ export function OpenObject({
     const { left: restLeft, top, width, height } = frame;
     const name = OBJECTS[id].name;
     const [faceWidth, faceHeight] = OBJECTS[id].face;
-    const folds = id === "newspaper" || id === "oldnews";
+    const folds = isNews(id);
     /** The brochure opens like a book: its cover is the right-hand page. */
     const opens = id === "brochure";
 
@@ -362,7 +365,7 @@ export function OpenObject({
                             </>
                         )}
                         <EdgeButton
-                            label={`Put down (${OBJECTS[id].key.toUpperCase()})`}
+                            label={`Put down (${OBJECTS[id].key.toUpperCase() || "Esc"})`}
                             onClick={onPutDown}
                         >
                             <X className="size-5" />

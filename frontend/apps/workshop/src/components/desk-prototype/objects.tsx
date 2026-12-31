@@ -31,11 +31,16 @@ import {
     CardsContents,
 } from "@/components/desk-prototype/facility-objects";
 import { MarketPrices } from "@/components/desk-prototype/market-prices";
-import type {
-    CardsVariant,
-    MoneyVariant,
-    Moment,
-    ObjectId,
+import {
+    type CardsVariant,
+    isNews,
+    isPast,
+    kindOf,
+    type MoneyVariant,
+    type Moment,
+    type ObjectId,
+    type PastId,
+    roundOf,
 } from "@/components/desk-prototype/model";
 import {
     PriceSheet,
@@ -47,7 +52,8 @@ import type { NavTab } from "@/components/nav-prototype/nav-model";
 import { TabContent } from "@/components/nav-prototype/tab-content";
 import type { Nav } from "@/components/nav-prototype/use-nav";
 import { SliderRow } from "@/components/nav-prototype/variant-d";
-import { RecapForRound } from "@/components/recap-view";
+import { RecapNewspaper } from "@/components/recap-newspaper";
+import { useWorkshopRecap } from "@/hooks/use-workshop";
 import type { ApiSchema } from "@/types/api-helpers";
 
 export type Facility = ApiSchema<"WorkshopFacilityOut">;
@@ -74,6 +80,8 @@ export interface Game {
     ballot: "yes" | "no" | "abstain" | null;
     answerLoan: (answer: Game["loan"]) => void;
     answerBallot: (answer: Game["ballot"]) => void;
+    /** What the player answered in past Rounds. */
+    pastAnswers: Partial<Record<ObjectId, string>>;
     ready: boolean;
     sheetVariant: SheetVariant;
     sheet: SheetState;
@@ -113,7 +121,11 @@ export const BALLOT_WORDS = {
 };
 
 /** What an answered paper says, or null while it waits or never needs one. */
-export function answerOf(game: Game, id: ObjectId): string | null {
+export function answerOf(
+    game: Pick<Game, "loan" | "ballot" | "pastAnswers">,
+    id: ObjectId,
+): string | null {
+    if (isPast(id)) return game.pastAnswers[id] ?? null;
     if (id === "loan") return game.loan && LOAN_WORDS[game.loan];
     if (id === "ballot") return game.ballot && BALLOT_WORDS[game.ballot];
     return null;
@@ -136,14 +148,17 @@ export function Face({
     /** On the way to or from the desk: the selection's cards fly alone. */
     flying?: boolean;
 }) {
+    if (isPast(id) && kindOf(id) !== "newspaper")
+        return id === "ballot4" ? (
+            <BallotFace title="Vote: higher carbon tax" />
+        ) : (
+            <Face id={kindOf(id)} game={game} />
+        );
     switch (id) {
         case "tablet":
             return <TabletFace game={game} />;
         case "accounts":
             return <AccountsFace moment={game.moment.id} />;
-        case "newspaper":
-        case "oldnews":
-            return <FrontPage />;
         case "welcome":
             return (
                 <div className="flex size-full flex-col justify-between rounded-[3px] border-[5px] border-[#f7f4ea] bg-[#2f5d46] p-2.5 text-[#f7f4ea]">
@@ -192,19 +207,7 @@ export function Face({
                 </Paper>
             );
         case "ballot":
-            return (
-                <Paper title="Vote: carbon tax">
-                    <Lines count={4} className="mt-3" />
-                    <div className="mt-4 space-y-2 text-[13px] font-semibold">
-                        {["Yes", "No"].map((word) => (
-                            <p key={word} className="flex items-center gap-2">
-                                <span className="size-3.5 rounded-[2px] border-2 border-current" />
-                                {word}
-                            </p>
-                        ))}
-                    </div>
-                </Paper>
-            );
+            return <BallotFace title="Vote: carbon tax" />;
         case "prices":
             return (
                 <Paper title="Your prices" note="Spring, per MWh">
@@ -228,7 +231,47 @@ export function Face({
                     </ul>
                 </Paper>
             );
+        default:
+            return <FrontPage round={roundOf(id, game.moment)} />;
     }
+}
+
+function BallotFace({ title }: { title: string }) {
+    return (
+        <Paper title={title}>
+            <Lines count={4} className="mt-3" />
+            <div className="mt-4 space-y-2 text-[13px] font-semibold">
+                {["Yes", "No"].map((word) => (
+                    <p key={word} className="flex items-center gap-2">
+                        <span className="size-3.5 rounded-[2px] border-2 border-current" />
+                        {word}
+                    </p>
+                ))}
+            </div>
+        </Paper>
+    );
+}
+
+/**
+ * Fake: the demo Run only has the Recap of Round 1, so every Round's newspaper
+ * has its articles, under the right Round number.
+ */
+function News({ round }: { round: number }) {
+    const { data } = useWorkshopRecap(1);
+    if (!data) return null;
+    return (
+        <RecapNewspaper
+            recap={{
+                ...data,
+                round_count: Math.max(6, data.round_count),
+                round,
+                year_ahead: data.year_ahead && {
+                    ...data.year_ahead,
+                    round: round + 1,
+                },
+            }}
+        />
+    );
 }
 
 /** The brochure's cover: a green band, a photo and a heavy condensed title. */
@@ -597,7 +640,7 @@ export function MiniCard({
  * page, laid out at its open width and scaled down to the face's width, with
  * the fold along the bottom edge.
  */
-function FrontPage() {
+function FrontPage({ round }: { round: number }) {
     const outer = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(0);
     useLayoutEffect(() => {
@@ -619,7 +662,7 @@ function FrontPage() {
                 className="pointer-events-none absolute top-0 left-0 origin-top-left [&>div]:shadow-none!"
                 style={{ width: PAPER_WIDTH, transform: `scale(${scale})` }}
             >
-                <RecapForRound round={1} />
+                <News round={round} />
             </div>
             {/* The fold: the paper curves away under itself. */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-linear-to-b from-transparent to-black/25" />
@@ -633,20 +676,53 @@ const PAPER_WIDTH = 900;
 
 /* -------------------------------------------------------------- picked up */
 
+/** An answered loan offer or ballot of a past Round: only to read. */
+function PastPaper({ id, game }: { id: PastId; game: Game }) {
+    const loan = kindOf(id) === "loan";
+    return (
+        <div className="space-y-4 px-7 pb-7 text-[15px] leading-snug">
+            <Title>
+                {loan
+                    ? "Loan offer"
+                    : id === "ballot4"
+                      ? "Vote: higher carbon tax"
+                      : "Vote: carbon tax"}
+            </Title>
+            <p>Round {roundOf(id, game.moment)}</p>
+            {loan ? (
+                <p>
+                    Get{" "}
+                    <b>
+                        <Money amount={LOAN.amount} />
+                    </b>{" "}
+                    now, and pay back{" "}
+                    <b>
+                        <Money amount={LOAN.payment} />
+                    </b>{" "}
+                    at the start of each of the next {LOAN.count} Rounds.
+                </p>
+            ) : (
+                <p>
+                    The facilitator proposes a carbon tax of{" "}
+                    <b>{id === "ballot4" ? 100 : 50}</b> per tonne of CO₂. The
+                    money is shared equally among all players.
+                </p>
+            )}
+            <div className="flex justify-end pt-2">
+                <Stamp>{answerOf(game, id)}</Stamp>
+            </div>
+        </div>
+    );
+}
+
 export function Contents({ id, game }: { id: ObjectId; game: Game }) {
+    if (isPast(id) && kindOf(id) !== "newspaper")
+        return <PastPaper id={id} game={game} />;
     switch (id) {
         case "tablet":
             return <TabletContents game={game} />;
         case "accounts":
             return <AccountsContents moment={game.moment.id} />;
-        case "newspaper":
-        case "oldnews":
-            return (
-                // Cancels the report's own frame: the object is the paper.
-                <div className="[&>div]:shadow-none!">
-                    <RecapForRound round={1} />
-                </div>
-            );
         case "welcome":
             return (
                 <div className="space-y-3 px-8 pb-8 text-[16px] leading-snug">
@@ -757,17 +833,22 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
             );
         case "prices":
             return <PriceSheet game={game} />;
+        default:
+            return (
+                // Cancels the report's own frame: the object is the paper.
+                <div className="[&>div]:shadow-none!">
+                    <News round={roundOf(id, game.moment)} />
+                </div>
+            );
     }
 }
 
 /** The material of the object itself, behind its contents. */
 export function panelClass(id: ObjectId): string {
+    if (isNews(id)) return "bg-white text-neutral-900";
     switch (id) {
         case "tablet":
             return TABLET_OPEN;
-        case "newspaper":
-        case "oldnews":
-            return "bg-white text-neutral-900";
         case "welcome":
             return "rounded-[4px] border-[10px] border-[#f7f4ea] bg-[#2f5d46] text-[#f7f4ea]";
         case "brochure":

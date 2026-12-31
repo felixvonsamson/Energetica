@@ -23,10 +23,26 @@ interface ObjectSpec {
     open: readonly [number, number];
 }
 
+/**
+ * PROTOTYPE (#1596): the papers of past Rounds, oldest first, as they came to
+ * the desk. A newspaper belongs to the Round it reports on, which is printed on
+ * it, although it comes out at the start of the next one.
+ */
+const PAST = [
+    "loan1",
+    "news1",
+    "loan2",
+    "ballot2",
+    "news2",
+    "news3",
+    "ballot4",
+] as const;
+export type PastId = (typeof PAST)[number];
+
 export type ObjectId =
+    | PastId
     | "tablet"
     | "newspaper"
-    | "oldnews"
     | "welcome"
     | "brochure"
     | "cards"
@@ -36,17 +52,11 @@ export type ObjectId =
     | "prices"
     | "accounts";
 
-export const OBJECTS: Record<ObjectId, ObjectSpec> = {
+const PRESENT: Record<Exclude<ObjectId, PastId>, ObjectSpec> = {
     tablet: { name: "Tablet", key: "t", face: [330, 232], open: [860, 700] },
     newspaper: {
         name: "Newspaper",
         key: "n",
-        face: [270, 190],
-        open: [900, 900],
-    },
-    oldnews: {
-        name: "Last Round's newspaper",
-        key: "o",
         face: [270, 190],
         open: [900, 900],
     },
@@ -79,6 +89,40 @@ export const OBJECTS: Record<ObjectId, ObjectSpec> = {
         open: [1180, 800],
     },
 };
+
+export const isPast = (id: ObjectId): id is PastId =>
+    (PAST as readonly ObjectId[]).includes(id);
+/** What a past paper was while its Round was running. */
+export const kindOf = (id: PastId) =>
+    id.startsWith("news")
+        ? ("newspaper" as const)
+        : id.startsWith("loan")
+          ? ("loan" as const)
+          : ("ballot" as const);
+export const isNews = (id: ObjectId) =>
+    id === "newspaper" || (isPast(id) && kindOf(id) === "newspaper");
+const pastRound = (id: PastId) => Number(id.at(-1));
+
+export const OBJECTS = {
+    ...PRESENT,
+    ...Object.fromEntries(
+        PAST.map((id) => {
+            const spec = PRESENT[kindOf(id)];
+            return [
+                id,
+                {
+                    ...spec,
+                    name: `Round ${pastRound(id)} ${spec.name.toLowerCase()}`,
+                    // Only what is current has a key of its own.
+                    key: "",
+                },
+            ];
+        }),
+    ),
+} as Record<ObjectId, ObjectSpec>;
+
+/** The key that opens and closes the archive. */
+export const ARCHIVE_KEY = "o";
 
 /**
  * The three ways (#1573) to show the brochure, the hand and the fleet: A puts
@@ -139,7 +183,8 @@ export type MomentId =
     | "r2-invest"
     | "r2-prices"
     | "r2-autumn"
-    | "r3-invest";
+    | "r3-invest"
+    | "r5-invest";
 
 export interface Moment {
     id: MomentId;
@@ -200,6 +245,7 @@ export const MOMENTS: readonly Moment[] = [
             "tablet",
             "accounts",
             "welcome",
+            "loan1",
             "newspaper",
             "brochure",
             "cards",
@@ -223,6 +269,9 @@ export const MOMENTS: readonly Moment[] = [
             "tablet",
             "accounts",
             "welcome",
+            "loan1",
+            "loan2",
+            "ballot2",
             "newspaper",
             "brochure",
             "cards",
@@ -245,6 +294,9 @@ export const MOMENTS: readonly Moment[] = [
             "tablet",
             "accounts",
             "welcome",
+            "loan1",
+            "loan2",
+            "ballot2",
             "newspaper",
             "brochure",
             "cards",
@@ -266,12 +318,14 @@ export const MOMENTS: readonly Moment[] = [
             "tablet",
             "accounts",
             "welcome",
-            "oldnews",
+            "loan1",
+            "news1",
+            "loan2",
+            "ballot2",
             "newspaper",
             "brochure",
             "cards",
             "budget",
-            "loan",
         ],
         news: {
             title: "Round 3 has started",
@@ -279,7 +333,56 @@ export const MOMENTS: readonly Moment[] = [
             points: ["newspaper"],
         },
     },
+    {
+        // PROTOTYPE (#1596): late in a session, for a full archive.
+        id: "r5-invest",
+        label: "Round 5, investing",
+        round: 5,
+        season: null,
+        phase: "Investment",
+        objects: [
+            "tablet",
+            "accounts",
+            "welcome",
+            ...PAST,
+            "newspaper",
+            "brochure",
+            "cards",
+            "budget",
+        ],
+        news: {
+            title: "Round 5 has started",
+            body: "A new newspaper is out.",
+            points: ["newspaper"],
+        },
+    },
 ];
+
+/** The Round a paper is filed under; 0 is before the start. */
+export function roundOf(id: ObjectId, moment: Moment): number {
+    if (isPast(id)) return pastRound(id);
+    if (id === "welcome") return 0;
+    const round = moment.round ?? 0;
+    return id === "newspaper" ? round - 1 : round;
+}
+
+/** The papers of `moment` that were over before it began, oldest first. */
+export const pastOf = (moment: Moment): ObjectId[] => [
+    ...((moment.round ?? 0) >= 2 ? (["welcome"] as const) : []),
+    ...moment.objects.filter(isPast),
+];
+
+/** What a paper on the desk in `before` is called in the next moment. */
+export function becomes(id: ObjectId, before: Moment, next: Moment): ObjectId {
+    if (next.objects.includes(id) && roundOf(id, before) === roundOf(id, next))
+        return id;
+    return (
+        PAST.find(
+            (past) =>
+                kindOf(past) === id && pastRound(past) === roundOf(id, before),
+        ) ?? id
+    );
+}
 
 export interface Stage {
     width: number;
@@ -302,7 +405,7 @@ type Place = readonly [number, number, number, number?];
  * inbox holds what the phase asks of the player, the fleet tray holds their
  * facilities, and the archive holds what is over.
  */
-const PLACES: Record<ObjectId, Place> = {
+const PLACES: Record<Exclude<ObjectId, PastId>, Place> = {
     // The top row leaves the top left to the clock.
     tablet: [83, 29, 1],
     newspaper: [56.5, 29, -1],
@@ -313,7 +416,6 @@ const PLACES: Record<ObjectId, Place> = {
     prices: [77.5, 70, 0],
     cards: [38.6, 80.5, 0],
     welcome: [7.5, 77, -5, 0.8],
-    oldnews: [12, 84, 3, 0.7],
     // Under the clock, by the archive: a record, like the archive.
     accounts: [10.5, 41, -2],
 };
@@ -329,7 +431,7 @@ export function deskPose(
     stage: Stage,
     answered: boolean,
 ): Pose {
-    let place = PLACES[id];
+    let place: Place = isPast(id) ? [12, 84, 3, 0.7] : PLACES[id];
     // Choosing facilities is a decision, so the brochure is in the inbox while
     // the player can buy. Otherwise it is there to read.
     if (id === "brochure" && moment.phase !== "Investment")
@@ -437,15 +539,24 @@ const PILE = [
 ] as const;
 const PILE_SIZE: Partial<Record<ObjectId, number>> = {
     newspaper: 0.62,
-    oldnews: 0.62,
     welcome: 0.8,
 };
+/** The archive's middle, in % of the desk. */
+const PILE_AT = { x: 8.5, y: 80 };
+
+/** How many papers the pile shows. The open archive (#1596) shows them all. */
+export const PILE_SHOWS = PILE.length;
+/** The bottom middle of the archive's button, just above the pile. */
+export const archiveButtonAt = (stage: Stage) => ({
+    x: (PILE_AT.x / 100) * stage.width,
+    y: (PILE_AT.y / 100) * stage.height - 112 * fitOf(stage),
+});
 
 export interface ArcPlace extends Pose {
     region: "centre" | "arc" | "archive";
     /** What lies on top of what. */
     z: number;
-    /** Under the pile's three papers, where it cannot be reached (#1596). */
+    /** Under the pile's three papers, only reached from the open archive. */
     buried: boolean;
 }
 
@@ -520,12 +631,12 @@ export function arcPlaces(
         // A paper keeps its place in the pile while others land on it.
         const spot = PILE[index % PILE.length]!;
         places[id] = {
-            x: 0.085 * stage.width + spot.x * fit,
-            y: 0.8 * stage.height + spot.y * fit,
+            x: (PILE_AT.x / 100) * stage.width + spot.x * fit,
+            y: (PILE_AT.y / 100) * stage.height + spot.y * fit,
             rotate: spot.rotate,
-            scale: fit * (PILE_SIZE[id] ?? 0.7),
+            scale: fit * (PILE_SIZE[isPast(id) ? kindOf(id) : id] ?? 0.7),
             region: "archive",
-            z: 1 + index,
+            z: fromTop >= PILE.length ? 0 : 1 + PILE.length - fromTop,
             buried: fromTop >= PILE.length,
         };
     });

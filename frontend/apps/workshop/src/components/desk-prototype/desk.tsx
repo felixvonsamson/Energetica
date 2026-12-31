@@ -24,6 +24,11 @@ import { cn } from "@energetica/ui/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
+    ArchiveButton,
+    type ArchiveState,
+    ArchiveView,
+} from "@/components/desk-prototype/archive";
+import {
     Clock,
     type ClockProps,
     PostIt,
@@ -42,30 +47,39 @@ import {
     type ArcPlace,
     arcPlaces,
     ARCHIVE,
+    ARCHIVE_KEY,
     BAND,
+    becomes,
     type DeskLayout,
     OBJECT_IDS,
     type CardsVariant,
     type MoneyVariant,
+    MOMENTS,
     deskPose,
     fitOf,
     FLEET,
     fleetPeek,
     INBOX,
+    isPast,
+    kindOf,
     type Moment,
     NARROW_BROCHURE,
     type ObjectId,
     OBJECTS,
     OPEN_AREA,
     openSize,
+    pastOf,
+    PILE_SHOWS,
     type Pose,
     POST_IT,
+    roundOf,
     SELECTION_WIDTH,
     type Stage,
     WIDE_BROCHURE,
 } from "@/components/desk-prototype/model";
 import {
     answerOf,
+    BALLOT_WORDS,
     Contents,
     type Counts,
     entries,
@@ -73,6 +87,7 @@ import {
     type FacilityId,
     type Game,
     LOAN,
+    LOAN_WORDS,
     panelClass,
 } from "@/components/desk-prototype/objects";
 import {
@@ -144,7 +159,11 @@ const ARC_MOVE_MS = 650;
 const TO_READ: readonly ObjectId[] = ["welcome", "newspaper"];
 /** A new Round's paper is another paper, not last Round's coming back. */
 const keyOf = (id: ObjectId, moment: Moment) =>
-    id === "newspaper" || id === "loan" ? `${id}-${moment.round}` : id;
+    isPast(id)
+        ? `${kindOf(id)}-${roundOf(id, moment)}`
+        : id === "newspaper" || id === "loan" || id === "ballot"
+          ? `${id}-${roundOf(id, moment)}`
+          : id;
 
 /** Where each open object goes: alone, side by side, or slid aside. */
 function framesOf(
@@ -314,6 +333,10 @@ export function Desk({
     /** The cards are not on the desk: the fleet is at the screen's edge. */
     const edge = layout === "edge";
     const [fleetState, setFleetState] = useState<FleetState>("down");
+    /** All the past papers, over the desk (#1596). */
+    const [archive, setArchive] = useState<ArchiveState>("down");
+    const closeArchive = () =>
+        setArchive((state) => (state === "open" ? "closing" : state));
     const stageRef = useRef<HTMLDivElement>(null);
     const [stage, setStage] = useState<Stage | null>(null);
     useLayoutEffect(() => {
@@ -382,20 +405,20 @@ export function Desk({
     // The arc (#1595). What is over, oldest first: papers join it as they are
     // put down, once they are read or answered.
     const [read, setRead] = useState<ObjectId[]>([]);
+    const longOver = pastOf(moment);
     const over = items.filter(
         ({ id, closing }) =>
             closing !== null &&
             !read.includes(id) &&
+            !longOver.includes(id) &&
             (TO_READ.includes(id) || answerOf(game, id) !== null),
     );
     if (over.length > 0) setRead([...read, ...over.map(({ id }) => id)]);
-    // From Round 2 on, the welcome card has been read long ago.
-    const longOver: ObjectId[] =
-        (moment.round ?? 0) >= 2 ? ["welcome", "oldnews"] : [];
-    const archived = [
-        ...longOver,
-        ...read.filter((id) => !longOver.includes(id)),
-    ];
+    // `read` keeps the order papers were put down in, also over the Rounds.
+    // Papers from before the player's first moment here lie under those.
+    const archived = [...longOver.filter((id) => !read.includes(id)), ...read];
+    /** The pile shows the last few; past that, a button opens them all. */
+    const filed = arc && archived.length > PILE_SHOWS;
     /** Papers of the last phase, on their way off the desk. */
     const [leaving, setLeaving] = useState<
         { id: ObjectId; key: string; place: ArcPlace }[]
@@ -414,38 +437,56 @@ export function Desk({
         const lastPlaces = arcPlaces(
             seenMoment,
             stage ?? DEFAULT_STAGE,
-            read,
+            archived,
             edge,
         );
+        const onDesk = moment.objects.map((id) => keyOf(id, moment));
         setLeaving(
             arc
                 ? seenMoment.objects.flatMap((id) => {
                       const place = lastPlaces[id];
                       return place?.region === "centre" &&
-                          !moment.objects.includes(id) &&
+                          // An unanswered paper goes to the archive instead.
+                          !onDesk.includes(keyOf(id, seenMoment)) &&
                           !items.some((item) => item.id === id)
                           ? [{ id, key: keyOf(id, seenMoment), place }]
                           : [];
                   })
                 : [],
         );
+        // The next moment keeps the pile's order, with whatever is over now on
+        // top. A jump back in the prototype's bar starts the pile again.
+        const forward =
+            MOMENTS.findIndex((m) => m.id === moment.id) ===
+            MOMENTS.findIndex((m) => m.id === seenMoment.id) + 1;
+        const kept = read
+            .map((id) => becomes(id, seenMoment, moment))
+            .filter((id) => moment.objects.includes(id));
+        const before = pastOf(seenMoment);
         setRead(
-            read.filter(
-                (id) =>
-                    (id === "welcome" && moment.round !== null) ||
-                    (id === "newspaper" && moment.round === seenMoment.round),
-            ),
+            forward
+                ? [
+                      ...before.filter((id) => !kept.includes(id)),
+                      ...kept,
+                      ...pastOf(moment).filter(
+                          (id) => !kept.includes(id) && !before.includes(id),
+                      ),
+                  ]
+                : [],
         );
-        const kept = items.filter((item) => moment.objects.includes(item.id));
-        const shared = kept.length > 1 || kept.some((item) => item.aside);
+        const open = items
+            .filter((item) => moment.objects.includes(item.id))
+            .map((item) => ({ ...item, filed: false }));
+        const shared = open.length > 1 || open.some((item) => item.aside);
         const left =
             selecting && shared
-                ? kept.filter((item) => item.id !== "brochure")
-                : kept;
+                ? open.filter((item) => item.id !== "brochure")
+                : open;
         setItems(left.length === 1 ? left.map(alone) : left);
         setNewsFor(moment.news ? moment.id : null);
         setPointing(false);
         setFleetState("down");
+        setArchive("down");
     }
 
     const poseOf = (id: ObjectId): Pose =>
@@ -475,6 +516,8 @@ export function Desk({
 
     function slide(id: ObjectId, side: Side | null) {
         if (selecting && id === "brochure" && side) return;
+        // Something to put next to it is picked up from the desk.
+        if (side) closeArchive();
         setItems(
             items.map((item) => {
                 if (item.closing) return item;
@@ -494,6 +537,7 @@ export function Desk({
     function openBeside(id: ObjectId, from: ObjectId) {
         if (edge && id === "cards") return setFleetState("open");
         if (active.some((item) => item.id === id)) return;
+        closeArchive();
         const source = items.find((item) => item.id === from);
         const before = items.find((item) => item.id === id);
         const newSide: Side = poseOf(id).x < poseOf(from).x ? "left" : "right";
@@ -517,12 +561,16 @@ export function Desk({
         ]);
     }
 
-    function pickUp(id: ObjectId) {
+    /** `shelf` is its place in the open archive, if it is taken from there. */
+    function pickUp(id: ObjectId, shelf?: Pose) {
         if (moment.news?.points.includes(id)) {
             setNewsFor(null);
             setPointing(false);
         }
         if (active.some((item) => item.id === id)) return slide(id, null);
+        // Alone, it goes back to the archive, which stays open behind it.
+        const filed = shelf !== undefined && !aside;
+        if (!filed) closeArchive();
         // While the player can buy, the brochure and the cards come together,
         // unless something else is waiting at the side.
         if (
@@ -593,9 +641,16 @@ export function Desk({
                 side,
                 aside: false,
                 closing: null,
-                from: before?.from ?? poseOf(id),
+                from: shelf ?? before?.from ?? poseOf(id),
+                filed,
             },
         ]);
+    }
+
+    /** Puts down what is open, but not what waits at a side. */
+    function openArchive() {
+        putDown((item) => !item.aside);
+        setArchive("open");
     }
 
     useKeys((event) => {
@@ -605,7 +660,11 @@ export function Desk({
                 setFleetState("closing");
             return;
         }
-        if (event.key === "Escape") return putDown(() => true);
+        // One layer at a time: the paper, then the archive behind it.
+        if (event.key === "Escape")
+            return archive === "open" && !blocked
+                ? closeArchive()
+                : putDown(() => true);
         const last = active.at(-1);
         if (event.shiftKey && last && event.key.startsWith("Arrow")) {
             const side: Side | null =
@@ -622,6 +681,13 @@ export function Desk({
             return slide(target.id, side);
         }
         if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key.toLowerCase() === ARCHIVE_KEY && filed) {
+            if (archive === "open") {
+                putDown((item) => !item.aside);
+                closeArchive();
+            } else openArchive();
+            return;
+        }
         const id = moment.objects.find(
             (candidate) => OBJECTS[candidate].key === event.key.toLowerCase(),
         );
@@ -696,7 +762,14 @@ export function Desk({
 
             {stage ? (
                 // Out of reach of the keyboard too while the desk is dimmed.
-                <div inert={blocked}>
+                <div inert={blocked || archive === "open"}>
+                    {filed ? (
+                        <ArchiveButton
+                            stage={stage}
+                            count={archived.length}
+                            onOpen={openArchive}
+                        />
+                    ) : null}
                     {shown.map(({ id, key, place, gone }, index) => {
                         const item = items.find((other) => other.id === id);
                         return (
@@ -749,6 +822,21 @@ export function Desk({
                 )}
             />
 
+            {stage && archive !== "down" ? (
+                <ArchiveView
+                    game={game}
+                    stage={stage}
+                    papers={archived}
+                    away={items.map((item) => item.id)}
+                    closing={archive === "closing"}
+                    covered={blocked}
+                    onPick={pickUp}
+                    onUncover={() => putDown(() => true)}
+                    onClose={closeArchive}
+                    onClosed={() => setArchive("down")}
+                />
+            ) : null}
+
             {stage
                 ? items.map((item) => {
                       const frame = item.closing ?? frames[item.id];
@@ -759,7 +847,11 @@ export function Desk({
                               item={item}
                               frame={frame}
                               stage={stage}
-                              home={poseOf(item.id)}
+                              home={
+                                  item.filed && archive === "open"
+                                      ? item.from
+                                      : poseOf(item.id)
+                              }
                               zIndex={
                                   item.closing
                                       ? 99
@@ -834,7 +926,7 @@ export function Desk({
                 phaseStart={phaseStart}
                 ready={game.ready}
                 onReady={game.toggleReady}
-                compact={compact || fleetState !== "down"}
+                compact={compact || fleetState !== "down" || archive === "open"}
                 announcing={newsFor === moment.id}
                 onPoint={setPointing}
                 onDismissNews={() => setNewsFor(null)}
@@ -1143,9 +1235,11 @@ function DeskObject({
                 }}
             >
                 {pointedAt ? `Click the ${name.toLowerCase()}, or press` : name}
-                <kbd className="rounded bg-white/20 px-1.5 font-sans uppercase">
-                    {key}
-                </kbd>
+                {key ? (
+                    <kbd className="rounded bg-white/20 px-1.5 font-sans uppercase">
+                        {key}
+                    </kbd>
+                ) : null}
             </span>
         </button>
     );
@@ -1209,6 +1303,15 @@ function useKeys(handler: (event: KeyboardEvent) => void) {
     }, []);
 }
 
+/** Fake: the answers in Rounds the player did not go through here. */
+const PAST_ANSWERS: Game["pastAnswers"] = {
+    loan1: LOAN_WORDS.declined,
+    // As in the Accounts. There is one loan per game, so no offers after it.
+    loan2: LOAN_WORDS.taken,
+    ballot2: BALLOT_WORDS.yes,
+    ballot4: BALLOT_WORDS.no,
+};
+
 /** Fake game state: the player's answers are kept here, never sent. */
 function useGame(
     moment: Moment,
@@ -1244,6 +1347,7 @@ function useGame(
     const [hand, setHand] = useState<Counts>(startingHand(moment, busy));
     const [loan, setLoan] = useState<Game["loan"]>(null);
     const [ballot, setBallot] = useState<Game["ballot"]>(null);
+    const [pastAnswers, setPastAnswers] = useState(PAST_ANSWERS);
     const [ready, setReady] = useState(false);
     const [sheet, setSheet] = useState<SheetState>(START_SHEET);
     // The demo Run does not buy the hand, so the prototype adds it to the fleet.
@@ -1259,9 +1363,21 @@ function useGame(
         setSeenBusy(busy);
         setHand(startingHand(moment, busy));
     }
-    const [seen, setSeen] = useState(moment.id);
+    const [lastMoment, setLastMoment] = useState(moment);
+    const seen = lastMoment.id;
     if (seen !== moment.id) {
-        setSeen(moment.id);
+        setLastMoment(moment);
+        // The answers go to the archive with their papers.
+        if (lastMoment.phase === "Investment")
+            setPastAnswers({
+                ...pastAnswers,
+                [`loan${lastMoment.round}`]: loan
+                    ? LOAN_WORDS[loan]
+                    : "Not answered",
+                [`ballot${lastMoment.round}`]: ballot
+                    ? BALLOT_WORDS[ballot]
+                    : "Not answered",
+            });
         if (seen === "r2-invest" && moment.id === "r2-prices") {
             setBought(hand);
             setJoining(hand);
@@ -1329,6 +1445,7 @@ function useGame(
             setLoan(answer);
             if (!loanOnBudget) onAnswered("loan");
         },
+        pastAnswers,
         answerBallot: (answer) => {
             setBallot(answer);
             onAnswered("ballot");

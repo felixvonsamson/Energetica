@@ -140,7 +140,7 @@ const PRICE: Record<Season, number> = {
     autumn: 1.05,
     winter: 1.3,
 };
-const ROUND_PRICE = [1, 1, 1.08, 1.15, 1.2];
+const ROUND_PRICE = [1, 1, 1.08, 1.15, 1.2, 1.2];
 
 interface RoundPlan {
     investments: { facility: FacilityId; count: number; cost: number }[];
@@ -173,6 +173,12 @@ const PLAN: Record<number, RoundPlan> = {
         payment: { n: 1, of: 2, principal: 25_000_000, interest: 10_000_000 },
         carbonTax: true,
     },
+    4: {
+        investments: [],
+        payment: { n: 2, of: 2, principal: 25_000_000, interest: 10_000_000 },
+        carbonTax: true,
+    },
+    5: { investments: [], carbonTax: true },
 };
 const OPENING_CASH = 100_000_000;
 
@@ -364,6 +370,7 @@ const LIVE: Record<
     "r2-prices": { round: 2, settled: 0, invested: true },
     "r2-autumn": { round: 2, settled: 2, invested: true },
     "r3-invest": { round: 3, settled: 0, invested: false },
+    "r5-invest": { round: 5, settled: 0, invested: false },
 };
 
 interface RoundAccounts {
