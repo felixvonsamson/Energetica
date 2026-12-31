@@ -6,9 +6,9 @@
  * The bar only holds what is still open. Choices already decided are fixed
  * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
  * the money as a strip by the clock, the fleet at the screen's edge (#1619),
- * the Accounts' dividers on the right (#1593), the loan as its own letter, and
- * a dimmed desk behind open objects (#1575). Earlier variants are in the
- * branch's history.
+ * the brochure as a long page (#1602), the Accounts' dividers on the right
+ * (#1593), the loan as its own letter, and a dimmed desk behind open objects
+ * (#1575). Earlier variants are in the branch's history.
  *
  * It renders outside the Workshop shell, since the desk replaces the top bar,
  * the timeline and the side panel.
@@ -25,18 +25,12 @@ import {
     MarketSettingsContext,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
-import {
-    BROCHURE_MODES,
-    type BrochureMode,
-    MOMENTS,
-} from "@/components/desk-prototype/model";
+import { MOMENTS } from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
 interface Search {
     moment?: string;
-    /** How the brochure shows more than fits on the screen (#1602). */
-    brochure?: BrochureMode;
     /** "many" tests the brochure with 15 facilities instead of the Run's. */
     facilities?: "many";
 }
@@ -49,7 +43,6 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     staticData: { title: "Desk prototype" },
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
-        brochure: search.brochure === "pages" ? "pages" : undefined,
         facilities: search.facilities === "many" ? "many" : undefined,
     }),
 });
@@ -85,7 +78,6 @@ function DeskPrototype() {
         };
     }, [momentIndex]);
     const reduced = useSystemReducedMotion();
-    const brochureMode = search.brochure ?? "scroll";
     const many = search.facilities === "many";
 
     const [phaseStart, setPhaseStart] = useState(() => Date.now());
@@ -135,7 +127,6 @@ function DeskPrototype() {
                             variant="A"
                             sheetVariant="C"
                             busy={many}
-                            brochureMode={brochureMode}
                             loanOnBudget={false}
                             budgetOnTop
                             phaseOver={phaseOver}
@@ -161,23 +152,6 @@ function DeskPrototype() {
                                             End the phase
                                         </BarButton>
                                     ) : null}
-                                </BarGroup>
-                                <BarGroup label="Brochure">
-                                    {(
-                                        Object.keys(
-                                            BROCHURE_MODES,
-                                        ) as BrochureMode[]
-                                    ).map((mode) => (
-                                        <BarButton
-                                            key={mode}
-                                            on={mode === brochureMode}
-                                            onClick={() =>
-                                                set({ brochure: mode })
-                                            }
-                                        >
-                                            {BROCHURE_MODES[mode]}
-                                        </BarButton>
-                                    ))}
                                 </BarGroup>
                                 <BarGroup label="Facilities">
                                     <BarButton

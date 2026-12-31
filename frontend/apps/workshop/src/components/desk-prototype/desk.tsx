@@ -54,7 +54,6 @@ import {
     BROCHURE,
     type BrochureLayout,
     brochureLayout,
-    type BrochureMode,
     type DeskLayout,
     OBJECT_IDS,
     type CardsVariant,
@@ -189,7 +188,7 @@ function framesOf(
             id === "tablet" && portrait
                 ? [540, 900]
                 : id === "brochure" && edge
-                  ? [book.width + 2 * book.turner, book.height]
+                  ? [book.width, book.height]
                   : openSize(id, variant, sheet);
         return {
             width: Math.min(width, stage.width - 2 * MARGIN),
@@ -251,16 +250,6 @@ function framesOf(
         const start = (stage.width - widthLeft - widthRight - MARGIN) / 2;
         put(left, start, widthLeft);
         put(right, start + widthLeft + MARGIN, widthRight);
-    }
-    // The tabs beside the brochure are not part of its paper.
-    const paper = brochure && edge ? frames.brochure : undefined;
-    if (brochure && paper) {
-        paper.width = book.width;
-        paper.left = !brochure.aside
-            ? paper.left + book.turner
-            : brochure.side === "left"
-              ? PEEK - book.width
-              : stage.width - PEEK;
     }
     return frames;
 }
@@ -332,7 +321,6 @@ export function Desk({
     phaseOver,
     money,
     layout,
-    brochureMode,
 }: {
     moment: Moment;
     /** When the moment's (fake) timer started. */
@@ -350,8 +338,6 @@ export function Desk({
     phaseOver: boolean;
     money: MoneyVariant;
     layout: DeskLayout;
-    /** How the brochure shows more than fits on the screen (#1602). */
-    brochureMode: BrochureMode;
 }) {
     const arc = layout !== "boxes";
     /** The cards are not on the desk: the fleet is at the screen's edge. */
@@ -401,7 +387,6 @@ export function Desk({
         stage ?? DEFAULT_STAGE,
         CARD,
         base.facilities.filter((facility) => facility.for_sale).length,
-        brochureMode,
         items.some((item) => item.id === "brochure" && item.side !== null),
         selecting,
     );
@@ -430,10 +415,7 @@ export function Desk({
         arc,
         edge,
         openBeside,
-        // Slid aside, it has no tabs: all of it is a handle.
-        brochure: active.some((item) => item.id === "brochure" && item.aside)
-            ? { ...brochure, turner: 0 }
-            : brochure,
+        brochure,
     };
     const aside = active.find((item) => item.aside);
     const compact = active.length > 0;
@@ -913,9 +895,7 @@ export function Desk({
                               face={<Face id={item.id} game={game} flying />}
                               solo={selecting && item.id === "brochure"}
                               scrollEnd={
-                                  edge &&
-                                  item.id === "brochure" &&
-                                  brochureMode === "scroll"
+                                  edge && item.id === "brochure"
                                       ? OPEN_AREA.bottom + fleetPeek(stage)
                                       : undefined
                               }
@@ -950,10 +930,7 @@ export function Desk({
                               closing={item.closing !== null}
                               style={{
                                   left:
-                                      frame.left +
-                                      frame.width +
-                                      brochure.turner +
-                                      SELECTION_GAP,
+                                      frame.left + frame.width + SELECTION_GAP,
                                   top: frame.top,
                                   width: SELECTION_WIDTH,
                                   height:
