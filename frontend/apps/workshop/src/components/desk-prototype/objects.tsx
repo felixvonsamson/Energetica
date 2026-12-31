@@ -10,6 +10,7 @@ import {
     workshopFacilityColor,
     workshopFacilityImages,
 } from "@energetica/facility-cards/lib/workshop-facilities";
+import Logo from "@energetica/ui/assets/simplified_logo.svg?react";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
 import { BarChart3, RotateCw, Table2, Users } from "lucide-react";
@@ -26,12 +27,15 @@ import {
     AccountsContents,
     AccountsFace,
 } from "@/components/desk-prototype/accounts";
+import { Brochure } from "@/components/desk-prototype/brochure";
+import coverImage from "@/components/desk-prototype/brochure-cover.webp";
 import {
     BrochureContents,
     CardsContents,
 } from "@/components/desk-prototype/facility-objects";
 import { MarketPrices } from "@/components/desk-prototype/market-prices";
 import {
+    type BrochureLayout,
     type CardsVariant,
     isNews,
     isPast,
@@ -106,6 +110,8 @@ export interface Game {
     /** How the money reads while the hand fills (#1597). */
     money: MoneyVariant;
     turnTablet: () => void;
+    /** How the open brochure is laid out (#1602). */
+    brochure: BrochureLayout;
 }
 
 export const entries = (counts: Counts) =>
@@ -173,11 +179,11 @@ export function Face({
         case "brochure":
             return game.edge && !flying ? (
                 <div className="relative size-full">
-                    <BrochureCover game={game} />
+                    <BrochureCover />
                     <SelectionOnCover game={game} />
                 </div>
             ) : (
-                <BrochureCover game={game} />
+                <BrochureCover />
             );
         case "cards":
             return <CardsFace game={game} />;
@@ -274,31 +280,34 @@ function News({ round }: { round: number }) {
     );
 }
 
-/** The brochure's cover: a green band, a photo and a heavy condensed title. */
-function BrochureCover({ game }: { game: Game }) {
-    const forSale = game.facilities.filter((f) => f.for_sale).length;
+/**
+ * The brochure's cover: a green band, a photo and a heavy condensed title. It
+ * is the same all game: what changes is inside (#1602).
+ */
+function BrochureCover() {
     return (
         <div className="flex size-full flex-col overflow-hidden rounded-r-[3px] bg-[#f6f5f0] text-[#1f2328] shadow-[inset_7px_0_6px_-5px_rgba(0,0,0,0.35)]">
-            <p className="flex items-baseline justify-between bg-[#2f5d46] px-3 py-1.5 text-white font-['Barlow_Condensed'] text-[17px] leading-none font-extrabold">
+            <p className="flex items-center gap-2 bg-[#2f5d46] px-3 py-2 text-white font-['Barlow_Condensed'] text-[29px] leading-none font-extrabold">
+                <Logo
+                    aria-hidden
+                    className="size-[33px] shrink-0 fill-current"
+                />
                 Gridworks
-                <span className="text-[13px] font-semibold">
-                    Round {game.moment.round ?? 1}
-                </span>
             </p>
             <img
-                src={workshopFacilityImages.onshore_wind_turbine}
+                // Cut out of the landing page's banner.
+                src={coverImage}
                 alt=""
-                className="h-[44%] w-full object-cover"
+                className="h-[40%] w-full object-cover"
             />
             <div className="px-3 pt-2">
                 <p className="font-['Barlow_Condensed'] text-[25px] leading-[0.92] font-extrabold">
                     Power plants and storage
                 </p>
                 <p className="mt-1.5 text-[11px] leading-tight">
-                    {forSale} facilities, with this Round's prices
+                    Time to build the energy portfolio of the future
                 </p>
             </div>
-            <div className="mt-auto h-2.5 bg-[#1f2328]" />
         </div>
     );
 }
@@ -743,7 +752,11 @@ export function Contents({ id, game }: { id: ObjectId; game: Game }) {
                 </div>
             );
         case "brochure":
-            return <BrochureContents game={game} />;
+            return game.variant === "A" ? (
+                <Brochure game={game} />
+            ) : (
+                <BrochureContents game={game} />
+            );
         case "cards":
             return <CardsContents game={game} />;
         case "budget":
@@ -852,7 +865,8 @@ export function panelClass(id: ObjectId): string {
         case "welcome":
             return "rounded-[4px] border-[10px] border-[#f7f4ea] bg-[#2f5d46] text-[#f7f4ea]";
         case "brochure":
-            return "rounded-[3px] bg-[#f6f5f0] text-[#1f2328]";
+            // Its pages are drawn with the contents (#1602).
+            return "text-[#1f2328]";
         case "cards":
             // No panel: the cards are the object.
             return "";

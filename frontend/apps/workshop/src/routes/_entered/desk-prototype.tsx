@@ -1,7 +1,7 @@
 /**
- * PROTOTYPE (#1458, #1575, #1571, #1588, #1593, #1595, #1596, #1597, #1619) —
- * throwaway. The desk as the Workshop's home screen. The bar under the desk is
- * the prototype's, not part of the design; the ` key hides it.
+ * PROTOTYPE (#1458, #1575, #1571, #1588, #1593, #1595, #1596, #1597, #1602,
+ * #1619) — throwaway. The desk as the Workshop's home screen. The bar under the
+ * desk is the prototype's, not part of the design; the ` key hides it.
  *
  * The bar only holds what is still open. Choices already decided are fixed
  * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
@@ -25,12 +25,20 @@ import {
     MarketSettingsContext,
     type TickMode,
 } from "@/components/desk-prototype/market-prices";
-import { MOMENTS } from "@/components/desk-prototype/model";
+import {
+    BROCHURE_MODES,
+    type BrochureMode,
+    MOMENTS,
+} from "@/components/desk-prototype/model";
 import { PricePanelProvider } from "@/contexts/price-panel-context";
 import { useWorkshopSocket } from "@/hooks/use-workshop";
 
 interface Search {
     moment?: string;
+    /** How the brochure shows more than fits on the screen (#1602). */
+    brochure?: BrochureMode;
+    /** "many" tests the brochure with 15 facilities instead of the Run's. */
+    facilities?: "many";
 }
 
 const text = (value: unknown) =>
@@ -41,6 +49,8 @@ export const Route = createFileRoute("/_entered/desk-prototype")({
     staticData: { title: "Desk prototype" },
     validateSearch: (search: Record<string, unknown>): Search => ({
         moment: text(search.moment),
+        brochure: search.brochure === "pages" ? "pages" : undefined,
+        facilities: search.facilities === "many" ? "many" : undefined,
     }),
 });
 
@@ -75,6 +85,8 @@ function DeskPrototype() {
         };
     }, [momentIndex]);
     const reduced = useSystemReducedMotion();
+    const brochureMode = search.brochure ?? "scroll";
+    const many = search.facilities === "many";
 
     const [phaseStart, setPhaseStart] = useState(() => Date.now());
     const [barShown, setBarShown] = useState(true);
@@ -122,7 +134,8 @@ function DeskPrototype() {
                             reduced={reduced}
                             variant="A"
                             sheetVariant="C"
-                            busy={false}
+                            busy={many}
+                            brochureMode={brochureMode}
                             loanOnBudget={false}
                             budgetOnTop
                             phaseOver={phaseOver}
@@ -148,6 +161,41 @@ function DeskPrototype() {
                                             End the phase
                                         </BarButton>
                                     ) : null}
+                                </BarGroup>
+                                <BarGroup label="Brochure">
+                                    {(
+                                        Object.keys(
+                                            BROCHURE_MODES,
+                                        ) as BrochureMode[]
+                                    ).map((mode) => (
+                                        <BarButton
+                                            key={mode}
+                                            on={mode === brochureMode}
+                                            onClick={() =>
+                                                set({ brochure: mode })
+                                            }
+                                        >
+                                            {BROCHURE_MODES[mode]}
+                                        </BarButton>
+                                    ))}
+                                </BarGroup>
+                                <BarGroup label="Facilities">
+                                    <BarButton
+                                        on={!many}
+                                        onClick={() =>
+                                            set({ facilities: undefined })
+                                        }
+                                    >
+                                        This Run
+                                    </BarButton>
+                                    <BarButton
+                                        on={many}
+                                        onClick={() =>
+                                            set({ facilities: "many" })
+                                        }
+                                    >
+                                        15
+                                    </BarButton>
                                 </BarGroup>
                             </div>
                         ) : null}

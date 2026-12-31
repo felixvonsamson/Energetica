@@ -524,12 +524,140 @@ export const fitOf = (stage: Stage) =>
 export const fleetPeek = (stage: Stage) => Math.round(50 * fitOf(stage));
 /** Where the post-it with the tip is stuck, under the clock: [x %, y %, size]. */
 export const POST_IT = [9.5, 44, 0.84] as const;
-/** Without the cards beside it, the brochure shows four facilities a row. */
-export const WIDE_BROCHURE = [1072, 900] as const;
-/** With two facilities a row, on a screen too narrow for four. */
-export const NARROW_BROCHURE = 616;
+
+/**
+ * PROTOTYPE (#1602): two ways to show more facilities than fit on the screen.
+ * With pages, the brochure fits on the screen and its pages turn. As a long
+ * page, it runs off the screen's bottom edge, and scrolling moves the whole
+ * brochure up until its lower border is in view.
+ */
+export type BrochureMode = "pages" | "scroll";
+export const BROCHURE_MODES: Record<BrochureMode, string> = {
+    scroll: "Long page",
+    pages: "Pages",
+};
+
+/** The measures of the open brochure, in px. */
+export const BROCHURE = {
+    /** The room above it for its handle, which is not part of the paper. */
+    handle: 42,
+    header: 66,
+    /** Under the last row. */
+    foot: 30,
+    /** The tabs at its sides that turn the pages, when there are more. */
+    turner: 64,
+    side: 30,
+    gapX: 18,
+    gapY: 16,
+    /** The price tag under a card, with the gap between them. */
+    tag: 40,
+};
+
+export interface BrochureLayout {
+    mode: BrochureMode;
+    /** Beside another document, it shows one page instead of two. */
+    onePage: boolean;
+    /** The columns and rows of cards on one page. */
+    cols: number;
+    rows: number;
+    /** The size of the cards, 1 being the real card. */
+    zoom: number;
+    /** The room each tab beside it takes, or 0 without tabs. */
+    turner: number;
+    width: number;
+    height: number;
+}
+
+/**
+ * At most two cards side by side on a page: three made the brochure too wide.
+ * The most cards that fit while they stay readable, then the largest they can
+ * be. `card` is the real card's size.
+ */
+export function brochureLayout(
+    stage: Stage,
+    card: { width: number; height: number },
+    count: number,
+    mode: BrochureMode,
+    onePage: boolean,
+    /** The selection lies beside it. */
+    selecting: boolean,
+    turner = 0,
+): BrochureLayout {
+    const { handle, header, foot, side, gapX, gapY, tag } = BROCHURE;
+    const pages = onePage ? 1 : 2;
+    const roomX =
+        (stage.width -
+            24 -
+            2 * turner -
+            (selecting ? SELECTION_WIDTH + SELECTION_GAP : 0)) /
+        pages;
+    const roomY =
+        stage.height -
+        OPEN_AREA.top -
+        handle -
+        OPEN_AREA.bottom -
+        fleetPeek(stage);
+    const smallest = 0.8;
+    const largest = mode === "scroll" || onePage ? 0.9 : 1;
+    const options = [2, 1].flatMap((cols) =>
+        (mode === "scroll" ? [0] : [2, 1]).map((rows) => {
+            const byWidth =
+                (roomX - 2 * side - (cols - 1) * gapX) / cols / card.width;
+            const byHeight =
+                rows === 0
+                    ? largest
+                    : ((roomY - header - foot - (rows - 1) * gapY) / rows -
+                          tag) /
+                      card.height;
+            return { cols, rows, zoom: Math.min(largest, byWidth, byHeight) };
+        }),
+    );
+    const readable = options.filter(({ zoom }) => zoom >= smallest);
+    const { cols, rows, zoom } =
+        readable.length > 0
+            ? readable.reduce((best, option) =>
+                  option.cols * Math.max(1, option.rows) >
+                  best.cols * Math.max(1, best.rows)
+                      ? option
+                      : best,
+              )
+            : options.reduce((best, option) =>
+                  option.zoom > best.zoom ? option : best,
+              );
+    // Not everything fits: again, with room for the tabs.
+    if (rows > 0 && turner === 0 && cols * rows * pages < count)
+        return brochureLayout(
+            stage,
+            card,
+            count,
+            mode,
+            onePage,
+            selecting,
+            BROCHURE.turner,
+        );
+    const shownRows = rows || Math.max(1, Math.ceil(count / (cols * pages)));
+    return {
+        mode,
+        onePage,
+        cols,
+        rows: shownRows,
+        zoom,
+        turner,
+        width:
+            pages *
+            Math.round(cols * card.width * zoom + (cols - 1) * gapX + 2 * side),
+        height: Math.round(
+            header +
+                shownRows * (card.height * zoom + tag) +
+                (shownRows - 1) * gapY +
+                foot,
+        ),
+    };
+}
 /** The room for the selection beside the brochure. */
-export const SELECTION_WIDTH = 172;
+export const SELECTION_WIDTH = 250;
+/** Between the brochure and the selection, clear of the paper's edges. */
+export const SELECTION_GAP = 30;
 
 /** The archive's pile, oldest first, in px at 1280x720. */
 const PILE = [

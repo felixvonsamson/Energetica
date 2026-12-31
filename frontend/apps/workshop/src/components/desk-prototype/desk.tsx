@@ -34,6 +34,7 @@ import {
     PostIt,
 } from "@/components/desk-prototype/clock";
 import {
+    CARD,
     HeldMoney,
     SelectionColumn,
     TopBudget,
@@ -50,6 +51,10 @@ import {
     ARCHIVE_KEY,
     BAND,
     becomes,
+    BROCHURE,
+    type BrochureLayout,
+    brochureLayout,
+    type BrochureMode,
     type DeskLayout,
     OBJECT_IDS,
     type CardsVariant,
@@ -63,7 +68,6 @@ import {
     isPast,
     kindOf,
     type Moment,
-    NARROW_BROCHURE,
     type ObjectId,
     OBJECTS,
     OPEN_AREA,
@@ -73,9 +77,9 @@ import {
     type Pose,
     POST_IT,
     roundOf,
+    SELECTION_GAP,
     SELECTION_WIDTH,
     type Stage,
-    WIDE_BROCHURE,
 } from "@/components/desk-prototype/model";
 import {
     answerOf,
@@ -175,6 +179,7 @@ function framesOf(
     edge: boolean,
     /** The selection lies beside the brochure. */
     selecting: boolean,
+    book: BrochureLayout,
 ): Partial<Record<ObjectId, Frame>> {
     // Open objects end above the tops of the fleet's cards.
     const bottom = OPEN_AREA.bottom + (edge ? fleetPeek(stage) : 0);
@@ -184,27 +189,22 @@ function framesOf(
             id === "tablet" && portrait
                 ? [540, 900]
                 : id === "brochure" && edge
-                  ? WIDE_BROCHURE
+                  ? [book.width + 2 * book.turner, book.height]
                   : openSize(id, variant, sheet);
         return {
             width: Math.min(width, stage.width - 2 * MARGIN),
-            height: Math.min(height, room),
+            height: id === "brochure" && edge ? height : Math.min(height, room),
         };
     });
     const frames: Partial<Record<ObjectId, Frame>> = {};
     if (selecting && active.length === 1 && active[0]!.id === "brochure") {
-        const beside = SELECTION_WIDTH + MARGIN;
-        const available = stage.width - 2 * MARGIN - beside;
-        const width =
-            available >= WIDE_BROCHURE[0]
-                ? WIDE_BROCHURE[0]
-                : Math.min(available, NARROW_BROCHURE);
+        const beside = SELECTION_WIDTH + SELECTION_GAP;
         return {
             brochure: {
-                left: (stage.width - width - beside) / 2,
-                top: OPEN_AREA.top,
-                width,
-                height: room,
+                left: (stage.width - book.width - beside) / 2,
+                top: bookTop(book, room),
+                width: book.width,
+                height: book.height,
             },
         };
     }
@@ -215,7 +215,10 @@ function framesOf(
         const height = sizes[index]!.height;
         frames[active[index]!.id] = {
             left,
-            top: OPEN_AREA.top + (room - height) / 2,
+            top:
+                edge && active[index]!.id === "brochure"
+                    ? bookTop(book, room)
+                    : OPEN_AREA.top + (room - height) / 2,
             width,
             height,
         };
@@ -239,16 +242,34 @@ function framesOf(
         let widthLeft = sizes[left]!.width;
         let widthRight = sizes[right]!.width;
         if (widthLeft + widthRight > available) {
-            if (widthRight <= NARROW) widthLeft = available - widthRight;
-            else if (widthLeft <= NARROW) widthRight = available - widthLeft;
+            const keeps = (index: number, width: number) =>
+                width <= NARROW || (edge && active[index]!.id === "brochure");
+            if (keeps(right, widthRight)) widthLeft = available - widthRight;
+            else if (keeps(left, widthLeft)) widthRight = available - widthLeft;
             else widthLeft = widthRight = available / 2;
         }
         const start = (stage.width - widthLeft - widthRight - MARGIN) / 2;
         put(left, start, widthLeft);
         put(right, start + widthLeft + MARGIN, widthRight);
     }
+    // The tabs beside the brochure are not part of its paper.
+    const paper = brochure && edge ? frames.brochure : undefined;
+    if (brochure && paper) {
+        paper.width = book.width;
+        paper.left = !brochure.aside
+            ? paper.left + book.turner
+            : brochure.side === "left"
+              ? PEEK - book.width
+              : stage.width - PEEK;
+    }
     return frames;
 }
+
+/** In the middle under its handle, or from the top down if it is too tall. */
+const bookTop = (book: BrochureLayout, room: number) =>
+    OPEN_AREA.top +
+    BROCHURE.handle +
+    Math.max(0, (room - BROCHURE.handle - book.height) / 2);
 
 /** The brochure and the cards, open together. */
 function pairFrames(
@@ -311,6 +332,7 @@ export function Desk({
     phaseOver,
     money,
     layout,
+    brochureMode,
 }: {
     moment: Moment;
     /** When the moment's (fake) timer started. */
@@ -328,6 +350,8 @@ export function Desk({
     phaseOver: boolean;
     money: MoneyVariant;
     layout: DeskLayout;
+    /** How the brochure shows more than fits on the screen (#1602). */
+    brochureMode: BrochureMode;
 }) {
     const arc = layout !== "boxes";
     /** The cards are not on the desk: the fleet is at the screen's edge. */
@@ -372,6 +396,15 @@ export function Desk({
     const [pointing, setPointing] = useState(false);
 
     const active = items.filter((item) => item.closing === null);
+    // One page as soon as it shares the screen, also on its way down.
+    const brochure = brochureLayout(
+        stage ?? DEFAULT_STAGE,
+        CARD,
+        base.facilities.filter((facility) => facility.for_sale).length,
+        brochureMode,
+        items.some((item) => item.id === "brochure" && item.side !== null),
+        selecting,
+    );
     const frames = framesOf(
         active,
         stage ?? DEFAULT_STAGE,
@@ -380,6 +413,7 @@ export function Desk({
         sheetVariant,
         edge,
         selecting,
+        brochure,
     );
     const paired =
         active.some((item) => item.id === "brochure") &&
@@ -396,6 +430,10 @@ export function Desk({
         arc,
         edge,
         openBeside,
+        // Slid aside, it has no tabs: all of it is a handle.
+        brochure: active.some((item) => item.id === "brochure" && item.aside)
+            ? { ...brochure, turner: 0 }
+            : brochure,
     };
     const aside = active.find((item) => item.aside);
     const compact = active.length > 0;
@@ -740,6 +778,15 @@ export function Desk({
     return (
         <div
             ref={stageRef}
+            // The long brochure also scrolls with the pointer beside it.
+            onWheel={(event) => {
+                const target = event.target as HTMLElement;
+                if (target.closest("[role=dialog]") || fleetState !== "down")
+                    return;
+                event.currentTarget
+                    .querySelector("[data-desk-scroller]")
+                    ?.scrollBy(0, event.deltaY);
+            }}
             className={cn(
                 "relative min-h-0 flex-1 overflow-hidden bg-[#86a07a] select-none dark:bg-[#22332a]",
                 reduced &&
@@ -865,6 +912,13 @@ export function Desk({
                               className={panelClass(item.id)}
                               face={<Face id={item.id} game={game} flying />}
                               solo={selecting && item.id === "brochure"}
+                              scrollEnd={
+                                  edge &&
+                                  item.id === "brochure" &&
+                                  brochureMode === "scroll"
+                                      ? OPEN_AREA.bottom + fleetPeek(stage)
+                                      : undefined
+                              }
                               onSlide={(side) => slide(item.id, side)}
                               onPutDown={() =>
                                   putDown((other) => other.id === item.id)
@@ -895,10 +949,18 @@ export function Desk({
                               game={game}
                               closing={item.closing !== null}
                               style={{
-                                  left: frame.left + frame.width + MARGIN,
+                                  left:
+                                      frame.left +
+                                      frame.width +
+                                      brochure.turner +
+                                      SELECTION_GAP,
                                   top: frame.top,
                                   width: SELECTION_WIDTH,
-                                  height: frame.height,
+                                  height:
+                                      (stage ?? DEFAULT_STAGE).height -
+                                      frame.top -
+                                      OPEN_AREA.bottom -
+                                      fleetPeek(stage ?? DEFAULT_STAGE),
                               }}
                           />
                       );
@@ -1329,6 +1391,7 @@ function useGame(
     | "openBeside"
     | "arc"
     | "edge"
+    | "brochure"
 > & {
     toggleReady: () => void;
 } {

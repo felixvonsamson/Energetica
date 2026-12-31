@@ -24,7 +24,9 @@ import {
 import {
     isNews,
     type ObjectId,
+    BROCHURE,
     OBJECTS,
+    OPEN_AREA,
     type Pose,
     type Stage,
 } from "@/components/desk-prototype/model";
@@ -76,6 +78,7 @@ export function OpenObject({
     bare = false,
     headless = false,
     solo = false,
+    scrollEnd,
     onSlide,
     onPutDown,
     onClosed,
@@ -97,6 +100,11 @@ export function OpenObject({
     headless?: boolean;
     /** It cannot share the screen, so it cannot be slid aside. */
     solo?: boolean;
+    /**
+     * Set when it may be taller than the screen (#1602): the whole object then
+     * scrolls over the desk, and this much room is left under it at the end.
+     */
+    scrollEnd?: number;
     /** To a side, or back to the middle. */
     onSlide: (side: Side | null) => void;
     onPutDown: () => void;
@@ -110,13 +118,16 @@ export function OpenObject({
     const [faceWidth, faceHeight] = OBJECTS[id].face;
     const folds = isNews(id);
     /** The brochure opens like a book: its cover is the right-hand page. */
-    const opens = id === "brochure";
+    const book = id === "brochure";
+    /** Beside another document it shows one page, so nothing unfolds. */
+    const opens = book && item.side === null;
 
     // While dragging, only this component renders, not the contents.
     const [dragLeft, setDragLeft] = useState<number | null>(null);
     const grab = useRef<{ pointer: number; left: number } | null>(null);
     const left = dragLeft ?? restLeft;
 
+    const scroller = useRef<HTMLDivElement>(null);
     const flier = useRef<HTMLDivElement>(null);
     const faceRef = useRef<HTMLDivElement>(null);
     const sheet = useRef<HTMLDivElement>(null);
@@ -135,7 +146,10 @@ export function OpenObject({
             (restLeft + width / 2) -
             (opens ? (width / 4) * scaleX : 0);
         const y =
-            pose.y - (top + height / 2) + (folds ? (height / 4) * scaleY : 0);
+            pose.y -
+            (top + height / 2) +
+            (folds ? (height / 4) * scaleY : 0) +
+            (scroller.current?.scrollTop ?? 0);
         return `translate(${x}px, ${y}px) rotate(${pose.rotate}deg) scale(${scaleX}, ${scaleY})`;
     }
 
@@ -202,8 +216,12 @@ export function OpenObject({
 
     /** The newspaper's lower half swings down, or back up, as it flies. */
     function unfold(folding: boolean) {
-        const half = opens ? "inset(0 0 0 50%)" : "inset(0 0 50% 0)";
-        const whole = opens ? "inset(0 0 0 0%)" : "inset(0 0 0% 0)";
+        const half = opens
+            ? "inset(-60px -60px -60px 50%)"
+            : "inset(0 0 50% 0)";
+        const whole = opens
+            ? "inset(-60px -60px -60px -60px)"
+            : "inset(0 0 0% 0)";
         const options = {
             duration: FLIGHT_MS,
             fill: "both" as const,
@@ -300,14 +318,58 @@ export function OpenObject({
         },
     };
 
-    return (
+    const handle = (
+        <div
+            {...dragHandlers}
+            className={cn(
+                "relative flex h-10 shrink-0 touch-none items-center justify-end gap-1 px-2",
+                !solo && "cursor-grab active:cursor-grabbing",
+                bare
+                    ? "pointer-events-auto mb-2 ml-auto w-52 rounded-full bg-[#23352a] text-[#f7f4ea]"
+                    : null,
+                headless ? "hidden" : null,
+                bare && closing ? "invisible" : null,
+                // On the desk above the brochure, not on its paper.
+                book &&
+                    "pointer-events-auto h-9 rounded-full bg-[#23352a] text-[#f7f4ea] shadow-[0_2px_6px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-chrome_420ms_both]",
+                book && (solo ? "px-0.5" : "w-72"),
+                book && closing ? "invisible" : null,
+            )}
+        >
+            {solo ? null : (
+                <>
+                    <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
+                    <EdgeButton
+                        label="Keep on the left, and pick up something to put next to it (Shift ←)"
+                        onClick={() => onSlide("left")}
+                    >
+                        <PanelLeft className="size-4.5" />
+                    </EdgeButton>
+                    <EdgeButton
+                        label="Keep on the right, and pick up something to put next to it (Shift →)"
+                        onClick={() => onSlide("right")}
+                    >
+                        <PanelRight className="size-4.5" />
+                    </EdgeButton>
+                </>
+            )}
+            <EdgeButton
+                label={`Put down (${OBJECTS[id].key.toUpperCase() || "Esc"})`}
+                onClick={onPutDown}
+            >
+                <X className="size-5" />
+            </EdgeButton>
+        </div>
+    );
+
+    const object = (
         <div
             className="pointer-events-none absolute left-0"
             style={{
                 top,
                 width,
                 height,
-                zIndex,
+                zIndex: scrollEnd === undefined ? zIndex : undefined,
                 transform: `translateX(${left}px)`,
                 transition:
                     dragLeft !== null || reduced
@@ -329,52 +391,17 @@ export function OpenObject({
                     ref={sheet}
                     className={cn(
                         "flex size-full flex-col",
-                        bare
+                        bare || book
                             ? null
                             : "shadow-[0_2px_4px_rgba(0,0,0,0.3),0_22px_50px_rgba(0,0,0,0.45)]",
                         className,
                     )}
                 >
-                    <div
-                        {...dragHandlers}
-                        className={cn(
-                            "relative flex h-10 shrink-0 touch-none items-center justify-end gap-1 px-2",
-                            !solo && "cursor-grab active:cursor-grabbing",
-                            bare
-                                ? "pointer-events-auto mb-2 ml-auto w-52 rounded-full bg-[#23352a] text-[#f7f4ea]"
-                                : null,
-                            headless ? "hidden" : null,
-                            bare && closing ? "invisible" : null,
-                        )}
-                    >
-                        {solo ? null : (
-                            <>
-                                <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
-                                <EdgeButton
-                                    label="Keep on the left, and pick up something to put next to it (Shift ←)"
-                                    onClick={() => onSlide("left")}
-                                >
-                                    <PanelLeft className="size-4.5" />
-                                </EdgeButton>
-                                <EdgeButton
-                                    label="Keep on the right, and pick up something to put next to it (Shift →)"
-                                    onClick={() => onSlide("right")}
-                                >
-                                    <PanelRight className="size-4.5" />
-                                </EdgeButton>
-                            </>
-                        )}
-                        <EdgeButton
-                            label={`Put down (${OBJECTS[id].key.toUpperCase() || "Esc"})`}
-                            onClick={onPutDown}
-                        >
-                            <X className="size-5" />
-                        </EdgeButton>
-                    </div>
+                    {book ? null : handle}
                     <div
                         className={cn(
                             "min-h-0 flex-1",
-                            id === "tablet" || id === "accounts" || bare
+                            id === "tablet" || id === "accounts" || bare || book
                                 ? null
                                 : "overflow-auto",
                         )}
@@ -385,11 +412,23 @@ export function OpenObject({
                     </div>
                 </div>
 
+                {book ? (
+                    <div
+                        className="pointer-events-none absolute right-0 bottom-0 z-10"
+                        style={{ top: -BROCHURE.handle }}
+                    >
+                        {/* Stays in reach while the long page scrolls. */}
+                        <div className="sticky" style={{ top: OPEN_AREA.top }}>
+                            {handle}
+                        </div>
+                    </div>
+                ) : null}
+
                 {opens ? (
                     <div
                         ref={flap}
                         aria-hidden
-                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 origin-right bg-[linear-gradient(90deg,#f6f5f0_75%,#dad6ca)] opacity-0"
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 origin-right bg-[linear-gradient(90deg,#f4eedd_75%,#dcd2b8)] opacity-0"
                     />
                 ) : null}
                 {folds ? (
@@ -442,6 +481,23 @@ export function OpenObject({
                     </button>
                 ) : null}
             </div>
+        </div>
+    );
+
+    if (scrollEnd === undefined) return object;
+    return (
+        <div
+            ref={scroller}
+            data-desk-scroller
+            className="pointer-events-none absolute inset-0 scroll-pt-28 scroll-pb-24 overflow-x-hidden overflow-y-auto [scrollbar-width:none]"
+            style={{ zIndex }}
+        >
+            {object}
+            <div
+                aria-hidden
+                className="absolute w-px"
+                style={{ top: top + height, height: scrollEnd }}
+            />
         </div>
     );
 }

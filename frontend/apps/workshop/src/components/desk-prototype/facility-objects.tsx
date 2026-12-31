@@ -74,7 +74,7 @@ const PILE_ROOM = 140;
 
 const byId = (game: Game, id: FacilityId) =>
     game.facilities.find((facility) => facility.id === id);
-const isInvesting = (game: Game) =>
+export const isInvesting = (game: Game) =>
     game.moment.phase === "Investment" && !game.ready;
 
 /* ---------------------------------------------------------------- a card */
@@ -104,7 +104,8 @@ export function Card({
     return (
         <div
             data-card
-            className="perspective-[1200px]"
+            // White on the desk, where the shared card is cream.
+            className="perspective-[1200px] not-dark:[&_.bg-amber-50]:bg-white"
             style={{ width: CARD.width * zoom }}
         >
             <div
@@ -539,66 +540,19 @@ function RowLabel({
 export function BrochureContents({ game }: { game: Game }) {
     const forSale = game.facilities.filter((facility) => facility.for_sale);
     const investing = game.moment.phase === "Investment";
-    const round = game.moment.round ?? 1;
-    if (game.variant !== "A")
-        return (
-            <div className="flex h-full flex-col">
-                <div className="flex shrink-0 items-center justify-between gap-4 px-6 pb-3">
-                    <Title>Power plants and storage</Title>
-                    {investing ? <BudgetSlip game={game} /> : null}
-                </div>
-                <div className="min-h-0 flex-1">
-                    {game.variant === "B" ? (
-                        <CardColumns game={game} forSale={forSale} />
-                    ) : (
-                        <CardTable game={game} forSale={forSale} />
-                    )}
-                </div>
-            </div>
-        );
+    // Variant A, the one that was chosen, is in brochure.tsx (#1602).
     return (
-        <div className="relative h-full">
-            {/* The fold between the two pages. */}
-            <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 z-10 bg-[linear-gradient(90deg,transparent_calc(50%-22px),rgba(0,0,0,0.07)_calc(50%-6px),rgba(0,0,0,0.2)_50%,rgba(0,0,0,0.06)_calc(50%+6px),transparent_calc(50%+22px))]"
-            />
-            <div className="@container h-full overflow-auto">
-                <header className="grid grid-cols-2 gap-x-[52px] px-4 font-['Barlow_Condensed']">
-                    <div className="border-b-[3px] border-[#1f2328] pb-1.5">
-                        <p className="w-max bg-[#2f5d46] px-1.5 text-[15px] leading-snug font-extrabold text-white">
-                            Gridworks
-                        </p>
-                        <h2 className="mt-1 text-[28px] leading-[0.95] font-extrabold">
-                            Power plants and storage
-                        </h2>
-                    </div>
-                    <div className="flex flex-col justify-end border-b-[3px] border-[#1f2328] pb-1.5">
-                        {!game.budgetOnTop && investing ? (
-                            <BudgetSlip game={game} />
-                        ) : (
-                            <p className="text-right text-[17px] leading-tight font-semibold">
-                                Prices for Round {round}
-                            </p>
-                        )}
-                    </div>
-                </header>
-                {isInvesting(game) ? null : (
-                    <p className="px-4 pt-2 text-[14px] font-semibold">
-                        {investing
-                            ? "This selection is bought."
-                            : "You can buy in the next Investment phase."}
-                    </p>
+        <div className="flex h-full flex-col">
+            <div className="flex shrink-0 items-center justify-between gap-4 px-6 pb-3">
+                <Title>Power plants and storage</Title>
+                {investing ? <BudgetSlip game={game} /> : null}
+            </div>
+            <div className="min-h-0 flex-1">
+                {game.variant === "B" ? (
+                    <CardColumns game={game} forSale={forSale} />
+                ) : (
+                    <CardTable game={game} forSale={forSale} />
                 )}
-                <div className="grid grid-cols-[240px_240px] justify-center gap-x-[52px] gap-y-5 px-4 pt-4 pb-8 @[1050px]:grid-cols-[repeat(4,240px)] @[1050px]:gap-x-6 @[1050px]:px-2">
-                    {forSale.map((facility) => (
-                        <CatalogCard
-                            key={facility.id}
-                            game={game}
-                            facility={facility}
-                        />
-                    ))}
-                </div>
             </div>
         </div>
     );
@@ -617,9 +571,17 @@ export function SelectionColumn({
     game: Game;
     /** The brochure is being put down, and the cards with it. */
     closing: boolean;
-    style: CSSProperties;
+    style: CSSProperties & { height: number };
 }) {
     const cards = entries(game.hand);
+    // It never scrolls: with many facilities selected, the rows get lower.
+    const gap = cards.length > 5 ? 8 : 14;
+    const rowHeight = Math.min(
+        124,
+        (style.height - 42 + gap) / Math.max(1, cards.length) - gap,
+    );
+    const zoom = rowHeight / 124;
+    const small = zoom < 0.85;
     const minis = useRef(new Map<string, HTMLDivElement>());
     useLayoutEffect(() => {
         for (const [id, element] of minis.current)
@@ -654,19 +616,14 @@ export function SelectionColumn({
                     Click a facility in the brochure to select it
                 </p>
             ) : null}
-            <div
-                className={cn(
-                    "flex min-h-0 flex-col gap-3",
-                    // Would cut off the cards on their way to the desk.
-                    cards.length > 4 && !closing && "overflow-y-auto",
-                )}
-            >
+            <div className="flex min-h-0 flex-1 flex-col" style={{ gap }}>
                 {cards.map(([id, count]) => {
                     const facility = byId(game, id);
                     return (
                         <div
                             key={id}
-                            className="pointer-events-auto flex shrink-0 gap-2.5"
+                            className="pointer-events-auto flex shrink-0"
+                            style={{ height: rowHeight }}
                         >
                             <div
                                 ref={(element) => {
@@ -674,28 +631,46 @@ export function SelectionColumn({
                                     else minis.current.delete(id);
                                 }}
                                 data-hand-target={id}
-                                className="relative z-10 h-[124px] w-[88px] shrink-0"
+                                className="relative z-10 shrink-0"
+                                style={{ width: 88 * zoom, height: rowHeight }}
                             >
-                                <MiniCard
-                                    id={id}
-                                    count={count}
-                                    corner
-                                    faceDown={game.ready}
-                                    style={{ left: 0, top: 0 }}
-                                />
+                                <div style={{ zoom }}>
+                                    <MiniCard
+                                        id={id}
+                                        // Too small to read on a small card.
+                                        count={small ? 1 : count}
+                                        corner
+                                        faceDown={game.ready}
+                                        style={{ left: 0, top: 0 }}
+                                    />
+                                </div>
                             </div>
                             <div
                                 className={cn(
-                                    "-ml-3.5 flex min-w-0 flex-1 flex-col items-start rounded-r-lg bg-[#23352a] py-1.5 pr-1 pl-3 text-[14px] leading-tight",
+                                    "-ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-r-lg bg-[#23352a] pr-2 pl-5 text-[15px] leading-tight",
                                     chrome,
                                 )}
                             >
-                                <p className="font-semibold">
-                                    {facility?.name}
-                                </p>
-                                <p className="mt-0.5 tabular-nums">
-                                    <Money amount={cardCost(game, id, count)} />
-                                </p>
+                                <div className="min-w-0 flex-1">
+                                    <p
+                                        className={cn(
+                                            "font-semibold",
+                                            rowHeight < 64 && "truncate",
+                                        )}
+                                    >
+                                        {facility?.name}
+                                    </p>
+                                    <p className="mt-0.5 flex items-center gap-2 tabular-nums">
+                                        {small && count > 1 ? (
+                                            <span className="rounded bg-[#fbfaf5] px-1 text-[14px] font-bold text-[#23352a]">
+                                                ×{count}
+                                            </span>
+                                        ) : null}
+                                        <Money
+                                            amount={cardCost(game, id, count)}
+                                        />
+                                    </p>
+                                </div>
                                 {game.ready ? null : (
                                     <button
                                         type="button"
@@ -705,7 +680,8 @@ export function SelectionColumn({
                                             flyBack(id, game.reduced);
                                             game.changeHand(id, -1);
                                         }}
-                                        className="mt-auto flex size-9 cursor-pointer items-center justify-center rounded-md bg-[#fbfaf5] text-[#23352a] shadow-[0_2px_4px_rgba(0,0,0,0.4)] outline-none hover:bg-[#b3261e] hover:text-white focus-visible:ring-2 focus-visible:ring-white"
+                                        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md bg-[#fbfaf5] text-[#23352a] shadow-[0_2px_4px_rgba(0,0,0,0.4)] outline-none hover:bg-[#b3261e] hover:text-white focus-visible:ring-2 focus-visible:ring-white"
+                                        style={{ maxHeight: rowHeight - 6 }}
                                     >
                                         <Trash2 className="size-4.5" />
                                     </button>
@@ -725,7 +701,15 @@ export function SelectionColumn({
  * turn over on hover to say "Click to add" and the counts, but the hand and the
  * fleet beside the brochure already show the counts.
  */
-function CatalogCard({ game, facility }: { game: Game; facility: Facility }) {
+export function CatalogCard({
+    game,
+    facility,
+    zoom = 1,
+}: {
+    game: Game;
+    facility: Facility;
+    zoom?: number;
+}) {
     const { id } = facility;
     const canAdd = isInvesting(game) && refusal(game, facility) === null;
     return (
@@ -748,7 +732,7 @@ function CatalogCard({ game, facility }: { game: Game; facility: Facility }) {
                         "cursor-pointer hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.3)] active:translate-y-0",
                 )}
             >
-                <Card game={game} id={id} />
+                <Card game={game} id={id} zoom={zoom} />
             </div>
             <AddTag
                 game={game}
