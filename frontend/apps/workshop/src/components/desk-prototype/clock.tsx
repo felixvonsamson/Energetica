@@ -251,8 +251,9 @@ const DISPLAY =
     "rounded-lg bg-[#f3eedb] px-3 text-[#23352a] shadow-[inset_0_2px_5px_rgba(0,0,0,0.4)]";
 
 /**
- * The device's key. Once pressed it stays down, and says how many players are
- * ready.
+ * The device's key. Once pressed it stays down until the player takes it back.
+ * It does not say how many others are ready: only the facilitator will see
+ * that, and they decide when the phase ends (#1600).
  */
 function ReadyKey({
     moment,
@@ -276,21 +277,10 @@ function ReadyKey({
             )}
         >
             {ready ? <Check className="size-4 shrink-0" aria-hidden /> : null}
-            {ready ? (
-                <span className="leading-none">
-                    Ready
-                    <span className="block text-[12px] leading-none font-semibold whitespace-nowrap">
-                        {readyCount(ready)}
-                    </span>
-                </span>
-            ) : (
-                "I'm ready"
-            )}
+            {ready ? "Ready" : "I'm ready"}
         </button>
     );
 }
-
-const readyCount = (ready: boolean) => `${ready ? 7 : 6} of 12`;
 
 /**
  * The Round's steps on a display, with the time and the key under it. The body
@@ -375,8 +365,8 @@ function DeviceLine(props: FaceProps) {
 
 const readyTitle = (ready: boolean) =>
     ready
-        ? "Click to undo. The phase ends early once everyone is ready."
-        : "The phase ends early once everyone is ready.";
+        ? "Click to undo. The facilitator decides when to move on."
+        : "Tell the facilitator you are done. They decide when to move on.";
 
 function News({
     news,
