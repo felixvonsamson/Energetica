@@ -23,14 +23,7 @@ import {
     DropdownMenuTrigger,
 } from "@energetica/ui/components/dropdown-menu";
 import { cn } from "@energetica/ui/lib/utils";
-import {
-    ArrowDown,
-    ArrowLeft,
-    ArrowUp,
-    Check,
-    ChevronDown,
-    Equal,
-} from "lucide-react";
+import { ArrowLeft, Check, ChevronDown } from "lucide-react";
 import {
     createContext,
     type ReactNode,
@@ -322,22 +315,52 @@ interface MarketView {
     time: Time;
     present: (type: TypeMarket, slot: number) => Present[];
     flashes: Record<string, number>;
+    /** Which way the last live change went. */
+    moves: Record<string, number>;
 }
 
 const KEYFRAMES = `
-@keyframes mp-flash { from { background-color: color-mix(in oklab, var(--color-warning) 35%, transparent); } to { background-color: transparent; } }
+@keyframes mp-flash { from { background-color: color-mix(in oklab, var(--flash) 38%, transparent); } to { background-color: transparent; } }
 @keyframes mp-now { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 `;
 
-export function MarketPrices({ game }: { game: Game }) {
+export function MarketPrices({
+    game,
+    target,
+    targetKey,
+}: {
+    game: Game;
+    /** The facility type the tablet's search opens; null for all of them. */
+    target?: FacilityId | null;
+    /** Changes with every search. */
+    targetKey: number;
+}) {
     const settings = useContext(MarketSettingsContext);
     const chosen: MarketCase =
         settings.case ?? (game.moment.id === "r2-prices" ? "live" : "between");
     // A new moment starts the fake market again.
-    return <Market key={chosen} game={game} time={TIMES[chosen]} />;
+    return (
+        <Market
+            key={chosen}
+            game={game}
+            time={TIMES[chosen]}
+            target={target}
+            targetKey={targetKey}
+        />
+    );
 }
 
-function Market({ game, time }: { game: Game; time: Time }) {
+function Market({
+    game,
+    time,
+    target,
+    targetKey,
+}: {
+    game: Game;
+    time: Time;
+    target?: FacilityId | null;
+    targetKey: number;
+}) {
     const { ticks } = useContext(MarketSettingsContext);
     const fleetKey = JSON.stringify(game.fleet);
     const types = useMemo(
@@ -350,13 +373,15 @@ function Market({ game, time }: { game: Game; time: Time }) {
     const [live, setLive] = useState<{
         quotes: Record<string, Quote>;
         flashes: Record<string, number>;
-    }>({ quotes: {}, flashes: {} });
+        moves: Record<string, number>;
+    }>({ quotes: {}, flashes: {}, moves: {} });
     useEffect(() => {
         if (!time.live) return;
         const id = setInterval(() => {
             setLive((before) => {
                 const quotes = { ...before.quotes };
                 const flashes = { ...before.flashes };
+                const moves = { ...before.moves };
                 const changes = 1 + Math.floor(Math.random() * 2);
                 for (let i = 0; i < changes; i++) {
                     const candidates = types.filter((t) =>
@@ -387,9 +412,11 @@ function Market({ game, time }: { game: Game; time: Time }) {
                                 ? null
                                 : Math.min(sell - 1, clamp(old.buy * shift())),
                     };
+                    if (sell === old.sell) continue;
                     flashes[key] = (flashes[key] ?? 0) + 1;
+                    moves[key] = sell - old.sell;
                 }
-                return { quotes, flashes };
+                return { quotes, flashes, moves };
             });
         }, 500);
         return () => clearInterval(id);
@@ -399,6 +426,7 @@ function Market({ game, time }: { game: Game; time: Time }) {
         types,
         time,
         flashes: live.flashes,
+        moves: live.moves,
         present: (type, slot) =>
             type.owners.flatMap((owner) => {
                 if (owner.joined > slot) return [];
@@ -427,6 +455,14 @@ function Market({ game, time }: { game: Game; time: Time }) {
 
     const [open, setOpen] = useState<FacilityId | null>(null);
     const [slot, setSlot] = useState<number | null>(null);
+    const [seenTarget, setSeenTarget] = useState(-1);
+    if (seenTarget !== targetKey) {
+        setSeenTarget(targetKey);
+        if (target !== undefined) {
+            setOpen(target);
+            setSlot(null);
+        }
+    }
     const opened = order.find((t) => t.id === open);
 
     if (types.length === 0)
@@ -462,7 +498,7 @@ function Market({ game, time }: { game: Game; time: Time }) {
 function LiveMark({ time, slot }: { time: Time; slot: number }) {
     if (slot !== time.current) return null;
     return time.live ? (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-2 py-0.5 text-[12px] font-semibold text-success">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-card px-2 py-0.5 text-[12px] font-semibold text-success">
             <span className="size-2 rounded-full bg-success motion-safe:animate-[mp-now_1.6s_ease-in-out_infinite]" />
             Live
         </span>
@@ -476,7 +512,11 @@ function LiveMark({ time, slot }: { time: Time; slot: number }) {
 function Swatch({ id, className }: { id: FacilityId; className?: string }) {
     return (
         <span
-            className={cn("size-3 shrink-0 rounded-[3px]", className)}
+            className={cn(
+                // The ring keeps solar's yellow visible on the light cards.
+                "size-3 shrink-0 rounded-[3px] ring-1 ring-foreground/20",
+                className,
+            )}
             style={{ backgroundColor: workshopFacilityColor(id) }}
         />
     );
@@ -499,7 +539,7 @@ function Overview({
 }) {
     const { time } = view;
     const grid = (types: TypeMarket[]) => (
-        <div className="grid grid-cols-2 gap-3 @[640px]:grid-cols-3 @[960px]:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 @[700px]:grid-cols-3 @[960px]:grid-cols-4">
             {types.map((type) => (
                 <TileFace
                     key={type.id}
@@ -657,9 +697,9 @@ function TileFace({
                 ) : null}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-2">
-                    <Swatch id={type.id} />
-                    <span className="min-w-0 truncate text-[14px] leading-tight font-semibold">
+                <span className="flex items-start gap-2">
+                    <Swatch id={type.id} className="mt-0.5" />
+                    <span className="line-clamp-2 min-w-0 text-[14px] leading-tight font-semibold">
                         {type.name}
                     </span>
                 </span>
@@ -668,19 +708,22 @@ function TileFace({
                         Selling left of the line, buying right
                     </span>
                 ) : null}
-                <span className="mt-auto flex flex-col gap-0.5 text-[12px] tabular-nums">
+                <span className="my-auto flex flex-col gap-1 text-[13px] leading-tight">
                     <Figure label="Bids" value={present.length} />
-                    <Figure label="Median" value={Math.round(now)} />
+                    <Figure
+                        label="Median"
+                        value={
+                            <span className={moveColour(change)}>
+                                {Math.round(now)}
+                            </span>
+                        }
+                    />
                     {change !== null ? (
                         <Figure
                             label={`Since Round ${Math.floor(before! / SEASONS.length) + 1}`}
                             value={<Trend change={change} />}
                         />
                     ) : null}
-                    <Figure
-                        label="Low – high"
-                        value={`${sells[0]!} – ${sells.at(-1)!}`}
-                    />
                     {mine ? (
                         <Figure
                             label="Your price"
@@ -714,23 +757,42 @@ function YourMark({
             style={{ left, top: onSheetScale(price) }}
         >
             <span
-                className="block h-2.5 w-3.5 rounded-[2px] border-2 border-card shadow"
+                className="block h-2.5 w-3.5 rounded-[2px] border-[1.5px] border-foreground"
                 style={{ backgroundColor: color }}
             />
         </span>
     );
 }
 
-/** Up, down or level, with how much the median moved. */
+/** A triangle up or down, and by how much a price moved. */
 function Trend({ change }: { change: number }) {
-    const Icon = change > 0 ? ArrowUp : change < 0 ? ArrowDown : Equal;
+    if (change === 0) return <span>same</span>;
     return (
-        <span className="inline-flex items-center gap-0.5">
-            <Icon className="size-3.5" aria-hidden />
-            {change === 0 ? "same" : change > 0 ? `+${change}` : change}
+        <span
+            className={cn("inline-flex items-center gap-1", moveColour(change))}
+        >
+            <svg
+                aria-hidden
+                viewBox="0 0 10 8"
+                className={cn(
+                    "h-2 w-2.5 shrink-0 fill-current",
+                    change < 0 && "rotate-180",
+                )}
+            >
+                <path d="M5 0 10 8H0Z" />
+            </svg>
+            {change > 0 ? `+${change}` : `−${-change}`}
         </span>
     );
 }
+
+/** Green for a price that went up, red for one that went down. */
+const moveColour = (change: number | null) =>
+    change === null || change === 0
+        ? undefined
+        : change > 0
+          ? "text-[var(--up)]"
+          : "text-[var(--down)]";
 
 /** The labels on a tile's scale, as on the price sheet. */
 const FACE_LABELS = [0, 50, 100, 150, 200, 500, CEILING];
@@ -751,7 +813,9 @@ function Figure({
             <span className={strong ? undefined : "text-muted-foreground"}>
                 {label}
             </span>
-            <span className="font-semibold">{value}</span>
+            <span className="font-mono font-medium tracking-tight">
+                {value}
+            </span>
         </span>
     );
 }
@@ -779,7 +843,8 @@ function OpenedTile({
 }) {
     const count = view.present(type, slot).length;
     return (
-        <div className="flex min-h-0 flex-1 flex-col px-4 pt-3 pb-2">
+        // On the cards' own colour: red and green are hard to read on green.
+        <div className="flex min-h-0 flex-1 flex-col bg-card px-4 pt-3 pb-2">
             <div className="flex items-center gap-2">
                 <button
                     type="button"
@@ -809,7 +874,8 @@ function OpenedTile({
             />
             <p className="mt-1 mb-1 text-[12px] text-muted-foreground">
                 {count} {count === 1 ? "owner" : "owners"} · prices per MWh,
-                highest at the top
+                highest at the top. Above, green seasons have a higher median
+                than the one before, red a lower one.
             </p>
             <Detail
                 view={view}
@@ -853,7 +919,12 @@ function TypePicker({
                 </span>
                 <ChevronDown className="-ml-1 size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 group-data-[state=open]:opacity-100" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-60">
+            <DropdownMenuContent
+                align="start"
+                // Outside the tablet in the page, so it needs the app's colours.
+                data-app="prices"
+                className="min-w-60"
+            >
                 {groups.map((group, i) => (
                     <div key={group.title}>
                         {i > 0 ? <DropdownMenuSeparator /> : null}
@@ -1003,12 +1074,22 @@ function History({
                         const q1 = quantile(sells, 0.25);
                         const q3 = quantile(sells, 0.75);
                         const [low, high] = whiskers(sells);
+                        const earlier = (seasons[s - 1] ?? [])
+                            .map((p) => p.quote.sell)
+                            .sort((a, b) => a - b);
+                        const moved =
+                            earlier.length > 0
+                                ? Math.round(median(sells)) -
+                                  Math.round(median(earlier))
+                                : null;
                         const edge = (price: number) =>
                             Math.min(CHART_H - bottom, Math.max(top, y(price)));
                         return (
                             <g
                                 key={s}
-                                className="text-foreground/60"
+                                className={
+                                    moveColour(moved) ?? "text-foreground/60"
+                                }
                                 stroke="currentColor"
                             >
                                 <line
@@ -1033,7 +1114,7 @@ function History({
                                     y={y(q3)}
                                     width={box}
                                     height={Math.max(1, y(q1) - y(q3))}
-                                    className="fill-card"
+                                    className="fill-surface-raised"
                                 />
                                 <line
                                     x1={x(s) - box / 2}
@@ -1134,14 +1215,11 @@ function niceTicks(lo: number, hi: number, count: number) {
     return values;
 }
 
-function changeText(slot: number, owner: Owner, now: number, side: Side) {
-    // The session's first season: everyone is new, so nothing to compare.
-    if (slot === 0) return "";
-    if (slot <= owner.joined) return "new";
+/** How far a price moved since the season before, or null if it is new. */
+function changeOf(slot: number, owner: Owner, now: number, side: Side) {
+    if (slot <= owner.joined) return null;
     const before = owner.quotes[slot - 1]!;
-    const change = now - (side === "sell" ? before.sell : before.buy!);
-    if (change === 0) return "";
-    return change > 0 ? `+${change}` : `−${-change}`;
+    return now - (side === "sell" ? before.sell : before.buy!);
 }
 
 function Detail({
@@ -1395,7 +1473,7 @@ function Detail({
                 style={{ left: tableLeft, width: tableWidth }}
             >
                 <div
-                    className="sticky top-0 z-10 grid items-end gap-x-2 border-b border-border-subtle bg-background pb-1 text-[11px] font-semibold text-muted-foreground"
+                    className="sticky top-0 z-10 grid items-end gap-x-2 border-b border-border-subtle bg-card pb-1 text-[11px] font-semibold text-muted-foreground"
                     style={{ height: HEAD, gridTemplateColumns: columns }}
                 >
                     <span className="pl-2">Player</span>
@@ -1416,6 +1494,21 @@ function Detail({
                     {rows.map((row) => {
                         const { owner, quote, key } = row;
                         const flash = view.flashes[key] ?? 0;
+                        const change = changeOf(
+                            slot,
+                            owner,
+                            priceOf(row, side),
+                            side,
+                        );
+                        const coloured = (which: Side) =>
+                            moveColour(
+                                changeOf(
+                                    slot,
+                                    owner,
+                                    priceOf(row, which),
+                                    which,
+                                ),
+                            );
                         return (
                             <div
                                 key={key}
@@ -1437,25 +1530,45 @@ function Detail({
                                     <span
                                         key={flash}
                                         className="pointer-events-none absolute inset-0 rounded-md motion-safe:animate-[mp-flash_1s_ease-out_forwards]"
+                                        style={
+                                            {
+                                                "--flash":
+                                                    (view.moves[key] ?? 0) > 0
+                                                        ? "var(--up)"
+                                                        : "var(--down)",
+                                            } as React.CSSProperties
+                                        }
                                     />
                                 ) : null}
                                 <span className="truncate pl-2">
                                     {owner.player}
                                 </span>
-                                <span className="text-right">{quote.sell}</span>
+                                <span
+                                    className={cn(
+                                        "text-right font-mono font-medium tracking-tight",
+                                        coloured("sell"),
+                                    )}
+                                >
+                                    {quote.sell}
+                                </span>
                                 {quote.buy !== null ? (
-                                    <span className="text-right">
+                                    <span
+                                        className={cn(
+                                            "text-right font-mono font-medium tracking-tight",
+                                            coloured("buy"),
+                                        )}
+                                    >
                                         {quote.buy}
                                     </span>
                                 ) : null}
                                 {compact ? null : (
-                                    <span className="text-right text-[12px] text-muted-foreground">
-                                        {changeText(
-                                            slot,
-                                            owner,
-                                            priceOf(row, side),
-                                            side,
-                                        )}
+                                    <span className="text-right font-mono text-[12px] tracking-tight">
+                                        {change ? (
+                                            <Trend change={change} />
+                                        ) : // In the first season all are new.
+                                        change === null && slot > 0 ? (
+                                            "new"
+                                        ) : null}
                                     </span>
                                 )}
                                 <span className="pr-2 text-right text-[12px]">

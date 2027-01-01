@@ -13,10 +13,8 @@ import {
 import Logo from "@energetica/ui/assets/simplified_logo.svg?react";
 import { Money } from "@energetica/ui/components/money";
 import { cn } from "@energetica/ui/lib/utils";
-import { BarChart3, RotateCw, Table2, Users } from "lucide-react";
 import {
     type ReactNode,
-    useEffect,
     useId,
     useLayoutEffect,
     useRef,
@@ -33,7 +31,6 @@ import {
     BrochureContents,
     CardsContents,
 } from "@/components/desk-prototype/facility-objects";
-import { MarketPrices } from "@/components/desk-prototype/market-prices";
 import {
     type BrochureLayout,
     type CardsVariant,
@@ -52,10 +49,14 @@ import {
     type SheetState,
     type SheetVariant,
 } from "@/components/desk-prototype/price-sheet";
-import type { NavTab } from "@/components/nav-prototype/nav-model";
-import { TabContent } from "@/components/nav-prototype/tab-content";
+import {
+    TABLET_OPEN,
+    TabletContents,
+    TabletFace,
+    type TabletState,
+    type TabletTarget,
+} from "@/components/desk-prototype/tablet";
 import type { Nav } from "@/components/nav-prototype/use-nav";
-import { SliderRow } from "@/components/nav-prototype/variant-d";
 import { RecapNewspaper } from "@/components/recap-newspaper";
 import { useWorkshopRecap } from "@/hooks/use-workshop";
 import type { ApiSchema } from "@/types/api-helpers";
@@ -99,6 +100,7 @@ export interface Game {
     /** The arc without the cards (#1619): the selection is on the brochure. */
     edge: boolean;
     nav: Nav | null;
+    /** The open tablet is held upright (`isUpright`). */
     portrait: boolean;
     variant: CardsVariant;
     /** The brochure and the cards are open together. */
@@ -109,7 +111,11 @@ export interface Game {
     budgetOnTop: boolean;
     /** How the money reads while the hand fills (#1597). */
     money: MoneyVariant;
-    turnTablet: () => void;
+    tablet: TabletState;
+    /** Opens an app on the tablet, at a search result if there is one. */
+    openApp: (app: TabletTarget["app"], target?: TabletTarget) => void;
+    /** Back to the tablet's home screen; the apps stay open behind it. */
+    goHome: () => void;
     /** How the open brochure is laid out (#1602). */
     brochure: BrochureLayout;
 }
@@ -343,68 +349,6 @@ function Lines({ count, className }: { count: number; className?: string }) {
                     style={{ width: i === count - 1 ? "60%" : "100%" }}
                 />
             ))}
-        </div>
-    );
-}
-
-const TABLET_BODY = "rounded-[22px] bg-[#20242a] p-[11px]";
-// Open, its top edge is the handle, so it needs no margin of its own.
-const TABLET_OPEN = "rounded-[22px] bg-[#20242a] px-[11px] pb-[11px]";
-
-/** Asleep between the lobby and the first price setting. */
-const asleep = (moment: Moment) => moment.id === "r1-invest";
-
-function TabletFace({ game }: { game: Game }) {
-    return (
-        <div className={cn("size-full", TABLET_BODY)}>
-            <div
-                className={cn(
-                    "size-full overflow-hidden rounded-[12px]",
-                    asleep(game.moment)
-                        ? "bg-[linear-gradient(115deg,#0d1014_45%,#1b2027_46%,#0d1014_70%)]"
-                        : "bg-background p-3 text-foreground",
-                )}
-            >
-                {game.moment.id === "before" ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-2">
-                        <Users className="size-8" />
-                        <p className="text-[17px] font-semibold">
-                            Players are joining
-                        </p>
-                    </div>
-                ) : asleep(game.moment) ? null : (
-                    <div className="flex h-full flex-col gap-2">
-                        <div className="flex items-center justify-between rounded-lg bg-card px-3 py-2">
-                            {Array.from({ length: 8 }, (_, i) => (
-                                <span
-                                    key={i}
-                                    className={cn(
-                                        "size-3 rounded-full border-2",
-                                        i < 4
-                                            ? "border-brand"
-                                            : "border-border-subtle",
-                                        i === 3 && "bg-brand",
-                                    )}
-                                />
-                            ))}
-                        </div>
-                        <svg
-                            viewBox="0 0 300 120"
-                            preserveAspectRatio="none"
-                            className="min-h-0 w-full flex-1 rounded-lg bg-card"
-                        >
-                            <path
-                                d="M0 80 C40 30 70 40 100 60 S160 100 200 55 S270 30 300 50 V120 H0Z"
-                                className="fill-brand/35"
-                            />
-                            <path
-                                d="M0 100 C50 80 90 85 140 95 S230 70 300 85 V120 H0Z"
-                                className="fill-brand"
-                            />
-                        </svg>
-                    </div>
-                )}
-            </div>
         </div>
     );
 }
@@ -933,148 +877,6 @@ export function Stamp({ children }: { children: ReactNode }) {
         <span className="inline-block -rotate-6 rounded border-[3px] border-[#b3261e] px-2.5 py-0.5 text-[19px] font-bold text-[#b3261e] motion-safe:animate-[desk-stamp_220ms_ease-in]">
             {children}
         </span>
-    );
-}
-
-/* ---- tablet */
-
-const APPS: { id: NavTab; label: string; icon: typeof BarChart3 }[] = [
-    { id: "graphs", label: "Graphs", icon: BarChart3 },
-    { id: "market-prices", label: "Market Prices", icon: Table2 },
-    // The Balance sheet left the tablet: it is the Accounts now (#1589).
-];
-
-function TabletContents({ game }: { game: Game }) {
-    const { nav, moment } = game;
-    // No app left for the Balance sheet: land on Graphs instead.
-    const stray = nav !== null && !APPS.some((app) => app.id === nav.tab);
-    useEffect(() => {
-        if (stray) nav.go({ tab: "graphs" });
-    }, [stray, nav]);
-    return (
-        <div className="flex h-full flex-col overflow-hidden rounded-[12px] bg-background text-foreground">
-            {moment.id === "before" ? (
-                <Lobby />
-            ) : asleep(moment) ? (
-                <div className="flex h-full items-center justify-center bg-[#0d1014] px-10 text-center text-[17px] text-[#aab4ad]">
-                    Nothing to show yet. The tablet wakes up when you set your
-                    first prices.
-                </div>
-            ) : !nav ? null : (
-                <>
-                    {nav.tab === "market-prices" ? (
-                        // Its own time control, in the opened tile (#1572).
-                        <div className="min-h-0 flex-1 overflow-hidden">
-                            <MarketPrices game={game} />
-                        </div>
-                    ) : (
-                        <>
-                            <div className="border-b border-border-brand bg-surface-card">
-                                <SliderRow nav={nav} seasonsOnly />
-                            </div>
-                            <div className="@container min-h-0 flex-1 overflow-auto">
-                                {/* The pages were drawn for a full window. */}
-                                <div className="p-4 [zoom:0.8]">
-                                    <TabContent nav={nav} />
-                                </div>
-                            </div>
-                        </>
-                    )}
-                    <div className="flex items-center gap-1 border-t border-border-brand bg-surface-card px-2 py-1">
-                        {APPS.map(({ id, label, icon: Icon }) => (
-                            <button
-                                key={id}
-                                type="button"
-                                aria-pressed={nav.tab === id}
-                                onClick={() => nav.go({ tab: id })}
-                                className={cn(
-                                    "flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium",
-                                    nav.tab === id
-                                        ? "bg-brand text-brand-fg"
-                                        : "hover:bg-muted",
-                                )}
-                            >
-                                <Icon className="size-4" />
-                                {label}
-                            </button>
-                        ))}
-                        <button
-                            type="button"
-                            onClick={game.turnTablet}
-                            className="ml-auto flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-muted"
-                        >
-                            <RotateCw className="size-4" />
-                            Turn
-                        </button>
-                    </div>
-                </>
-            )}
-        </div>
-    );
-}
-
-const TEAMS: { name: string; players: string[] }[] = [
-    { name: "North", players: ["Amira", "Jonas", "Lea", "Tomás"] },
-    { name: "River", players: ["Bao", "Chiara", "Emil", "Noor"] },
-    { name: "Coast", players: ["Dario", "Freya", "Ines", "Sam"] },
-];
-// The order they come in: one team after the other, in turn.
-const ARRIVALS = [0, 1, 2, 3].flatMap((i) => TEAMS.map((t) => t.players[i]!));
-
-/** Boots, then fills with players. Fake: one joins every second or so. */
-function Lobby() {
-    const [tick, setTick] = useState(0);
-    useEffect(() => {
-        const id = setInterval(() => setTick((t) => t + 1), 900);
-        return () => clearInterval(id);
-    }, []);
-    if (tick < 2)
-        return (
-            <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#0d1014] text-[#cfe3d3]">
-                <p className="font-titles text-[26px] font-semibold">
-                    Energetica
-                </p>
-                <div className="h-1 w-40 overflow-hidden rounded-full bg-white/15">
-                    <div className="h-full origin-left bg-[#7fb58c] motion-safe:animate-[desk-boot_1.7s_ease-in-out]" />
-                </div>
-            </div>
-        );
-    const here = new Set(ARRIVALS.slice(0, tick + 1));
-    return (
-        <div className="h-full overflow-auto p-6">
-            <div className="flex items-baseline justify-between">
-                <h2 className="font-titles text-[22px] font-semibold">
-                    Players joining
-                </h2>
-                <p className="text-[17px] tabular-nums">
-                    {here.size} of {ARRIVALS.length} here
-                </p>
-            </div>
-            <div className="mt-5 grid grid-cols-3 gap-4">
-                {TEAMS.map((team) => (
-                    <section key={team.name} className="rounded-lg bg-card p-4">
-                        <h3 className="text-[17px] font-semibold">
-                            {team.name}
-                        </h3>
-                        <ul className="mt-2 space-y-1.5">
-                            {team.players.map((player) => (
-                                <li
-                                    key={player}
-                                    className={cn(
-                                        "h-8 rounded-md px-3 leading-8",
-                                        here.has(player)
-                                            ? "bg-brand text-brand-fg motion-safe:animate-[desk-join_300ms_ease-out]"
-                                            : "border border-dashed border-border-subtle",
-                                    )}
-                                >
-                                    {here.has(player) ? player : null}
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                ))}
-            </div>
-        </div>
     );
 }
 

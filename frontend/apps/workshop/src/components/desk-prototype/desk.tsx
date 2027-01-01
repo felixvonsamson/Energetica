@@ -63,6 +63,7 @@ import {
     fitOf,
     FLEET,
     fleetPeek,
+    isUpright,
     INBOX,
     isPast,
     kindOf,
@@ -105,6 +106,10 @@ import {
     type SheetVariant,
     START_SHEET,
 } from "@/components/desk-prototype/price-sheet";
+import {
+    TABLET_START,
+    type TabletState,
+} from "@/components/desk-prototype/tablet";
 import { Wood } from "@/components/desk-prototype/wood/wood";
 import { type NavPosition, useNavAt } from "@/components/nav-prototype/use-nav";
 import { NOW_PULSE_KEYFRAMES } from "@/components/nav-prototype/variant-d";
@@ -172,7 +177,6 @@ const keyOf = (id: ObjectId, moment: Moment) =>
 function framesOf(
     active: OpenItem[],
     stage: Stage,
-    portrait: boolean,
     variant: CardsVariant,
     sheet: SheetVariant,
     edge: boolean,
@@ -185,8 +189,8 @@ function framesOf(
     const room = stage.height - OPEN_AREA.top - bottom;
     const sizes = active.map(({ id }) => {
         const [width, height] =
-            id === "tablet" && portrait
-                ? [540, 900]
+            id === "tablet"
+                ? tabletSize(room, active.length === 2)
                 : id === "brochure" && edge
                   ? [book.width, book.height]
                   : openSize(id, variant, sheet);
@@ -242,7 +246,11 @@ function framesOf(
         let widthRight = sizes[right]!.width;
         if (widthLeft + widthRight > available) {
             const keeps = (index: number, width: number) =>
-                width <= NARROW || (edge && active[index]!.id === "brochure");
+                width <= NARROW ||
+                (edge && active[index]!.id === "brochure") ||
+                // A tablet that is taller than wide has the width it wants.
+                (active[index]!.id === "tablet" &&
+                    width < sizes[index]!.height);
             if (keeps(right, widthRight)) widthLeft = available - widthRight;
             else if (keeps(left, widthLeft)) widthRight = available - widthLeft;
             else widthLeft = widthRight = available / 2;
@@ -252,6 +260,20 @@ function framesOf(
         put(right, start + widthLeft + MARGIN, widthRight);
     }
     return frames;
+}
+
+/**
+ * The size the tablet would like. Beside another document it is taller than
+ * wide, but on a low screen it takes all the width it can get there. Which way
+ * it is turned follows from the size it ends up with (`isUpright`).
+ */
+function tabletSize(room: number, shared: boolean): [number, number] {
+    if (shared && room >= 640) {
+        const height = Math.min(room, 900);
+        return [Math.min(700, Math.round(height * 0.9)), height];
+    }
+    const height = Math.min(room, 760);
+    return [Math.min(1180, Math.round(height * 1.8)), height];
 }
 
 /** In the middle under its handle, or from the top down if it is too tall. */
@@ -393,7 +415,6 @@ export function Desk({
     const frames = framesOf(
         active,
         stage ?? DEFAULT_STAGE,
-        base.portrait,
         variant,
         sheetVariant,
         edge,
@@ -403,8 +424,11 @@ export function Desk({
     const paired =
         active.some((item) => item.id === "brochure") &&
         active.some((item) => item.id === "cards");
+    const tabletFrame =
+        items.find((item) => item.id === "tablet")?.closing ?? frames.tablet;
     const game: Game & { toggleReady: () => void } = {
         ...base,
+        portrait: tabletFrame !== undefined && isUpright(tabletFrame),
         ready: base.ready || phaseOver,
         variant,
         sheetVariant,
@@ -770,7 +794,7 @@ export function Desk({
                     ?.scrollBy(0, event.deltaY);
             }}
             className={cn(
-                "relative min-h-0 flex-1 overflow-hidden bg-[#86a07a] select-none dark:bg-[#22332a]",
+                "relative min-h-0 flex-1 overflow-clip bg-[#86a07a] select-none dark:bg-[#22332a]",
                 reduced &&
                     "**:animate-none! **:[transition-duration:1ms]! **:[transition-delay:0ms]!",
             )}
@@ -1397,7 +1421,7 @@ function useGame(
         const id = setTimeout(() => setJoining({}), 700);
         return () => clearTimeout(id);
     }, [joining]);
-    const [portrait, setPortrait] = useState(false);
+    const [tablet, setTablet] = useState<TabletState>(TABLET_START);
     const [seenBusy, setSeenBusy] = useState(busy);
     if (seenBusy !== busy) {
         setSeenBusy(busy);
@@ -1505,8 +1529,18 @@ function useGame(
                 buy: { ...current.buy, [id]: price },
             })),
         nav,
-        portrait,
-        turnTablet: () => setPortrait((current) => !current),
+        portrait: false,
+        tablet,
+        openApp: (app, target) =>
+            setTablet((before) => ({
+                app,
+                running: before.running.includes(app)
+                    ? before.running
+                    : [...before.running, app],
+                target: target ?? before.target,
+                searches: before.searches + (target ? 1 : 0),
+            })),
+        goHome: () => setTablet((before) => ({ ...before, app: null })),
     };
 }
 

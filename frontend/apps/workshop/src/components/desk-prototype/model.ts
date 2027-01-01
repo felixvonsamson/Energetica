@@ -53,7 +53,7 @@ export type ObjectId =
     | "accounts";
 
 const PRESENT: Record<Exclude<ObjectId, PastId>, ObjectSpec> = {
-    tablet: { name: "Tablet", key: "t", face: [330, 232], open: [860, 700] },
+    tablet: { name: "Tablet", key: "t", face: [352, 216], open: [1180, 700] },
     newspaper: {
         name: "Newspaper",
         key: "n",
@@ -522,6 +522,13 @@ export const fitOf = (stage: Stage) =>
     Math.min(stage.width / 1280, stage.height / 720);
 /** How much of the fleet's cards shows along the bottom edge, in px. */
 export const fleetPeek = (stage: Stage) => Math.round(50 * fitOf(stage));
+/**
+ * Whether a tablet this size is held upright. Its two wide borders are then
+ * above and below the screen, so the screen gets the most width. It lies on its
+ * side only where there is clearly more width than height.
+ */
+export const isUpright = (size: { width: number; height: number }) =>
+    size.width < 1.25 * size.height;
 /** Where the post-it with the tip is stuck, under the clock: [x %, y %, size]. */
 export const POST_IT = [9.5, 44, 0.84] as const;
 

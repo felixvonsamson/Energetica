@@ -23,6 +23,7 @@ import {
 
 import {
     isNews,
+    isUpright,
     type ObjectId,
     BROCHURE,
     OBJECTS,
@@ -117,6 +118,9 @@ export function OpenObject({
     const name = OBJECTS[id].name;
     const [faceWidth, faceHeight] = OBJECTS[id].face;
     const folds = isNews(id);
+    const tablet = id === "tablet";
+    /** Turned a quarter from how it lies on the desk. */
+    const upright = tablet && isUpright(frame);
     /** The brochure opens like a book: its cover is the right-hand page. */
     const book = id === "brochure";
     /** Beside another document it shows one page, so nothing unfolds. */
@@ -139,8 +143,11 @@ export function OpenObject({
         // A folded newspaper is only its top half.
         const openHeight = folds ? height / 2 : height;
         const openWidth = opens ? width / 2 : width;
-        const scaleX = (faceWidth * pose.scale) / openWidth;
-        const scaleY = (faceHeight * pose.scale) / openHeight;
+        const [lyingWidth, lyingHeight] = upright
+            ? [faceHeight, faceWidth]
+            : [faceWidth, faceHeight];
+        const scaleX = (lyingWidth * pose.scale) / openWidth;
+        const scaleY = (lyingHeight * pose.scale) / openHeight;
         const x =
             pose.x -
             (restLeft + width / 2) -
@@ -150,7 +157,7 @@ export function OpenObject({
             (top + height / 2) +
             (folds ? (height / 4) * scaleY : 0) +
             (scroller.current?.scrollTop ?? 0);
-        return `translate(${x}px, ${y}px) rotate(${pose.rotate}deg) scale(${scaleX}, ${scaleY})`;
+        return `translate(${x}px, ${y}px) rotate(${pose.rotate + (upright ? 90 : 0)}deg) scale(${scaleX}, ${scaleY})`;
     }
 
     useLayoutEffect(() => {
@@ -259,23 +266,24 @@ export function OpenObject({
         );
     }
 
-    // Turning the tablet: it rotates into its new proportions.
-    const turned = useRef(width > height);
+    // Turning the tablet: it rotates into its new proportions, with the camera
+    // going from the right to the top or back.
+    const lastSize = useRef({ width, height });
     useLayoutEffect(() => {
-        const wide = width > height;
-        if (id !== "tablet" || wide === turned.current) return;
-        turned.current = wide;
-        if (reduced) return;
+        const last = lastSize.current;
+        lastSize.current = { width, height };
+        if (!tablet || reduced) return;
+        if (upright === isUpright(last)) return;
         flier.current?.animate(
             {
                 transform: [
-                    `rotate(${wide ? 90 : -90}deg) scale(${height / width}, ${width / height})`,
+                    `rotate(${upright ? 90 : -90}deg) scale(${last.height / width}, ${last.width / height})`,
                     "none",
                 ],
             },
             { duration: FLIGHT_MS, easing: EASE },
         );
-    }, [id, width, height, reduced]);
+    }, [tablet, upright, width, height, reduced]);
 
     useLayoutEffect(() => {
         flier.current?.focus({ preventScroll: true });
@@ -318,27 +326,10 @@ export function OpenObject({
         },
     };
 
-    const handle = (
-        <div
-            {...dragHandlers}
-            className={cn(
-                "relative flex h-10 shrink-0 touch-none items-center justify-end gap-1 px-2",
-                !solo && "cursor-grab active:cursor-grabbing",
-                bare
-                    ? "pointer-events-auto mb-2 ml-auto w-52 rounded-full bg-[#23352a] text-[#f7f4ea]"
-                    : null,
-                headless ? "hidden" : null,
-                bare && closing ? "invisible" : null,
-                // On the desk above the brochure, not on its paper.
-                book &&
-                    "pointer-events-auto h-9 rounded-full bg-[#23352a] text-[#f7f4ea] shadow-[0_2px_6px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-chrome_420ms_both]",
-                book && (solo ? "px-0.5" : "w-72"),
-                book && closing ? "invisible" : null,
-            )}
-        >
+    const buttons = (
+        <>
             {solo ? null : (
                 <>
-                    <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
                     <EdgeButton
                         label="Keep on the left, and pick up something to put next to it (Shift ←)"
                         onClick={() => onSlide("left")}
@@ -359,6 +350,31 @@ export function OpenObject({
             >
                 <X className="size-5" />
             </EdgeButton>
+        </>
+    );
+
+    const handle = (
+        <div
+            {...dragHandlers}
+            className={cn(
+                "relative flex h-10 shrink-0 touch-none items-center justify-end gap-1 px-2",
+                !solo && "cursor-grab active:cursor-grabbing",
+                bare
+                    ? "pointer-events-auto mb-2 ml-auto w-52 rounded-full bg-[#23352a] text-[#f7f4ea]"
+                    : null,
+                headless ? "hidden" : null,
+                bare && closing ? "invisible" : null,
+                // On the desk above the brochure, not on its paper.
+                book &&
+                    "pointer-events-auto h-9 rounded-full bg-[#23352a] text-[#f7f4ea] shadow-[0_2px_6px_rgba(0,0,0,0.4)] motion-safe:animate-[desk-chrome_420ms_both]",
+                book && (solo ? "px-0.5" : "w-72"),
+                book && closing ? "invisible" : null,
+            )}
+        >
+            {solo ? null : (
+                <span className="pointer-events-none absolute inset-x-0 mx-auto h-1 w-14 rounded-full bg-current opacity-30" />
+            )}
+            {buttons}
         </div>
     );
 
@@ -397,11 +413,21 @@ export function OpenObject({
                         className,
                     )}
                 >
-                    {book ? null : handle}
+                    {tablet ? (
+                        // Its whole border is the handle. The screen covers
+                        // the rest of it.
+                        <div
+                            {...dragHandlers}
+                            className="absolute inset-0 cursor-grab touch-none rounded-[inherit] active:cursor-grabbing"
+                        />
+                    ) : book ? null : (
+                        handle
+                    )}
                     <div
                         className={cn(
                             "min-h-0 flex-1",
-                            id === "tablet" || id === "accounts" || bare || book
+                            tablet && "pointer-events-none relative",
+                            tablet || id === "accounts" || bare || book
                                 ? null
                                 : "overflow-auto",
                         )}
@@ -411,6 +437,20 @@ export function OpenObject({
                         </ClosingContext.Provider>
                     </div>
                 </div>
+
+                {tablet ? (
+                    // In the wide part of the border, next to the camera.
+                    <div
+                        className={cn(
+                            "absolute flex gap-1 text-[#f7f4ea]",
+                            upright
+                                ? "top-0 right-3 h-[52px] items-center"
+                                : "top-3 right-0 w-[52px] flex-col items-center [&>:last-child]:order-first",
+                        )}
+                    >
+                        {buttons}
+                    </div>
+                ) : null}
 
                 {book ? (
                     <div
@@ -448,9 +488,11 @@ export function OpenObject({
                     style={{
                         width: faceWidth,
                         height: faceHeight,
-                        transform: opens
-                            ? `translateX(${width / 2}px) scale(${width / 2 / faceWidth}, ${height / faceHeight})`
-                            : `scale(${width / faceWidth}, ${(folds ? height / 2 : height) / faceHeight})`,
+                        transform: upright
+                            ? `translateY(${height}px) rotate(-90deg) scale(${height / faceWidth}, ${width / faceHeight})`
+                            : opens
+                              ? `translateX(${width / 2}px) scale(${width / 2 / faceWidth}, ${height / faceHeight})`
+                              : `scale(${width / faceWidth}, ${(folds ? height / 2 : height) / faceHeight})`,
                     }}
                 >
                     {face}
@@ -511,7 +553,6 @@ function EdgeButton({
     onClick: () => void;
     children: ReactNode;
 }) {
-    const tablet = "in-[[aria-label=Tablet]]:text-[#f7f4ea]";
     return (
         <button
             type="button"
@@ -519,10 +560,7 @@ function EdgeButton({
             aria-label={label}
             title={label}
             onClick={onClick}
-            className={cn(
-                "relative flex size-8 cursor-pointer items-center justify-center rounded-md outline-none hover:bg-current/15 focus-visible:ring-2 focus-visible:ring-current",
-                tablet,
-            )}
+            className="relative flex size-8 cursor-pointer items-center justify-center rounded-md outline-none hover:bg-current/15 focus-visible:ring-2 focus-visible:ring-current"
         >
             {children}
         </button>

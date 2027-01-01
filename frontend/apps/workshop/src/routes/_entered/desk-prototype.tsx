@@ -1,8 +1,8 @@
 /**
  * PROTOTYPE (#1458, #1575, #1571, #1588, #1593, #1595, #1596, #1597, #1600,
- * #1602, #1619) — throwaway. The desk as the Workshop's home screen. The bar
- * under the desk is the prototype's, not part of the design; the ` key hides
- * it.
+ * #1601, #1602, #1619) — throwaway. The desk as the Workshop's home screen. The
+ * bar under the desk is the prototype's, not part of the design; the ` key
+ * hides it.
  *
  * The bar only holds what is still open. Choices already decided are fixed
  * here: brochure and cards variant A (#1573), the ladder price sheet (#1571),
@@ -119,7 +119,7 @@ function DeskPrototype() {
         <PricePanelProvider value={noPanel}>
             <MarketSettingsContext.Provider value={marketSettings}>
                 <AccountsSettingsContext.Provider value={accountsSettings}>
-                    <div className="flex h-svh w-full flex-col overflow-hidden">
+                    <div className="flex h-svh w-full flex-col overflow-clip">
                         <Desk
                             moment={moment}
                             phaseStart={phaseStart}

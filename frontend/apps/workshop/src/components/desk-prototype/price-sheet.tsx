@@ -715,7 +715,7 @@ export function SheetLink({
 
 function Ladder({ game }: { game: Game }) {
     const openTablet = () => {
-        game.nav?.go({ tab: "market-prices" });
+        game.openApp("prices");
         game.openBeside("tablet", "prices");
     };
     return (

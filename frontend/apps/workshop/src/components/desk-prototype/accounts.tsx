@@ -1,7 +1,8 @@
 /**
  * PROTOTYPE (#1458, #1593) — throwaway. The Accounts: a binder on the desk with
- * one divider per Round, each holding that Round's cash flow statement. It
- * replaces the tablet's Balance sheet app (#1589).
+ * one divider per Round, each holding that Round's cash flow statement. It is
+ * to become a financial statement; the detail is in the tablet's Finance sheet
+ * (#1601), which reads the same figures.
  *
  * The figures are made up, so a Round can be seen part way through: they follow
  * the desk's moment, not the demo Run. The note's rows come from the real
@@ -373,7 +374,7 @@ const LIVE: Record<
     "r5-invest": { round: 5, settled: 0, invested: false },
 };
 
-interface RoundAccounts {
+export interface RoundAccounts {
     sheet: BalanceSheet;
     live: boolean;
     /** Every season is settled. */
@@ -512,7 +513,7 @@ export function accountsAt(moment: MomentId): RoundAccounts[] {
 /* ------------------------------------------------------------- the terms */
 
 /** Words a player may not know, each explained where it appears. */
-const TERMS = {
+export const TERMS = {
     statement: "Where your cash came from and where it went during the Round.",
     start: "The cash you had when the Round began.",
     now: "The cash you have now: the cash at the start, plus everything below it.",
@@ -552,7 +553,7 @@ const TERMS = {
 type Term = keyof typeof TERMS;
 
 /** The term that explains a row of Note 1. */
-function termOf(row: Row): Term | undefined {
+export function termOf(row: Pick<Row, "id">): Term | undefined {
     const id = row.id;
     if (id.startsWith("facility-")) return "facility";
     if (id === "operating") return "operatingIncome";

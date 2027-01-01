@@ -73,7 +73,14 @@ import {
     TrendingUp,
     Zap,
 } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import {
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 
 import {
     CardDockBar,
@@ -234,11 +241,14 @@ export function PeriodReview({
     round,
     season,
     only,
+    startAt,
 }: {
     round: number;
     season: Season;
     /** PROTOTYPE (#1458): show one tab alone, without the tab list. */
     only?: "review" | "prices";
+    /** PROTOTYPE (#1601): the card to scroll to once the charts are there. */
+    startAt?: string;
 }) {
     const period = useWorkshopPeriod(round, season);
     // Held here rather than in the review tab, which unmounts while the prices
@@ -290,6 +300,7 @@ export function PeriodReview({
                         onPointChange={setPoint}
                         zoom={zoom}
                         onZoomChange={setZoom}
+                        startAt={startAt}
                     />
                 )}
             </TabsContent>
@@ -323,6 +334,7 @@ function Review({
     onPointChange: setPoint,
     zoom,
     onZoomChange: setZoom,
+    startAt,
 }: {
     period: Period;
     window: DayWindow;
@@ -331,6 +343,7 @@ function Review({
     onPointChange: (point: number) => void;
     zoom: ZoomRange;
     onZoomChange: (zoom: ZoomRange) => void;
+    startAt?: string;
 }) {
     const cpd = period.clearings_per_day;
     const labels = useLabels();
@@ -389,6 +402,13 @@ function Review({
 
     // The days shown, which may still be the previous ones while the next load.
     const shown = days.data;
+    const ready = shown !== undefined;
+    const started = useRef(false);
+    useEffect(() => {
+        if (!startAt || !ready || started.current) return;
+        started.current = true;
+        dock.press(startAt);
+    }, [startAt, ready, dock]);
     const chart = {
         timeAxis,
         markerTick: point,
